@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Check, Dumbbell, Flame } from "lucide-react";
+import { X, Check, Dumbbell, Flame, AlertCircle } from "lucide-react";
 
 interface CheckoutRpeModalProps {
   isOpen: boolean;
@@ -23,14 +23,17 @@ export function CheckoutRpeModal({
   const [rpe, setRpe] = useState<number>(7);
   const [postFeeling, setPostFeeling] = useState<"very_good" | "good" | "loaded" | "very_loaded">("good");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = useState(false);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
-      await fetch("/api/player/checkout", {
+      const res = await fetch("/api/player/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -40,11 +43,20 @@ export function CheckoutRpeModal({
           matchId,
         }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.error) {
+        setSubmitError(data?.error || "No se pudo guardar el check-out. Inténtalo de nuevo.");
+        return;
+      }
+      setSubmitSuccess(true);
+      setTimeout(() => {
+        onSubmitSuccess();
+      }, 900);
     } catch (err) {
       console.error("Error submitting check-out RPE:", err);
+      setSubmitError("Error de conexión. Comprueba tu internet e inténtalo de nuevo.");
     } finally {
       setIsSubmitting(false);
-      onSubmitSuccess();
     }
   };
 
@@ -139,25 +151,40 @@ export function CheckoutRpeModal({
             </div>
           </div>
 
+          {/* Error message */}
+          {submitError && (
+            <div className="mx-4 mb-2 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-rose-300 leading-snug">{submitError}</p>
+            </div>
+          )}
+
           {/* Sticky Footer Button ("Enviar") */}
           <div
             className="p-4 border-t border-border/50 bg-card shrink-0 shadow-lg"
             style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
           >
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm rounded-2xl flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
-            >
-              {isSubmitting ? (
-                <span>Enviando...</span>
-              ) : (
-                <>
-                  <Check className="w-5 h-5" />
-                  <span>Enviar</span>
-                </>
-              )}
-            </button>
+            {submitSuccess ? (
+              <div className="w-full py-3.5 bg-emerald-600 text-white font-extrabold text-sm rounded-2xl flex items-center justify-center gap-2 shadow-lg animate-in zoom-in duration-300">
+                <Check className="w-5 h-5" />
+                <span>¡Guardado correctamente!</span>
+              </div>
+            ) : (
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm rounded-2xl flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <span>Guardando en servidor...</span>
+                ) : (
+                  <>
+                    <Check className="w-5 h-5" />
+                    <span>Enviar Check-out</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </form>
       </div>

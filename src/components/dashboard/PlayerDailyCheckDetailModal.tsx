@@ -35,9 +35,11 @@ export interface SessionCheckRecord {
   } | null;
   checkout?: {
     rpe?: number;
+    post_feeling?: string;
     notes?: string;
   } | null;
 }
+
 
 export interface PlayerDailyCheckDetailModalProps {
   isOpen: boolean;
@@ -61,6 +63,7 @@ export interface PlayerDailyCheckDetailModalProps {
     } | null;
     checkout?: {
       rpe?: number;
+      post_feeling?: string;
       notes?: string;
       created_at?: string;
     } | null;
@@ -352,7 +355,30 @@ export function PlayerDailyCheckDetailModal({
                       style={{ width: `${((r.rpe || 0) / 10) * 100}%` }}
                     />
                   </div>
+                  <p className="text-[10px] text-slate-400">
+                    {(r.rpe || 0) <= 3 ? "Esfuerzo leve — buena recuperación esperable" :
+                     (r.rpe || 0) <= 6 ? "Esfuerzo moderado — monitorizar la carga semanal" :
+                     (r.rpe || 0) <= 8 ? "Esfuerzo alto — priorizar recuperación" :
+                     "Esfuerzo máximo — descanso activo recomendado"}
+                  </p>
                 </div>
+
+                {/* Post Feeling Badge */}
+                {r.post_feeling && (() => {
+                  const feelingMap: Record<string, { label: string; color: string }> = {
+                    very_good:   { label: "Muy buena sensación",  color: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30" },
+                    good:        { label: "Buena sensación",       color: "bg-sky-500/20 text-sky-300 border-sky-500/30" },
+                    loaded:      { label: "Sensación de carga",    color: "bg-amber-500/20 text-amber-300 border-amber-500/30" },
+                    very_loaded: { label: "Muy cargado",           color: "bg-rose-500/20 text-rose-300 border-rose-500/30" },
+                  };
+                  const f = feelingMap[r.post_feeling] || { label: r.post_feeling, color: "bg-slate-700 text-slate-300 border-white/10" };
+                  return (
+                    <div className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs ${f.color}`}>
+                      <span className="font-semibold">Sensación general post-sesión</span>
+                      <span className="font-black uppercase tracking-wide text-[11px]">{f.label}</span>
+                    </div>
+                  );
+                })()}
 
                 {r.notes && (
                   <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 text-xs space-y-1">

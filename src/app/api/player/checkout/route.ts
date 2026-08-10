@@ -88,8 +88,43 @@ export async function POST(request: Request) {
        if (s?.date) targetDate = s.date;
     }
 
+    // Fallback: if still no session, find the most recent training session for this org (today or recent)
     if (!resolvedSessionId) {
-      return NextResponse.json({ error: "No se encontró sesión o partido válido para registrar el esfuerzo." }, { status: 400 });
+      const { data: fallbackSession } = await supabase
+        .from("training_sessions")
+        .select("id, date")
+        .eq("organization_id", organizationId)
+        .neq("session_type", "rest")
+        .order("date", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (fallbackSession?.id) {
+        resolvedSessionId = fallbackSession.id;
+        if (fallbackSession.date) targetDate = fallbackSession.date;
+      }
+    }
+
+    // Last resort: create a generic session so the RPE is never lost
+    if (!resolvedSessionId) {
+      const { data: genericSession } = await supabase
+        .from("training_sessions")
+        .insert({
+          organization_id: organizationId,
+          team_id: orgRole?.team_id || null,
+          date: targetDate,
+          title: "Entrenamiento (Registro Manual RPE)",
+          session_type: "training",
+          status: "completed",
+        })
+        .select("id")
+        .single();
+
+      if (genericSession?.id) {
+        resolvedSessionId = genericSession.id;
+      } else {
+        return NextResponse.json({ error: "No se encontró sesión válida para registrar el esfuerzo." }, { status: 400 });
+      }
     }
 
     // Insert/Upsert into rpe_entries (NOTE: date and match_id columns do NOT exist in the DB schema)
