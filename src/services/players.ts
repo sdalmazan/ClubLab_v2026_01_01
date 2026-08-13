@@ -223,11 +223,26 @@ export async function getSquadPlayers(
     .select("*")
     .eq("date", todayStr);
 
-  const { data: todayRpe } = await supabase
-    .from("rpe_entries")
-    .select("*")
-    .gte("created_at", `${todayStr}T00:00:00Z`)
-    .lte("created_at", `${todayStr}T23:59:59Z`);
+  // Fetch RPE with admin client to guarantee all entries are loaded regardless of RLS or role overrides
+  let todayRpe: any[] = [];
+  try {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const adminSb = createAdminClient();
+    const { data: rpeList } = await adminSb
+      .from("rpe_entries")
+      .select("*, training_sessions(date, title)")
+      .order("created_at", { ascending: false })
+      .limit(200);
+
+    todayRpe = rpeList || [];
+  } catch (e) {
+    const { data: fallbackRpe } = await supabase
+      .from("rpe_entries")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    todayRpe = fallbackRpe || [];
+  }
 
   const wellnessMap = new Map<string, any>();
   (todayWellness ?? []).forEach((w: any) => wellnessMap.set(w.player_id, w));
@@ -238,7 +253,18 @@ export async function getSquadPlayers(
   });
 
   const rpeMap = new Map<string, any>();
-  (todayRpe ?? []).forEach((r: any) => rpeMap.set(r.player_id, r));
+  (todayRpe ?? []).forEach((r: any) => {
+    const createdDate = r.created_at ? r.created_at.split("T")[0] : null;
+    const sessionDate = r.training_sessions?.date;
+    if (createdDate === todayStr || sessionDate === todayStr) {
+      if (!rpeMap.has(r.player_id)) {
+        rpeMap.set(r.player_id, {
+          ...r,
+          notes: r.notes || r.comments,
+        });
+      }
+    }
+  });
 
   const playersWithWellnessAndRpe = mappedPlayers.map((p) => {
     const checkin = wellnessMap.get(p.id) || null;

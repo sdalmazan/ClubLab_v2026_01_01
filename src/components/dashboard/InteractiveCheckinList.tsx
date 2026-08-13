@@ -69,9 +69,9 @@ export function InteractiveCheckinList({
       const sAtt = (selectedSession.session_attendance || []).find((att: any) => att.player_id === player.id);
       const sRpe = (selectedSession.rpe_entries || []).find((rpe: any) => rpe.player_id === player.id);
       r = sAtt?.rpe != null
-        ? { rpe: sAtt.rpe, notes: sAtt.notes, status: sAtt.status }
+        ? { rpe: sAtt.rpe, notes: sAtt.notes, status: sAtt.status, post_feeling: sRpe?.post_feeling }
         : sRpe?.rpe != null
-        ? { rpe: sRpe.rpe, notes: sRpe.notes }
+        ? { rpe: sRpe.rpe, notes: sRpe.notes || sRpe.comments, post_feeling: sRpe.post_feeling }
         : (selectedSession.date === todayStr ? player.latest_rpe : null);
     }
 

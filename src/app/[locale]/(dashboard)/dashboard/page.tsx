@@ -189,17 +189,28 @@ export default async function DashboardPage({
       .order("date", { ascending: false })
       .limit(20);
 
-    const { data: wellnessCheckins } = await supabase
-      .from("player_wellness_checkins")
-      .select("*")
-      .order("date", { ascending: false })
-      .limit(100);
+    let wellnessCheckins: any[] = [];
+    let rpeEntries: any[] = [];
 
-    const { data: rpeEntries } = await supabase
-      .from("rpe_entries")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(100);
+    try {
+      const { createAdminClient } = await import("@/lib/supabase/admin");
+      const adminSb = createAdminClient();
+
+      const [wRes, rRes] = await Promise.all([
+        adminSb.from("player_wellness_checkins").select("*").order("date", { ascending: false }).limit(200),
+        adminSb.from("rpe_entries").select("*, training_sessions(date, title)").order("created_at", { ascending: false }).limit(200),
+      ]);
+
+      wellnessCheckins = wRes.data || [];
+      rpeEntries = rRes.data || [];
+    } catch (e) {
+      const [wRes, rRes] = await Promise.all([
+        supabase.from("player_wellness_checkins").select("*").order("date", { ascending: false }).limit(100),
+        supabase.from("rpe_entries").select("*").order("created_at", { ascending: false }).limit(100),
+      ]);
+      wellnessCheckins = wRes.data || [];
+      rpeEntries = rRes.data || [];
+    }
 
     const sessionDates = new Set((data || []).map((s: any) => s.date));
     const matchSessions = (dbMatches || [])
@@ -220,7 +231,11 @@ export default async function DashboardPage({
     dbSessions = combined.map((s: any) => ({
       ...s,
       wellness_checkins: (wellnessCheckins || []).filter((w: any) => w.session_id === s.id || w.date === s.date),
-      rpe_entries: (rpeEntries || []).filter((r: any) => r.session_id === s.id || r.created_at?.startsWith(s.date)),
+      rpe_entries: (rpeEntries || []).filter((r: any) => {
+        const createdDate = r.created_at ? r.created_at.split("T")[0] : null;
+        const sessionDate = r.training_sessions?.date;
+        return r.session_id === s.id || r.session_id === s.match_id || createdDate === s.date || sessionDate === s.date;
+      }),
     }));
   }
 

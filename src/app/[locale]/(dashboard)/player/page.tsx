@@ -15,9 +15,9 @@ import { PlayerGpsPercentileCard } from "@/components/player/PlayerGpsPercentile
 import { calculatePlayerProfileCompletion } from "@/services/playerExperienceService";
 import { TalksManagerCard } from "@/components/talks/TalksManagerCard";
 import { ConfirmAttendanceWeightModal } from "@/components/player/ConfirmAttendanceWeightModal";
-import { evalPlayerTemporalState } from "@/services/playerTemporalStateService";
+import { evalPlayerTemporalState, calculateSessionEnd } from "@/services/playerTemporalStateService";
 import Link from "next/link";
-import { Moon, HeartPulse, Zap, AlertCircle, PlusCircle, Calendar, MapPin, Clock, ChevronRight, X, CheckCircle2, Activity, Check, User } from "lucide-react";
+import { Moon, HeartPulse, Zap, AlertCircle, PlusCircle, Calendar, MapPin, Clock, ChevronRight, X, CheckCircle2, Activity, Check, User, Flame, Scale } from "lucide-react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -228,6 +228,16 @@ export default function PlayerTodayPage() {
       }));
     }
 
+    // Check if player has already completed checkout today in DB or local session
+    const completedCheckoutLocal = localStorage.getItem(`cl_player_checkout_done_${todayStr}`);
+    if (completedCheckoutLocal) {
+      setHasCompletedCheckout(true);
+      setSummary((prev) => ({
+        ...prev,
+        checkoutPending: false,
+      }));
+    }
+
     // Verify DB checkin state directly and load real metrics if done
     fetch("/api/player/wellness")
       .then((res) => res.json())
@@ -265,6 +275,21 @@ export default function PlayerTodayPage() {
         }
       })
       .catch((err) => console.error("Error checking wellness status:", err));
+
+    // Verify DB checkout state directly
+    fetch("/api/player/checkout")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.completed) {
+          setHasCompletedCheckout(true);
+          localStorage.setItem(`cl_player_checkout_done_${todayStr}`, "true");
+          setSummary((prev: any) => ({
+            ...prev,
+            checkoutPending: false,
+          }));
+        }
+      })
+      .catch((err) => console.error("Error checking checkout status:", err));
 
     // Fetch physio slots & my appointments
     fetch("/api/physio/slots")
@@ -357,14 +382,17 @@ export default function PlayerTodayPage() {
         discomfortLocation: values.discomfortPart,
       },
     }));
-    // Weight entry is available on main dashboard card for locker room confirmation
   };
 
   const handleCheckoutSuccess = () => {
     setCheckoutOpen(false);
+    setHasCompletedCheckout(true);
+    const todayStr = new Date().toISOString().split("T")[0];
+    localStorage.setItem(`cl_player_checkout_done_${todayStr}`, "true");
     setSummary((prev: any) => ({
       ...prev,
       checkoutPending: false,
+      statusMessage: "Check-out RPE completado. Tu valoración de esfuerzo ha sido guardada exitosamente.",
     }));
   };
 
@@ -378,6 +406,24 @@ export default function PlayerTodayPage() {
     nowTime: new Date(),
   });
 
+  // Calculate session start & end time
+  const now = new Date();
+  const sessionTiming = todaySession && todaySession.date && todaySession.start_time
+    ? calculateSessionEnd(
+        todaySession.date,
+        todaySession.start_time,
+        todaySession.end_time,
+        todaySession.duration_min
+      )
+    : null;
+
+  const isPreTraining = sessionTiming ? now < sessionTiming.startDate : true;
+  const isPostSession = sessionTiming ? now >= sessionTiming.endDate : (temporalEval.actionType === "checkout");
+  const isTrainingInProgress = sessionTiming ? (now >= sessionTiming.startDate && now < sessionTiming.endDate) : false;
+
+  // Weight entry rule: only enabled when check-in is completed AND training has NOT yet started
+  const isWeightEntryAllowed = hasCompletedCheckin && isPreTraining;
+
   return (
     <div className="min-h-screen bg-background text-foreground pb-36 px-4 py-6 max-w-lg mx-auto space-y-5">
       {/* Hero Status Card */}
@@ -390,86 +436,265 @@ export default function PlayerTodayPage() {
         onOpenSettings={() => setEditProfileOpen(true)}
       />
 
-      {/* Direct Check-in Action Bar (Always openable for testing & completion) */}
-      <div className="flex items-center justify-between p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <Activity className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div>
-            <span className="text-xs font-bold text-foreground block">
-              {hasCompletedCheckin ? "Check-in de Hoy Realizado" : "Check-in Pre-Entrenamiento"}
-            </span>
-            <span className="text-[10px] text-muted-foreground block">
-              {hasCompletedCheckin ? "Puedes modificar tus datos de sueño y fatiga cuando quieras" : "Registra tu sueño, fatiga y molestia para hoy"}
-            </span>
+      {/* ── POSICIÓN 1: ACCIÓN PRINCIPAL PRIORITARIA DINÁMICA ── */}
+      {isPostSession || temporalEval.actionType === "checkout" ? (
+        /* Estado POST-SESIÓN / POST-PARTIDO: Lo primero es el Check-out RPE */
+        !hasCompletedCheckout ? (
+          <div className="rounded-3xl border-2 border-blue-500/50 bg-gradient-to-br from-blue-600/20 via-card to-card p-5 shadow-2xl space-y-4 animate-in slide-in-from-top-2 duration-300">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-2xl bg-blue-600 text-white shadow-lg shrink-0">
+                  <Flame className="w-6 h-6 animate-pulse" />
+                </div>
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-blue-400 block">
+                    {todaySession?.session_type === "match" || todaySession?.is_match ? "Check-out Post-Partido" : "Check-out Post-Entrenamiento"}
+                  </span>
+                  <h3 className="text-base font-bold text-foreground">
+                    ¿Cómo ha sido el esfuerzo de hoy?
+                  </h3>
+                </div>
+              </div>
+              <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 shrink-0">
+                Requerido
+              </span>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              La sesión ha finalizado. Registra tu percepción del esfuerzo (RPE 1-10) y sensación muscular para que el cuerpo técnico ajuste la recuperación.
+            </p>
+
+            <button
+              onClick={() => setCheckoutOpen(true)}
+              className="w-full py-3.5 px-5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm rounded-2xl flex items-center justify-center gap-2 shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <Flame className="w-4 h-4" />
+              <span>Completar Check-out RPE</span>
+            </button>
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-blue-400 shrink-0" />
+              <div>
+                <span className="text-xs font-bold text-foreground block">
+                  Check-out RPE de Hoy Completado ✓
+                </span>
+                <span className="text-[10px] text-muted-foreground block">
+                  Tu valoración de esfuerzo y recuperación ha sido registrada para el cuerpo técnico.
+                </span>
+              </div>
+            </div>
+            <button
+              onClick={() => setCheckoutOpen(true)}
+              className="px-3 py-1.5 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold text-[11px] rounded-xl border border-blue-500/30 transition-all shrink-0 cursor-pointer"
+            >
+              Revisar
+            </button>
+          </div>
+        )
+      ) : isPreTraining ? (
+        /* Estado PRE-ENTRENAMIENTO: Check-in y luego Báscula */
+        !hasCompletedCheckin ? (
+          <div className="rounded-3xl border-2 border-emerald-500/40 bg-gradient-to-br from-emerald-500/15 via-card to-card p-5 shadow-xl space-y-4 animate-in slide-in-from-top-2 duration-300">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-2xl bg-emerald-600 text-white shadow-lg shrink-0">
+                  <Activity className="w-6 h-6" />
+                </div>
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 block">
+                    Cuestionario Diario
+                  </span>
+                  <h3 className="text-base font-bold text-foreground">
+                    Check-in Pre-Entrenamiento
+                  </h3>
+                </div>
+              </div>
+              <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                Requerido
+              </span>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Registra tu calidad de sueño, nivel de fatiga, dolor y posibles molestias antes de acudir al entrenamiento.
+            </p>
+
+            <button
+              onClick={() => setCheckinOpen(true)}
+              className="w-full py-3.5 px-5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm rounded-2xl flex items-center justify-center gap-2 shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Hacer Check-in Pre-Entrenamiento</span>
+            </button>
+          </div>
+        ) : (
+          /* Check-in ya completado: Se habilita la báscula de vestuario */
+          <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                <div>
+                  <span className="text-xs font-bold text-foreground block">
+                    Check-in de Hoy Realizado ✓
+                  </span>
+                  <span className="text-[10px] text-muted-foreground block">
+                    Estado óptimo registrado para el preparador físico.
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => setCheckinOpen(true)}
+                className="px-2.5 py-1 text-[10px] text-emerald-400 hover:underline cursor-pointer"
+              >
+                Modificar
+              </button>
+            </div>
+
+            {/* Báscula en Vestuario: Habilitada tras check-in y solo hasta que empieza el entrenamiento */}
+            <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Scale className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-foreground block truncate">
+                    {attendanceWeight ? `Presencia Confirmada (${attendanceWeight} kg)` : "Confirmar Presencia en Vestuario (Báscula)"}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground block">
+                    {attendanceWeight
+                      ? "Peso registrado antes del inicio de la sesión."
+                      : "Introduce tu peso al llegar al vestuario antes de iniciar la sesión."}
+                  </span>
+                </div>
+              </div>
+
+              {isWeightEntryAllowed ? (
+                <button
+                  onClick={() => setConfirmAttendanceOpen(true)}
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all shrink-0 cursor-pointer shadow-md"
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  <span>{attendanceWeight ? "Modificar" : "Pesarme"}</span>
+                </button>
+              ) : (
+                <span className="text-[10px] font-semibold text-muted-foreground bg-accent/40 px-2.5 py-1 rounded-lg">
+                  Sesión iniciada
+                </span>
+              )}
+            </div>
+          </div>
+        )
+      ) : (
+        /* En curso o descanso */
+        <div className="p-4 rounded-2xl bg-accent/30 border border-border/50 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-5 h-5 text-primary shrink-0" />
+            <div>
+              <span className="text-xs font-bold text-foreground block">
+                {isTrainingInProgress ? "Entrenamiento en Curso" : "Día de Descanso / Sin Sesión"}
+              </span>
+              <span className="text-[10px] text-muted-foreground block">
+                {isTrainingInProgress
+                  ? "El Check-out RPE se habilitará automáticamente al finalizar el trabajo."
+                  : "No hay sesiones pendientes que requieran registros adicionales."}
+              </span>
+            </div>
           </div>
         </div>
+      )}
+
+      {/* ── POSICIÓN 2: CONSULTA DE FISIOTERAPIA & CITAS ABIERTAS ── */}
+      <div className="rounded-3xl border border-indigo-500/30 bg-gradient-to-r from-indigo-500/10 via-card to-card p-4 shadow-lg flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-2xl bg-indigo-600 text-white font-bold text-xs shadow-md shrink-0">
+            🩺
+          </div>
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400 block">
+              Consulta de Fisioterapia
+            </span>
+            <h4 className="text-xs font-bold text-foreground capitalize mt-0.5">
+              {physioSlots[0]?.date ? new Date(physioSlots[0].date + "T00:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }) : "Convocatoria Hoy"} • Disponible de {physioSlots[0]?.startTime || "18:00"} hs a {physioSlots[0]?.endTime || "20:30"} hs
+            </h4>
+            <p className="text-[10px] font-medium mt-0.5">
+              {myPhysioAppointment?.status === "scheduled" ? (
+                <span className="text-emerald-400 font-bold">
+                  ✓ Cita confirmada a las {myPhysioAppointment.scheduled_time} hs por el fisioterapeuta
+                </span>
+              ) : myPhysioAppointment?.status === "pending" || physioBookedSuccess ? (
+                <span className="text-amber-400 font-semibold">
+                  ⏳ Solicitud enviada ({myPhysioAppointment?.selected_time_slots?.join(", ") || selectedTimeSlots.join(", ")} hs) — Pendiente de confirmación
+                </span>
+              ) : (
+                <span className="text-muted-foreground">
+                  Elige las franjas de 10 min en las que puedes asistir antes de entrenar.
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
         <button
-          onClick={() => setCheckinOpen(true)}
-          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all shrink-0 cursor-pointer shadow-md"
+          onClick={() => setPhysioModalOpen(true)}
+          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
         >
-          <CheckCircle2 className="w-4 h-4" />
-          <span>{hasCompletedCheckin ? "Reabrir Check-in" : "Hacer Check-in"}</span>
+          {myPhysioAppointment ? "Ver mi Cita" : "Apuntarme"}
         </button>
       </div>
 
-      {/* Locker Room Attendance & Weight Entry Card (Available when checkin is done or anytime) */}
-      <div className="flex items-center justify-between p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <MapPin className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div>
-            <span className="text-xs font-bold text-foreground block">
-              {attendanceWeight ? `Presencia Confirmada (${attendanceWeight} kg)` : "Confirmar Presencia en Vestuario"}
-            </span>
-            <span className="text-[10px] text-muted-foreground block">
-              {attendanceWeight
-                ? "Has confirmado tu llegada al campo con tu peso de hoy. El cuerpo técnico está notificado."
-                : "Al llegar al vestuario / campo, introduce tu peso de hoy para confirmar tu asistencia."}
-            </span>
-          </div>
-        </div>
-        <button
-          onClick={() => setConfirmAttendanceOpen(true)}
-          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all shrink-0 cursor-pointer shadow-md"
-        >
-          <CheckCircle2 className="w-4 h-4" />
-          <span>{attendanceWeight ? "Modificar Peso" : "Registrar Peso"}</span>
-        </button>
-      </div>
-
-      {/* GPS Performance & Percentile Comparison Card */}
+      {/* ── POSICIÓN 3: NOVEDADES DE DATOS DE TEST, FÍSICOS & ESTADÍSTICAS (GPS / PERCENTILES) ── */}
       <PlayerGpsPercentileCard />
 
-      {/* Profile Completion & Medical Antecedents Card */}
-      <div className="p-4 rounded-2xl bg-card border border-border space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <User className="w-4 h-4 text-primary" />
-            <span className="text-xs font-bold text-foreground">Tu Perfil de Jugador</span>
-          </div>
-          <span className="text-[11px] font-extrabold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full border border-primary/20">
-            {summary.completionPercentage}% completado
-          </span>
-        </div>
-        <ProfileCompletionBar percentage={summary.completionPercentage} missingFields={summary.missingFields} />
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            onClick={() => setAddInjuryOpen(true)}
-            className="flex-1 py-2 px-3 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 font-bold text-xs rounded-xl border border-blue-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <HeartPulse className="w-3.5 h-3.5" />
-            <span>Histórico Lesional</span>
-          </button>
-          <button
-            onClick={() => setEditProfileOpen(true)}
-            className="flex-1 py-2 px-3 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs rounded-xl border border-primary/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>Editar Mi Perfil</span>
-          </button>
-        </div>
-      </div>
+      {/* Synthetic Resumen Metrics */}
+      {hasCompletedCheckin && (
+        <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-lg space-y-3">
+          <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
+            Resumen Sintético de Salud & Carga
+          </h3>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
+              <Moon className="w-5 h-5 text-indigo-500" />
+              <div>
+                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Sueño</span>
+                <span className="text-sm font-bold text-foreground">
+                  {summary.metricsSummary.sleepQuality} / 5
+                </span>
+              </div>
+            </div>
 
-      {/* Today's Training Session or Rest Day Card */}
+            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
+              <HeartPulse className="w-5 h-5 text-emerald-500" />
+              <div>
+                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Fatiga</span>
+                <span className="text-sm font-bold text-foreground">
+                  {summary.metricsSummary.fatigue} / 5
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
+              <Zap className="w-5 h-5 text-amber-500" />
+              <div>
+                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Carga Semanal</span>
+                <span className="text-sm font-bold text-foreground">
+                  +{summary.metricsSummary.weeklyLoadChangePercent}%
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
+              <AlertCircle className="w-5 h-5 text-blue-500" />
+              <div>
+                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Molestias</span>
+                <span className="text-sm font-bold text-foreground">
+                  {summary.metricsSummary.hasDiscomfort ? (summary.metricsSummary.discomfortLocation || "Sí") : "Ninguna"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── POSICIÓN 4: SESIÓN DE HOY O PARTIDO PROGRAMADO ── */}
       {todaySession?.session_type === "rest" || todaySession?.is_rest_day || temporalEval.state === "NO_SESSION" ? (
         <div className="rounded-3xl border border-blue-500/30 bg-gradient-to-br from-blue-500/10 via-card to-card p-5 shadow-lg space-y-3">
           <div className="flex items-center justify-between">
@@ -504,7 +729,7 @@ export default function PlayerTodayPage() {
               </span>
               <div>
                 <span className="text-[10px] font-extrabold text-emerald-500 uppercase tracking-wider block">
-                  Sesión de Entrenamiento
+                  {todaySession?.session_type === "match" || todaySession?.is_match ? "Partido Oficial" : "Sesión de Entrenamiento"}
                 </span>
                 <h3 className="text-sm font-bold text-foreground">
                   {todaySession?.title || "Entrenamiento de Plantilla"}
@@ -549,7 +774,7 @@ export default function PlayerTodayPage() {
         </div>
       )}
 
-      {/* Routine Assignment Status Banner */}
+      {/* ── POSICIÓN 5: RUTINA ASIGNADA POR EL STAFF ── */}
       {realRoutine ? (
         <div className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-3.5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -565,161 +790,11 @@ export default function PlayerTodayPage() {
       ) : (
         <div className="rounded-2xl border border-border/40 bg-accent/20 p-3 flex items-center gap-2.5 text-xs text-muted-foreground">
           <Zap className="w-4 h-4 text-muted-foreground shrink-0" />
-          <span>No hay rutinas asignadas actualmente.</span>
+          <span>No hay rutinas individuales asignadas actualmente.</span>
         </div>
       )}
 
-      {/* Physio & Medical Consultation Notification Card */}
-      <div className="rounded-3xl border border-indigo-500/30 bg-gradient-to-r from-indigo-500/10 via-card to-card p-4 shadow-lg flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-indigo-600 text-white font-bold text-xs shadow-md shrink-0">
-            🩺
-          </div>
-          <div>
-            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400 block">
-              Consulta de Fisioterapia
-            </span>
-            <h4 className="text-xs font-bold text-foreground capitalize mt-0.5">
-              {physioSlots[0]?.date ? new Date(physioSlots[0].date + "T00:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }) : "Convocatoria Hoy"} • Disponible de {physioSlots[0]?.startTime || "18:00"} hs a {physioSlots[0]?.endTime || "20:30"} hs
-            </h4>
-            <p className="text-[10px] font-medium mt-0.5">
-              {myPhysioAppointment?.status === "scheduled" ? (
-                <span className="text-emerald-400 font-bold">
-                  ✓ Cita confirmada a las {myPhysioAppointment.scheduled_time} hs por el fisioterapeuta
-                </span>
-              ) : myPhysioAppointment?.status === "pending" || physioBookedSuccess ? (
-                <span className="text-amber-400 font-semibold">
-                  ⏳ Solicitud enviada ({myPhysioAppointment?.selected_time_slots?.join(", ") || selectedTimeSlots.join(", ")} hs) — Pendiente de confirmación por el fisio
-                </span>
-              ) : (
-                <span className="text-muted-foreground">
-                  Elige las franjas de 10 min en las que puedes asistir antes de entrenar.
-                </span>
-              )}
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={() => setPhysioModalOpen(true)}
-          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
-        >
-          {myPhysioAppointment ? "Ver mi Cita" : "Apuntarme"}
-        </button>
-      </div>
-
-      {/* "What Should I Do Now?" Dynamic Priority Card driven by evalPlayerTemporalState */}
-      {temporalEval.actionType === "checkout" ? (
-        <WhatShouldIDoNowCard
-          title={temporalEval.nextActionTitle}
-          subtitle={temporalEval.nextActionSubtitle}
-          estimatedSeconds={20}
-          actionText="Completar Check-out RPE"
-          onAction={() => setCheckoutOpen(true)}
-          type="checkout"
-        />
-      ) : temporalEval.actionType === "checkin" ? (
-        <WhatShouldIDoNowCard
-          title={temporalEval.nextActionTitle}
-          subtitle={temporalEval.nextActionSubtitle}
-          estimatedSeconds={25}
-          actionText="Completar Check-in"
-          onAction={() => setCheckinOpen(true)}
-          type="checkin"
-        />
-      ) : (
-        <WhatShouldIDoNowCard
-          title={temporalEval.nextActionTitle}
-          subtitle={temporalEval.nextActionSubtitle}
-          estimatedSeconds={15}
-          actionText="Ver Carga Acumulada y Mi Estado"
-          onAction={() => router.push("/player/status")}
-          type="checkin"
-        />
-      )}
-
-      {/* Synthetic Resumen Metrics */}
-      {temporalEval.state === "NO_SESSION" || todaySession?.session_type === "rest" || todaySession?.is_rest_day ? (
-        <div className="rounded-3xl border border-blue-500/30 bg-card p-6 text-center space-y-3 shadow-md">
-          <div className="mx-auto size-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500">
-            <Activity className="size-6" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="text-sm font-bold text-foreground">Jornada de Descanso</h3>
-            <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-              Hoy no hay entrenamientos ni check-in requeridos. Revisa tu carga acumulada y la tendencia de descanso en tu panel de salud.
-            </p>
-          </div>
-          <Link
-            href="/player/status"
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer inline-flex items-center gap-1.5"
-          >
-            <Activity className="size-4" />
-            <span>Ver Carga Acumulada y Tendencias</span>
-          </Link>
-        </div>
-      ) : !hasCompletedCheckin ? (
-        <div className="rounded-3xl border border-dashed border-border bg-card/60 p-5 text-center space-y-2 shadow-md">
-          <div className="mx-auto size-10 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500">
-            <HeartPulse className="size-5" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="text-xs font-extrabold text-foreground uppercase tracking-wider">Resumen Sintético de Salud</h3>
-            <p className="text-[11px] text-muted-foreground max-w-xs mx-auto">
-              Pendiente de Check-in hoy. Las métricas de sueño, fatiga y descanso se activarán automáticamente al registrar tu estado en el panel superior.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-lg space-y-3">
-          <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-            Resumen Sintético de Salud
-          </h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
-              <Moon className="w-5 h-5 text-indigo-500" />
-              <div>
-                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Sueño</span>
-                <span className="text-sm font-bold text-foreground">
-                  {summary.metricsSummary.sleepQuality} / 5 (Bueno)
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
-              <HeartPulse className="w-5 h-5 text-emerald-500" />
-              <div>
-                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Fatiga</span>
-                <span className="text-sm font-bold text-foreground">
-                  {summary.metricsSummary.fatigue} / 5 (Baja)
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
-              <Zap className="w-5 h-5 text-amber-500" />
-              <div>
-                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Carga Semanal</span>
-                <span className="text-sm font-bold text-foreground">
-                  +{summary.metricsSummary.weeklyLoadChangePercent}% (Óptimo)
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-accent/40 border border-border/40 flex items-center gap-3">
-              <AlertCircle className="w-5 h-5 text-blue-500" />
-              <div>
-                <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Molestias</span>
-                <span className="text-sm font-bold text-foreground">
-                  {summary.metricsSummary.hasDiscomfort ? "Sí" : "Ninguna"}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Active Staff Recommendation */}
+      {/* Active Staff Recommendation (if any) */}
       {summary.activeRecommendation && (
         <div className="space-y-2">
           <h3 className="text-xs font-bold text-foreground uppercase tracking-wider px-1">
@@ -729,21 +804,7 @@ export default function PlayerTodayPage() {
         </div>
       )}
 
-      {/* Guided Experience Profile Completion Bar */}
-      <ProfileCompletionBar
-        percentage={summary.completionPercentage}
-        missingFields={summary.missingFields}
-        onCompleteField={(key) => {
-          if (key === "injury_history") {
-            setAddInjuryOpen(true);
-          } else {
-            setEditFocusedField(key);
-            setEditProfileOpen(true);
-          }
-        }}
-      />
-
-      {/* Talks & Meetings Manager (Player Portal) */}
+      {/* ── POSICIÓN 6: CHARLAS CON EL CUERPO TÉCNICO ── */}
       <TalksManagerCard
         viewerRole="player"
         playerId={summary.player.id || ""}
@@ -752,27 +813,35 @@ export default function PlayerTodayPage() {
         subtitle="Solicita o responde citas individuales con el míster y cuerpo técnico"
       />
 
-      {/* Injury Reminder Modal */}
-      <PlayerInjuryReminderModal
-        isOpen={injuryReminderOpen}
-        onCloseLater={handleCloseReminderLater}
-        onOpenInjuryModal={handleOpenAddInjuryFromReminder}
-        onMarkAsClean={handleMarkAsClean}
-      />
-
-      {/* Confidential Injury Entry Modal */}
-      <ConfidentialInjuryModal
-        isOpen={addInjuryOpen}
-        onClose={() => setAddInjuryOpen(false)}
-        onSubmitSuccess={handleInjurySubmittedSuccess}
-      />
-
-      {/* Player Profile Edit Modal */}
-      <PlayerProfileEditModal
-        isOpen={editProfileOpen}
-        onClose={() => setEditProfileOpen(false)}
-        initialFieldFocus={editFocusedField}
-      />
+      {/* ── POSICIÓN 7: PERFIL DE JUGADOR & HISTÓRICO LESIONAL ── */}
+      <div className="p-4 rounded-2xl bg-card border border-border space-y-3 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <User className="w-4 h-4 text-primary" />
+            <span className="text-xs font-bold text-foreground">Tu Perfil de Jugador</span>
+          </div>
+          <span className="text-[11px] font-extrabold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full border border-primary/20">
+            {summary.completionPercentage}% completado
+          </span>
+        </div>
+        <ProfileCompletionBar percentage={summary.completionPercentage} missingFields={summary.missingFields} />
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            onClick={() => setAddInjuryOpen(true)}
+            className="flex-1 py-2 px-3 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 font-bold text-xs rounded-xl border border-blue-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <HeartPulse className="w-3.5 h-3.5" />
+            <span>Histórico Lesional</span>
+          </button>
+          <button
+            onClick={() => setEditProfileOpen(true)}
+            className="flex-1 py-2 px-3 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs rounded-xl border border-primary/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <User className="w-3.5 h-3.5" />
+            <span>Editar Mi Perfil</span>
+          </button>
+        </div>
+      </div>
 
       {/* Check-in & Check-out Modals */}
       <WellnessCheckinModal

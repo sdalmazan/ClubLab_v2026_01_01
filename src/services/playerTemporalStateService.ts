@@ -143,23 +143,13 @@ export function evalPlayerTemporalState(options: EvalStateOptions): {
     };
   }
 
-  // State 7: Post-Session Checkout Open
-  if (nowTime >= checkoutOpenDate && nowTime <= checkoutExpiryDate) {
+  // State 7: Post-Session Checkout Open (Available from 15 min before session end until end of day)
+  if (nowTime >= checkoutOpenDate) {
     return {
       state: "POST_SESSION_CHECKOUT_OPEN",
       nextActionTitle: "Completa tu Check-out RPE Post-Sesión",
       nextActionSubtitle: "Evalúa la percepción del esfuerzo (RPE) del entrenamiento finalizado.",
       actionType: "checkout",
-    };
-  }
-
-  // State 10: Session completed without checkout > 12h
-  if (nowTime > checkoutExpiryDate) {
-    return {
-      state: "SESSION_COMPLETED_WITHOUT_CHECKOUT",
-      nextActionTitle: "Plazo de Check-out Expirado",
-      nextActionSubtitle: "El período de registro de esfuerzo post-sesión de hoy ha concluido.",
-      actionType: "none",
     };
   }
 

@@ -1,5 +1,51 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export async function GET(request: Request) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const adminSb = createAdminClient();
+    const { data: playerRow } = await adminSb
+      .from("players")
+      .select("id, organization_id")
+      .or(`user_id.eq.${user.id},email.eq.${user.email}`)
+      .maybeSingle();
+
+    if (!playerRow) {
+      return NextResponse.json({ completed: false });
+    }
+
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    // Find RPE entry for today or for today's session
+    const { data: rpeList } = await adminSb
+      .from("rpe_entries")
+      .select("*, training_sessions(date, title)")
+      .eq("player_id", playerRow.id)
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    const todayRpe = (rpeList || []).find((r: any) => {
+      const createdDate = r.created_at ? r.created_at.split("T")[0] : null;
+      const sessionDate = r.training_sessions?.date;
+      return createdDate === todayStr || sessionDate === todayStr;
+    });
+
+    return NextResponse.json({
+      completed: !!todayRpe,
+      checkout: todayRpe || null,
+    });
+  } catch (e: any) {
+    return NextResponse.json({ completed: false, error: e.message });
+  }
+}
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -10,10 +56,11 @@ export async function POST(request: Request) {
   }
 
   try {
+    const adminSb = createAdminClient();
     const body = await request.json();
-    const { rpe, postFeeling, notes, playerId: inputPlayerId, sessionId, matchId } = body;
+    const { rpe, postFeeling, notes, comments, playerId: inputPlayerId, sessionId, matchId } = body;
 
-    const { data: orgRole } = await supabase
+    const { data: orgRole } = await adminSb
       .from("user_organization_roles")
       .select("organization_id, team_id")
       .eq("user_id", user.id)
@@ -22,7 +69,7 @@ export async function POST(request: Request) {
     let organizationId = orgRole?.organization_id;
 
     let playerId = inputPlayerId;
-    const { data: playerRow } = await supabase
+    const { data: playerRow } = await adminSb
       .from("players")
       .select("id, organization_id")
       .or(`user_id.eq.${user.id},email.eq.${user.email}`)
@@ -44,9 +91,9 @@ export async function POST(request: Request) {
     let resolvedSessionId = sessionId || null;
 
     if (matchId && !resolvedSessionId) {
-      const { data: matchRow } = await supabase
+      const { data: matchRow } = await adminSb
         .from("matches")
-        .select("session_id, date, opponent, competition")
+        .select("session_id, date, opponent, competition, team_id")
         .eq("id", matchId)
         .maybeSingle();
 
@@ -57,18 +104,18 @@ export async function POST(request: Request) {
           resolvedSessionId = matchRow.session_id;
         } else {
           // We MUST create a session because rpe_entries requires a session_id
-          const { data: newSession, error: createSessionErr } = await supabase
+          const { data: newSession, error: createSessionErr } = await adminSb
             .from("training_sessions")
             .insert({
               organization_id: organizationId,
-              team_id: orgRole?.team_id || null, // Best effort
+              team_id: matchRow.team_id || orgRole?.team_id || null,
               date: matchRow.date || targetDate,
               title: `Partido vs ${matchRow.opponent || "Rival"}`,
               session_type: "match",
               notes: matchRow.competition || "Partido Oficial",
               status: "completed",
               match_opponent: matchRow.opponent,
-              match_competition: matchRow.competition
+              match_competition: matchRow.competition,
             })
             .select("id")
             .single();
@@ -76,21 +123,20 @@ export async function POST(request: Request) {
           if (newSession?.id) {
             resolvedSessionId = newSession.id;
             // Link back to match
-            await supabase.from("matches").update({ session_id: newSession.id }).eq("id", matchId);
+            await adminSb.from("matches").update({ session_id: newSession.id }).eq("id", matchId);
           } else {
             console.error("Error creating synthetic session for match:", createSessionErr);
           }
         }
       }
     } else if (resolvedSessionId) {
-       // just fetch date to be accurate if possible
-       const { data: s } = await supabase.from("training_sessions").select("date").eq("id", resolvedSessionId).maybeSingle();
-       if (s?.date) targetDate = s.date;
+      const { data: s } = await adminSb.from("training_sessions").select("date").eq("id", resolvedSessionId).maybeSingle();
+      if (s?.date) targetDate = s.date;
     }
 
     // Fallback: if still no session, find the most recent training session for this org (today or recent)
     if (!resolvedSessionId) {
-      const { data: fallbackSession } = await supabase
+      const { data: fallbackSession } = await adminSb
         .from("training_sessions")
         .select("id, date")
         .eq("organization_id", organizationId)
@@ -107,7 +153,7 @@ export async function POST(request: Request) {
 
     // Last resort: create a generic session so the RPE is never lost
     if (!resolvedSessionId) {
-      const { data: genericSession } = await supabase
+      const { data: genericSession } = await adminSb
         .from("training_sessions")
         .insert({
           organization_id: organizationId,
@@ -127,22 +173,42 @@ export async function POST(request: Request) {
       }
     }
 
-    // Insert/Upsert into rpe_entries (NOTE: date and match_id columns do NOT exist in the DB schema)
+    const finalComments = notes || comments || (matchId ? `Check-out Partido (Match ID: ${matchId}) - Fecha: ${targetDate}` : `Fecha: ${targetDate}`);
+
+    // Insert/Upsert into rpe_entries (NOTE: schema uses comments column, not notes)
     const rpePayload: any = {
       organization_id: organizationId,
       player_id: playerId,
       session_id: resolvedSessionId,
       rpe: rpe ?? 7,
       post_feeling: postFeeling || "good",
-      notes: notes || (matchId ? `Check-out Partido (Match ID: ${matchId}) - Fecha: ${targetDate}` : `Fecha: ${targetDate}`),
+      comments: finalComments,
     };
-    const { error: upsertErr } = await supabase
+
+    const { error: upsertErr } = await adminSb
       .from("rpe_entries")
       .upsert(rpePayload, { onConflict: "player_id,session_id" });
 
     if (upsertErr) {
       console.error("Error saving RPE entry:", upsertErr);
       return NextResponse.json({ error: upsertErr.message }, { status: 500 });
+    }
+
+    // Also sync into session_attendance so attendance lists immediately show the RPE
+    if (resolvedSessionId) {
+      try {
+        await adminSb
+          .from("session_attendance")
+          .upsert({
+            organization_id: organizationId,
+            session_id: resolvedSessionId,
+            player_id: playerId,
+            status: "present",
+            notes: finalComments,
+          }, { onConflict: "session_id,player_id" });
+      } catch (attErr) {
+        console.warn("Could not sync session_attendance for RPE:", attErr);
+      }
     }
 
     return NextResponse.json({ success: true });
