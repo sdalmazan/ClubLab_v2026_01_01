@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
         const cleanEmail = email.toLowerCase().trim();
 
         // Generate password recovery link
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://v20260102-git-master-dciria-s-projects.vercel.app";
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
         const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
           type: "recovery",
           email: cleanEmail,
@@ -75,7 +75,18 @@ export async function POST(req: NextRequest) {
       case "remind_invitation": {
         const { invitationId, email } = body;
         let targetEmail = email;
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://v20260102-git-master-dciria-s-projects.vercel.app";
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
+
+        const getRoleName = (role?: string) => {
+          if (!role) return "Miembro del Club";
+          if (role === "player") return "Jugador";
+          if (role === "head_coach") return "Primer Entrenador";
+          if (role === "assistant_coach") return "Segundo Entrenador";
+          if (role === "physical_coach") return "Preparador Físico";
+          if (role === "physio") return "Fisioterapeuta";
+          if (role === "club_admin") return "Administrador del Club";
+          return role;
+        };
 
         if (invitationId && typeof invitationId === "string") {
           const cleanInvId = invitationId.replace("invitation_", "");
@@ -87,14 +98,14 @@ export async function POST(req: NextRequest) {
 
           if (inv) {
             targetEmail = inv.email;
-            const invitationUrl = `${appUrl}/onboarding/player?token=${inv.token}`;
+            const invitationUrl = `${appUrl}/invite?token=${encodeURIComponent(inv.token)}&email=${encodeURIComponent(inv.email)}`;
             const { sendPlayerInvitationEmail } = await import("@/lib/email/mailer");
             await sendPlayerInvitationEmail({
               to: inv.email,
               recipientName: inv.full_name || inv.email.split("@")[0],
               invitationUrl,
               orgName: (inv.organizations as any)?.name || "SD Almazán",
-              roleName: inv.role || "Entrenador",
+              roleName: getRoleName(inv.role),
             });
 
             return NextResponse.json({ success: true, message: `Recordatorio enviado a ${targetEmail}` });
@@ -110,14 +121,14 @@ export async function POST(req: NextRequest) {
             .maybeSingle();
 
           if (inv) {
-            const invitationUrl = `${appUrl}/onboarding/player?token=${inv.token}`;
+            const invitationUrl = `${appUrl}/invite?token=${encodeURIComponent(inv.token)}&email=${encodeURIComponent(inv.email)}`;
             const { sendPlayerInvitationEmail } = await import("@/lib/email/mailer");
             await sendPlayerInvitationEmail({
               to: inv.email,
               recipientName: inv.full_name || inv.email.split("@")[0],
               invitationUrl,
               orgName: (inv.organizations as any)?.name || "SD Almazán",
-              roleName: inv.role || "Entrenador",
+              roleName: getRoleName(inv.role),
             });
           }
         }

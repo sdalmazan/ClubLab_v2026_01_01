@@ -1,8 +1,25 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { HeartPulse, Activity, CheckCircle2, ChevronRight, Scale, AlertTriangle, Search, Filter, X } from "lucide-react";
+import {
+  HeartPulse,
+  Activity,
+  CheckCircle2,
+  ChevronRight,
+  Scale,
+  AlertTriangle,
+  Search,
+  Filter,
+  X,
+  History,
+  Lock,
+  Clock,
+  Sparkles,
+  Calendar,
+} from "lucide-react";
 import { PlayerDailyCheckDetailModal } from "@/components/dashboard/PlayerDailyCheckDetailModal";
+import { TeamCheckinHistoryModal } from "@/components/dashboard/TeamCheckinHistoryModal";
+import { getSessionCheckinCheckoutWindow } from "@/services/playerTemporalStateService";
 
 interface InteractiveCheckinListProps {
   players: any[];
@@ -28,6 +45,7 @@ export function InteractiveCheckinList({
   onSessionChange,
 }: InteractiveCheckinListProps) {
   const [selectedDetailPlayer, setSelectedDetailPlayer] = useState<any | null>(null);
+  const [isTeamHistoryOpen, setIsTeamHistoryOpen] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<string>(selectedSessionId || "all");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "checkin_done" | "checkout_done" | "pending">("all");
@@ -54,10 +72,20 @@ export function InteractiveCheckinList({
     if (onSessionChange) onSessionChange(sessionId);
   };
 
+  // Evaluate temporal window status (Checkin open vs not open vs closed)
+  const now = new Date();
+  const todayStr = now.toISOString().split("T")[0];
+  const todaySession = validSessions.find((s: any) => s.date === todayStr);
+
+  const targetSessionForWindow = activeSessionId !== "all" ? selectedSession : todaySession;
+  const windowInfo = getSessionCheckinCheckoutWindow(targetSessionForWindow, now);
+
+  const isCheckinOpen = windowInfo.checkinStatus === "open";
+  const isCheckoutOpen = windowInfo.checkoutStatus === "open";
+  const isAnyWindowOpen = isCheckinOpen || isCheckoutOpen;
+
   // Helper to resolve player checkin & checkout for current view/session
   const getPlayerData = (player: any) => {
-    const todayStr = new Date().toISOString().split("T")[0];
-
     let w = player.latest_wellness;
     if (activeSessionId !== "all" && selectedSession) {
       const sessionW = (selectedSession.wellness_checkins || []).find((cw: any) => cw.player_id === player.id);
@@ -79,7 +107,25 @@ export function InteractiveCheckinList({
     const hasCheckout = !!r;
     const isPending = !hasCheckin || !hasCheckout;
 
-    return { w, r, hasCheckin, hasCheckout, isPending };
+    // Checkin state for player
+    let checkinState: "completed" | "pending" | "not_open" | "closed" | "no_session" = "completed";
+    if (!hasCheckin) {
+      if (windowInfo.checkinStatus === "open") checkinState = "pending";
+      else if (windowInfo.checkinStatus === "not_open") checkinState = "not_open";
+      else if (windowInfo.checkinStatus === "closed") checkinState = "closed";
+      else checkinState = "no_session";
+    }
+
+    // Checkout state for player
+    let checkoutState: "completed" | "pending" | "not_open" | "closed" | "no_session" = "completed";
+    if (!hasCheckout) {
+      if (windowInfo.checkoutStatus === "open") checkoutState = "pending";
+      else if (windowInfo.checkoutStatus === "not_open") checkoutState = "not_open";
+      else if (windowInfo.checkoutStatus === "closed") checkoutState = "closed";
+      else checkoutState = "no_session";
+    }
+
+    return { w, r, hasCheckin, hasCheckout, isPending, checkinState, checkoutState };
   };
 
   // Calculate dynamic stats for the active session
@@ -116,22 +162,75 @@ export function InteractiveCheckinList({
 
   if (totalPlayers === 0) return null;
 
+  // Build the label for the pending / non-completed tab
+  const pendingTabLabel = isAnyWindowOpen
+    ? `⏳ Pendientes (${currentPendingCount})`
+    : windowInfo.checkinStatus === "not_open"
+    ? `🔒 No Abiertos (${currentPendingCount})`
+    : windowInfo.checkinStatus === "no_session"
+    ? `🔒 Sin Sesión (${currentPendingCount})`
+    : `🔒 Cerrados (${currentPendingCount})`;
+
   return (
     <>
       <div className="bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-xl">
         {/* Widget Header & Session Selector */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3 border-b border-white/10 bg-white/[0.02] gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between px-4 py-3 border-b border-white/10 bg-white/[0.02] gap-3">
           <div>
-            <span className="text-xs font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
-              <HeartPulse className="size-4 text-emerald-400" />
-              Detalle Check-in y Check-out por Sesión
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                <HeartPulse className="size-4 text-emerald-400" />
+                Detalle Check-in y Check-out por Sesión
+              </span>
+
+              {/* Status Pill Indicator */}
+              {windowInfo.checkinStatus === "open" ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                  <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Check-in Abierto
+                </span>
+              ) : windowInfo.checkinStatus === "not_open" ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-white/10">
+                  <Lock className="size-2.5 text-slate-400" />
+                  Check-in Abre {windowInfo.checkinOpensAtLabel}
+                </span>
+              ) : windowInfo.checkinStatus === "no_session" ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-950 px-2 py-0.5 rounded-full border border-white/10">
+                  <Lock className="size-2.5 text-slate-500" />
+                  Sin Sesión Abierta Hoy
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-950 px-2 py-0.5 rounded-full border border-white/5">
+                  <Lock className="size-2.5 text-slate-500" />
+                  Check-in Cerrado
+                </span>
+              )}
+
+              {/* Check-out Pill Indicator */}
+              {windowInfo.checkoutStatus === "open" && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded-full border border-sky-500/30">
+                  <span className="size-1.5 rounded-full bg-sky-400 animate-pulse" />
+                  Check-out Abierto
+                </span>
+              )}
+            </div>
             <span className="text-[10px] text-slate-400 block mt-0.5">
-              Haz clic en cualquier futbolista para ver su ficha o selecciona la sesión a revisar
+              Haz clic en cualquier futbolista para ver su ficha o accede al histórico completo
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Historical Access Button */}
+            <button
+              onClick={() => setIsTeamHistoryOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm"
+              title="Abrir historial de check-ins y check-outs de la plantilla"
+            >
+              <History className="size-3.5" />
+              <span>Ver Histórico</span>
+            </button>
+
+            {/* Session Selector */}
             {validSessions.length > 0 && (
               <select
                 value={activeSessionId}
@@ -180,7 +279,7 @@ export function InteractiveCheckinList({
               { key: "all", label: `Todos (${totalPlayers})` },
               { key: "checkin_done", label: `📋 Check-in (${currentCheckinsCount})` },
               { key: "checkout_done", label: `🏁 Check-out (${currentCheckoutsCount})` },
-              { key: "pending", label: `⏳ Pendientes (${currentPendingCount})` },
+              { key: "pending", label: pendingTabLabel },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -207,7 +306,7 @@ export function InteractiveCheckinList({
             </div>
           ) : (
             filteredPlayers.map((player: any) => {
-              const { w, r, hasCheckin, hasCheckout } = getPlayerData(player);
+              const { w, r, hasCheckin, hasCheckout, checkinState, checkoutState } = getPlayerData(player);
               const playerName = player.sporting_name || `${player.first_name || ""} ${player.last_name || ""}`.trim() || "Jugador";
               const hasWeight = w?.weight_kg != null;
               const jersey = player.membership?.jersey_number ?? player.jersey_number ?? null;
@@ -256,10 +355,29 @@ export function InteractiveCheckinList({
                     <span className={`font-bold truncate ${hasCheckin ? "text-slate-200" : "text-slate-400"}`}>
                       {playerName}
                     </span>
+
+                    {/* Accurate Check-in State Badge */}
                     {!hasCheckin && (
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-amber-400/90 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0">
-                        Check-in Pendiente
-                      </span>
+                      checkinState === "pending" ? (
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-amber-400/90 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0 flex items-center gap-1">
+                          <Clock className="size-2.5" />
+                          Check-in Pendiente
+                        </span>
+                      ) : checkinState === "not_open" ? (
+                        <span className="text-[9px] font-semibold text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded border border-white/10 shrink-0 flex items-center gap-1">
+                          <Lock className="size-2.5 text-slate-400" />
+                          Check-in No Abierto {windowInfo.checkinOpensAtLabel ? `(${windowInfo.checkinOpensAtLabel})` : ""}
+                        </span>
+                      ) : checkinState === "closed" ? (
+                        <span className="text-[9px] font-medium text-slate-500 bg-slate-950 px-2 py-0.5 rounded border border-white/5 shrink-0 flex items-center gap-1">
+                          <Lock className="size-2.5 text-slate-600" />
+                          Cerrado (Sin registro)
+                        </span>
+                      ) : (
+                        <span className="text-[9px] font-medium text-slate-500 bg-slate-950 px-2 py-0.5 rounded border border-white/5 shrink-0">
+                          Sin sesión activa
+                        </span>
+                      )
                     )}
                   </div>
 
@@ -318,7 +436,17 @@ export function InteractiveCheckinList({
                         RPE {r.rpe}
                       </span>
                     ) : (
-                      <span className="text-[9px] font-mono text-slate-500 shrink-0">RPE —</span>
+                      checkoutState === "pending" ? (
+                        <span className="text-[9px] font-semibold text-amber-400/90 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0">
+                          RPE Pendiente
+                        </span>
+                      ) : checkoutState === "not_open" ? (
+                        <span className="text-[9px] font-mono text-slate-500 shrink-0" title="Check-out aún no abierto">
+                          RPE No abierto
+                        </span>
+                      ) : (
+                        <span className="text-[9px] font-mono text-slate-600 shrink-0">RPE —</span>
+                      )
                     )}
 
                     <ChevronRight className="size-3.5 text-slate-500 shrink-0" />
@@ -336,6 +464,47 @@ export function InteractiveCheckinList({
         onClose={() => setSelectedDetailPlayer(null)}
         player={selectedDetailPlayer}
         initialSessionId={activeSessionId !== "all" ? activeSessionId : null}
+      />
+
+      {/* Team Checkin & Checkout History Modal */}
+      <TeamCheckinHistoryModal
+        isOpen={isTeamHistoryOpen}
+        onClose={() => setIsTeamHistoryOpen(false)}
+        players={players}
+        sessions={validSessions}
+        onSelectPlayer={(player, sessId) => {
+          setIsTeamHistoryOpen(false);
+          const pName = player.sporting_name || `${player.first_name || ""} ${player.last_name || ""}`.trim() || "Jugador";
+          const jersey = player.membership?.jersey_number ?? player.jersey_number ?? null;
+          const playerSessions = validSessions.map((s: any) => {
+            const sAtt = (s.session_attendance || []).find((att: any) => att.player_id === player.id);
+            const sRpe = (s.rpe_entries || []).find((rpe: any) => rpe.player_id === player.id);
+            const sWellness = (s.wellness_checkins || []).find((cw: any) => cw.player_id === player.id) || player.latest_wellness;
+            const sCheckout = sAtt?.rpe != null
+              ? { rpe: sAtt.rpe, notes: sAtt.notes, status: sAtt.status }
+              : sRpe?.rpe != null
+              ? { rpe: sRpe.rpe, notes: sRpe.notes }
+              : null;
+
+            return {
+              id: s.id,
+              title: s.title || "Sesión de Entrenamiento",
+              date: s.date,
+              session_type: s.session_type,
+              checkin: sWellness,
+              checkout: sCheckout,
+            };
+          });
+
+          setSelectedDetailPlayer({
+            id: player.id,
+            name: pName,
+            jerseyNumber: jersey,
+            checkin: player.latest_wellness,
+            checkout: player.latest_rpe,
+            sessions: playerSessions,
+          });
+        }}
       />
     </>
   );

@@ -208,3 +208,166 @@ export function evalPlayerTemporalState(options: EvalStateOptions): {
     actionType: "none",
   };
 }
+
+export interface SessionCheckinCheckoutWindowInfo {
+  isCheckinOpen: boolean;
+  isCheckoutOpen: boolean;
+  checkinStatus: "open" | "not_open" | "closed" | "no_session";
+  checkoutStatus: "open" | "not_open" | "closed" | "no_session";
+  checkinOpensAtLabel?: string;
+  checkoutOpensAtLabel?: string;
+  sessionDateStr?: string;
+  isToday: boolean;
+  isPast: boolean;
+  isFuture: boolean;
+  statusSummaryLabel: string;
+}
+
+export function getSessionCheckinCheckoutWindow(
+  session: SessionData | any | null,
+  nowTime: Date = new Date(),
+  preCheckinWindowHours: number = 4,
+  defaultDurationMin: number = 90
+): SessionCheckinCheckoutWindowInfo {
+  if (!session) {
+    return {
+      isCheckinOpen: false,
+      isCheckoutOpen: false,
+      checkinStatus: "no_session",
+      checkoutStatus: "no_session",
+      isToday: false,
+      isPast: false,
+      isFuture: false,
+      statusSummaryLabel: "Sin sesión activa",
+    };
+  }
+
+  if (session.status === "cancelled" || session.session_type === "rest" || session.is_rest_day) {
+    return {
+      isCheckinOpen: false,
+      isCheckoutOpen: false,
+      checkinStatus: "closed",
+      checkoutStatus: "closed",
+      isToday: false,
+      isPast: false,
+      isFuture: false,
+      statusSummaryLabel: "Jornada de descanso / Cancelada",
+    };
+  }
+
+  const sessionDateStr = session.date;
+  if (!sessionDateStr) {
+    return {
+      isCheckinOpen: false,
+      isCheckoutOpen: false,
+      checkinStatus: "no_session",
+      checkoutStatus: "no_session",
+      isToday: false,
+      isPast: false,
+      isFuture: false,
+      statusSummaryLabel: "Sin fecha definida",
+    };
+  }
+
+  const todayStr = nowTime.toISOString().split("T")[0];
+  const isToday = sessionDateStr === todayStr;
+  const isPast = sessionDateStr < todayStr;
+  const isFuture = sessionDateStr > todayStr;
+
+  if (isPast) {
+    return {
+      isCheckinOpen: false,
+      isCheckoutOpen: false,
+      checkinStatus: "closed",
+      checkoutStatus: "closed",
+      sessionDateStr,
+      isToday: false,
+      isPast: true,
+      isFuture: false,
+      statusSummaryLabel: "Sesión finalizada (Cerrado)",
+    };
+  }
+
+  if (isFuture) {
+    return {
+      isCheckinOpen: false,
+      isCheckoutOpen: false,
+      checkinStatus: "not_open",
+      checkoutStatus: "not_open",
+      sessionDateStr,
+      isToday: false,
+      isPast: false,
+      isFuture: true,
+      statusSummaryLabel: "Sesión futura (No abierto)",
+    };
+  }
+
+  // It is today!
+  const startTime = session.start_time || "19:30:00";
+  const { startDate, endDate } = calculateSessionEnd(
+    sessionDateStr,
+    startTime,
+    session.end_time,
+    session.duration_min,
+    defaultDurationMin
+  );
+
+  const preCheckinOpenDate = new Date(startDate.getTime() - preCheckinWindowHours * 60 * 60 * 1000);
+  const checkoutOpenDate = new Date(endDate.getTime() - 15 * 60 * 1000); // 15 mins before end
+  const checkoutExpiryDate = new Date(endDate.getTime() + 12 * 60 * 60 * 1000); // 12h post session
+
+  let checkinStatus: "open" | "not_open" | "closed" = "closed";
+  if (nowTime < preCheckinOpenDate) {
+    checkinStatus = "not_open";
+  } else if (nowTime >= preCheckinOpenDate && nowTime <= endDate) {
+    checkinStatus = "open";
+  } else {
+    checkinStatus = "closed";
+  }
+
+  let checkoutStatus: "open" | "not_open" | "closed" = "closed";
+  if (nowTime < checkoutOpenDate) {
+    checkoutStatus = "not_open";
+  } else if (nowTime >= checkoutOpenDate && nowTime <= checkoutExpiryDate) {
+    checkoutStatus = "open";
+  } else {
+    checkoutStatus = "closed";
+  }
+
+  const isCheckinOpen = checkinStatus === "open";
+  const isCheckoutOpen = checkoutStatus === "open";
+
+  const checkinOpensAtLabel = `${String(preCheckinOpenDate.getHours()).padStart(2, "0")}:${String(
+    preCheckinOpenDate.getMinutes()
+  ).padStart(2, "0")}h`;
+
+  const checkoutOpensAtLabel = `${String(checkoutOpenDate.getHours()).padStart(2, "0")}:${String(
+    checkoutOpenDate.getMinutes()
+  ).padStart(2, "0")}h`;
+
+  let statusSummaryLabel = "Cerrado";
+  if (isCheckinOpen && isCheckoutOpen) {
+    statusSummaryLabel = "Check-in y Check-out Abiertos";
+  } else if (isCheckinOpen) {
+    statusSummaryLabel = "Check-in Abierto";
+  } else if (isCheckoutOpen) {
+    statusSummaryLabel = "Check-out Abierto";
+  } else if (checkinStatus === "not_open") {
+    statusSummaryLabel = `Apertura Check-in a las ${checkinOpensAtLabel}`;
+  }
+
+  return {
+    isCheckinOpen,
+    isCheckoutOpen,
+    checkinStatus,
+    checkoutStatus,
+    checkinOpensAtLabel,
+    checkoutOpensAtLabel,
+    sessionDateStr,
+    isToday: true,
+    isPast: false,
+    isFuture: false,
+    statusSummaryLabel,
+  };
+}
+

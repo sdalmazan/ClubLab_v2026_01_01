@@ -22,10 +22,14 @@ import {
   Check,
   Search,
   MessageSquare,
+  History,
+  Lock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { PlayerDailyCheckDetailModal } from "@/components/dashboard/PlayerDailyCheckDetailModal";
+import { TeamCheckinHistoryModal } from "@/components/dashboard/TeamCheckinHistoryModal";
+import { getSessionCheckinCheckoutWindow } from "@/services/playerTemporalStateService";
 
 interface CoachMobileViewProps {
   clubName: string;
@@ -74,6 +78,9 @@ export function CoachMobileView({
   const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
   const [attendanceState, setAttendanceState] = useState<Record<string, "present" | "absent" | "injured" | "late">>({});
   const [selectedDetailPlayer, setSelectedDetailPlayer] = useState<any | null>(null);
+  const [isTeamHistoryOpen, setIsTeamHistoryOpen] = useState(false);
+
+  const windowInfo = getSessionCheckinCheckoutWindow(todaySession, new Date());
 
   // Helper role label
   const roleLabel =
@@ -423,6 +430,13 @@ export function CoachMobileView({
                 <h3 className="text-sm font-black text-white">Monitoreo Diario de Plantilla</h3>
                 <p className="text-[11px] text-slate-400">Estado de cuestionarios Pre-entreno (Wellness) y Post-entreno (RPE)</p>
               </div>
+              <button
+                onClick={() => setIsTeamHistoryOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-purple-500/20 text-purple-300 border border-purple-500/30 rounded-xl text-xs font-bold shrink-0 cursor-pointer"
+              >
+                <History className="size-3.5" />
+                <span>Histórico</span>
+              </button>
             </div>
 
             {/* Check-in Wellness Status */}
@@ -439,9 +453,15 @@ export function CoachMobileView({
                 <div className="bg-emerald-400 h-full transition-all duration-500" style={{ width: `${checkinPct}%` }} />
               </div>
               <p className="text-[11px] text-slate-400">
-                {pendingCheckinCount === 0
-                  ? "✅ Todos los jugadores al día con su estado físico."
-                  : `⚠️ ${pendingCheckinCount} futbolistas pendientes de enviar el cuestionario.`}
+                {windowInfo.checkinStatus === "open"
+                  ? (pendingCheckinCount === 0
+                    ? "✅ Todos los jugadores al día con su estado físico."
+                    : `⚠️ ${pendingCheckinCount} futbolistas pendientes de enviar el cuestionario.`)
+                  : windowInfo.checkinStatus === "not_open"
+                  ? `🔒 Check-in no abierto aún (Apertura a las ${windowInfo.checkinOpensAtLabel}).`
+                  : windowInfo.checkinStatus === "closed"
+                  ? `🔒 Check-in cerrado para esta sesión (${completedCheckinsCount} registros completados).`
+                  : "Sin sesión activa hoy."}
               </p>
             </div>
 
@@ -459,9 +479,15 @@ export function CoachMobileView({
                 <div className="bg-sky-400 h-full transition-all duration-500" style={{ width: `${checkoutPct}%` }} />
               </div>
               <p className="text-[11px] text-slate-400">
-                {pendingCheckoutCount === 0
-                  ? "✅ Valoración de RPE registrada por toda la plantilla."
-                  : `⏳ ${pendingCheckoutCount} futbolistas faltan por enviar la percepción de esfuerzo (RPE).`}
+                {windowInfo.checkoutStatus === "open"
+                  ? (pendingCheckoutCount === 0
+                    ? "✅ Valoración de RPE registrada por toda la plantilla."
+                    : `⏳ ${pendingCheckoutCount} futbolistas faltan por enviar la percepción de esfuerzo (RPE).`)
+                  : windowInfo.checkoutStatus === "not_open"
+                  ? "🔒 Check-out no disponible aún (Se habilitará tras el entrenamiento)."
+                  : windowInfo.checkoutStatus === "closed"
+                  ? `🔒 Check-out cerrado (${completedCheckoutsCount} valoraciones registradas).`
+                  : "Sin sesión activa hoy."}
               </p>
             </div>
 
@@ -514,20 +540,30 @@ export function CoachMobileView({
                           });
                         }}
                         className={`px-3 py-2.5 flex items-center justify-between gap-2 text-xs cursor-pointer hover:bg-white/5 transition-colors ${
-                          hasCheckin ? "" : "bg-amber-500/5"
+                          hasCheckin ? "" : "bg-white/[0.02]"
                         }`}
                       >
                       <div className="flex items-center gap-2 min-w-0">
                         {jersey != null && (
                           <span className="text-[10px] font-black text-slate-500 w-5 shrink-0 text-right">#{jersey}</span>
                         )}
-                        <span className={`font-semibold truncate ${hasCheckin ? "text-slate-200" : "text-amber-300"}`}>
+                        <span className={`font-semibold truncate ${hasCheckin ? "text-slate-200" : "text-slate-400"}`}>
                           {pName}
                         </span>
                         {!hasCheckin && (
-                          <span className="text-[9px] font-bold uppercase text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0">
-                            Pendiente
-                          </span>
+                          windowInfo.checkinStatus === "open" ? (
+                            <span className="text-[9px] font-bold uppercase text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0">
+                              Pendiente
+                            </span>
+                          ) : windowInfo.checkinStatus === "not_open" ? (
+                            <span className="text-[9px] font-medium text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded border border-white/10 shrink-0">
+                              No abierto
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-medium text-slate-500 bg-slate-950 px-1.5 py-0.5 rounded border border-white/5 shrink-0">
+                              Cerrado
+                            </span>
+                          )
                         )}
                       </div>
 
@@ -786,6 +822,47 @@ export function CoachMobileView({
         isOpen={!!selectedDetailPlayer}
         onClose={() => setSelectedDetailPlayer(null)}
         player={selectedDetailPlayer}
+      />
+
+      {/* Team Check-in & Check-out History Modal */}
+      <TeamCheckinHistoryModal
+        isOpen={isTeamHistoryOpen}
+        onClose={() => setIsTeamHistoryOpen(false)}
+        players={players}
+        sessions={weekSessions || []}
+        onSelectPlayer={(player, sessId) => {
+          setIsTeamHistoryOpen(false);
+          const pName = player.sporting_name || `${player.first_name || ""} ${player.last_name || ""}`.trim() || "Jugador";
+          const jersey = player.membership?.jersey_number ?? player.jersey_number ?? null;
+          const playerSessions = (weekSessions || []).map((s: any) => {
+            const sAtt = (s.session_attendance || []).find((att: any) => att.player_id === player.id);
+            const sRpe = (s.rpe_entries || []).find((rpe: any) => rpe.player_id === player.id);
+            const sWellness = (s.wellness_checkins || []).find((cw: any) => cw.player_id === player.id) || player.latest_wellness;
+            const sCheckout = sAtt?.rpe != null
+              ? { rpe: sAtt.rpe, notes: sAtt.notes, status: sAtt.status }
+              : sRpe?.rpe != null
+              ? { rpe: sRpe.rpe, notes: sRpe.notes }
+              : null;
+
+            return {
+              id: s.id,
+              title: s.title || "Sesión de Entrenamiento",
+              date: s.date,
+              session_type: s.session_type,
+              checkin: sWellness,
+              checkout: sCheckout,
+            };
+          });
+
+          setSelectedDetailPlayer({
+            id: player.id,
+            name: pName,
+            jerseyNumber: jersey,
+            checkin: player.latest_wellness,
+            checkout: player.latest_rpe,
+            sessions: playerSessions,
+          });
+        }}
       />
     </div>
   );

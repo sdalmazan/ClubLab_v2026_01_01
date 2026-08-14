@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePhoneNumber } from "@/lib/whatsapp/service";
 import { dispatchClubNotification } from "@/lib/notifications/router";
+import { findMatchingPlayer } from "@/lib/players/matching";
 
 export async function POST(request: Request) {
   try {
@@ -141,19 +142,18 @@ export async function POST(request: Request) {
     if (targetPlayerId) {
       await adminSupabase.from("players").update(playerUpdateData).eq("id", targetPlayerId);
     } else {
-      const { data: matchingPlayer } = await adminSupabase
-        .from("players")
-        .select("id")
-        .eq("organization_id", organizationId)
-        .ilike("email", targetEmail.trim())
-        .limit(1)
-        .maybeSingle();
+      const matchingPlayer = await findMatchingPlayer(adminSupabase, {
+        email: targetEmail,
+        fullName: fullName,
+        organizationId: organizationId,
+        userId: authUserId,
+      });
 
       if (matchingPlayer) {
         targetPlayerId = matchingPlayer.id;
         await adminSupabase.from("players").update(playerUpdateData).eq("id", targetPlayerId);
       } else if (isPlayerRole) {
-        // Create new player record ONLY for player role
+        // Create new player record ONLY for player role if no match exists
         const nameParts = fullName.trim().split(" ");
         const { data: newPlayer } = await adminSupabase
           .from("players")

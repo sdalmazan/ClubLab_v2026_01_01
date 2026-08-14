@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendRegistrationConfirmationEmail } from "@/lib/email/mailer";
+import { findMatchingPlayer, linkPlayerToUser } from "@/lib/players/matching";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
   const queryPhone = searchParams.get("phone");
 
   // Force public base URL to prevent localhost:3000 redirects in production
-  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublab.vercel.app";
+  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
 
   if (code) {
     const supabase = await createClient();
@@ -147,46 +148,37 @@ export async function GET(request: Request) {
           });
 
         } else if (email) {
-          // Search players table directly by email
-          const { data: matchingPlayers } = await adminSupabase
-            .from("players")
-            .select("id, organization_id, organizations(name)")
-            .ilike("email", email.trim());
+          // Search players table using smart matching (Email, Full Name, Nicknames, Sporting Name)
+          const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
+          const matchingPlayer = await findMatchingPlayer(adminSupabase, {
+            email: email,
+            fullName: fullName,
+            organizationId: defaultOrgId,
+            userId: targetUser.id,
+          });
 
-          if (matchingPlayers && matchingPlayers.length > 0) {
-            for (const p of matchingPlayers) {
-              const playerUpdate: any = {
-                user_id: targetUser.id,
-                notification_pref_whatsapp: preferredChannel === "whatsapp",
-                notification_pref_email: preferredChannel === "email",
-              };
-
-              if (phoneNumber) playerUpdate.phone_number = phoneNumber;
-              if (dateOfBirth) playerUpdate.date_of_birth = dateOfBirth;
-
-              await adminSupabase
-                .from("players")
-                .update(playerUpdate)
-                .eq("id", p.id);
-
-              await adminSupabase
-                .from("user_organization_roles")
-                .upsert({
-                  user_id: targetUser.id,
-                  organization_id: p.organization_id,
-                  role: effectiveRole,
-                }, { onConflict: "user_id,organization_id" });
-            }
+          if (matchingPlayer) {
+            await linkPlayerToUser({
+              adminSupabase,
+              playerId: matchingPlayer.id,
+              userId: targetUser.id,
+              organizationId: matchingPlayer.organization_id || defaultOrgId,
+              email: email,
+              fullName: fullName,
+              phoneNumber: phoneNumber,
+              preferredChannel: preferredChannel,
+              role: effectiveRole,
+              dateOfBirth: dateOfBirth,
+            });
 
             await sendRegistrationConfirmationEmail({
               to: email,
               recipientName: fullName,
-              orgName: (matchingPlayers[0] as any)?.organizations?.name || "S.D. Almazán",
+              orgName: (matchingPlayer as any)?.organizations?.name || "S.D. Almazán",
               preferredChannel: preferredChannel,
             });
           } else if (effectiveRole === "player") {
-            // New player signing up with a new email without a pre-created invitation
-            const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
+            // New player signing up with a new email without a pre-created player profile
             const parts = fullName.trim().split(" ");
             const firstName = parts[0] || "Jugador";
             const lastName = parts.slice(1).join(" ") || "";
@@ -211,6 +203,8 @@ export async function GET(request: Request) {
                   availability_status: "available",
                   notification_pref_whatsapp: preferredChannel === "whatsapp",
                   notification_pref_email: preferredChannel === "email",
+                  email_verified: true,
+                  email_verified_at: new Date().toISOString(),
                 });
             }
 

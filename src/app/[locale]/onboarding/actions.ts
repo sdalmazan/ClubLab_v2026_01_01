@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { invalidateUserContext } from '@/features/analysis/cache/layer';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { findMatchingPlayer, linkPlayerToUser } from '@/lib/players/matching';
 
 function slugify(text: string): string {
   return text
@@ -124,25 +125,28 @@ export async function checkUserOnboardingStatusAction(): Promise<{
         };
       }
 
-      // Check players table
-      const { data: playerRec } = await adminSupabase
-        .from("players")
-        .select("organization_id, organizations(name)")
-        .ilike("email", user.email.trim())
-        .limit(1)
-        .maybeSingle();
+      // Check players table with smart matching
+      const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
+      const fullName = user.user_metadata?.full_name || user.email.split("@")[0] || "Jugador";
+      const playerRec = await findMatchingPlayer(adminSupabase, {
+        email: user.email,
+        fullName: fullName,
+        organizationId: defaultOrgId,
+        userId: user.id,
+      });
 
       if (playerRec && playerRec.organization_id) {
         const orgName = (playerRec as any).organizations?.name || "S.D. Almazán";
 
-        await adminSupabase.from("user_organization_roles").upsert(
-          {
-            user_id: user.id,
-            organization_id: playerRec.organization_id,
-            role: "player",
-          },
-          { onConflict: "user_id,organization_id" }
-        );
+        await linkPlayerToUser({
+          adminSupabase,
+          playerId: playerRec.id,
+          userId: user.id,
+          organizationId: playerRec.organization_id,
+          email: user.email,
+          fullName: fullName,
+          role: "player",
+        });
 
         return {
           alreadyAssigned: true,

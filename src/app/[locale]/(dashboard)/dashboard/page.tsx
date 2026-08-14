@@ -24,6 +24,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 
 import { CoachMobileView } from "@/components/dashboard/CoachMobileView";
 import { InteractiveCheckinList } from "@/components/dashboard/InteractiveCheckinList";
+import { getSessionCheckinCheckoutWindow } from "@/services/playerTemporalStateService";
 
 export const metadata: Metadata = {
   title: "Inicio — ClubLab",
@@ -161,6 +162,10 @@ export default async function DashboardPage({
         id,
         title,
         date,
+        start_time,
+        end_time,
+        duration_min,
+        status,
         session_type,
         notes,
         session_attendance (
@@ -292,7 +297,7 @@ export default async function DashboardPage({
     });
   }
 
-  // Real Check-in & Check-out statistics
+  // Real Check-in & Check-out statistics & Window Evaluation
   const completedCheckinsCount = players.filter((p: any) => !!p.latest_wellness).length;
   const checkinPct = totalPlayers > 0 ? Math.round((completedCheckinsCount / totalPlayers) * 100) : 0;
   const pendingCheckinCount = totalPlayers - completedCheckinsCount;
@@ -301,6 +306,8 @@ export default async function DashboardPage({
   const completedWeightsCount = players.filter((p: any) => p.latest_wellness?.weight_kg != null).length;
   const checkoutPct = totalPlayers > 0 ? Math.round((completedCheckoutsCount / totalPlayers) * 100) : 0;
   const pendingCheckoutCount = totalPlayers - completedCheckoutsCount;
+
+  const windowInfo = getSessionCheckinCheckoutWindow(todaySession, today);
 
   return (
     <>
@@ -343,7 +350,7 @@ export default async function DashboardPage({
       <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-4 md:p-5 space-y-4 text-white shadow-lg backdrop-blur-md">
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-slate-400 animate-pulse" />
+            <span className={`h-2 w-2 rounded-full ${windowInfo.isCheckinOpen || windowInfo.isCheckoutOpen ? "bg-emerald-400 animate-pulse" : "bg-slate-500"}`} />
             <span className="text-xs font-black uppercase tracking-wider text-slate-200">
               Control de Asistencia & Cuestionarios Diarios
             </span>
@@ -372,9 +379,19 @@ export default async function DashboardPage({
               <div className="bg-slate-300 h-full transition-all duration-500" style={{ width: `${checkinPct}%` }} />
             </div>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">Pendientes:</span>
-              <span className={`font-medium ${pendingCheckinCount === 0 ? "text-slate-400" : "text-amber-400/90"}`}>
-                {pendingCheckinCount === 0 ? "Ninguno (Al día)" : `${pendingCheckinCount} futbolistas`}
+              <span className="text-slate-400">Estado:</span>
+              <span className={`font-medium ${
+                windowInfo.checkinStatus === "open"
+                  ? pendingCheckinCount === 0 ? "text-emerald-400" : "text-amber-400/90"
+                  : "text-slate-400"
+              }`}>
+                {windowInfo.checkinStatus === "open"
+                  ? (pendingCheckinCount === 0 ? "Al día (Completado)" : `${pendingCheckinCount} pendientes`)
+                  : windowInfo.checkinStatus === "not_open"
+                  ? `No abierto (Abre ${windowInfo.checkinOpensAtLabel})`
+                  : windowInfo.checkinStatus === "closed"
+                  ? `Cerrado (${completedCheckinsCount} completados)`
+                  : "Sin sesión activa"}
               </span>
             </div>
           </div>
@@ -394,7 +411,7 @@ export default async function DashboardPage({
             </div>
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-slate-400">Sin registrar:</span>
-              <span className={`font-medium ${totalPlayers - completedWeightsCount === 0 ? "text-slate-400" : "text-slate-300"}`}>
+              <span className={`font-medium ${totalPlayers - completedWeightsCount === 0 ? "text-emerald-400" : "text-slate-300"}`}>
                 {totalPlayers - completedWeightsCount === 0 ? "Todos pesados" : `${totalPlayers - completedWeightsCount} sin peso`}
               </span>
             </div>
@@ -414,9 +431,19 @@ export default async function DashboardPage({
               <div className="bg-slate-400 h-full transition-all duration-500" style={{ width: `${checkoutPct}%` }} />
             </div>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">Pendientes:</span>
-              <span className={`font-medium ${pendingCheckoutCount === 0 ? "text-slate-400" : "text-slate-300"}`}>
-                {pendingCheckoutCount === 0 ? "Ninguno (Al día)" : `${pendingCheckoutCount} futbolistas`}
+              <span className="text-slate-400">Estado:</span>
+              <span className={`font-medium ${
+                windowInfo.checkoutStatus === "open"
+                  ? pendingCheckoutCount === 0 ? "text-emerald-400" : "text-amber-400/90"
+                  : "text-slate-400"
+              }`}>
+                {windowInfo.checkoutStatus === "open"
+                  ? (pendingCheckoutCount === 0 ? "Al día (Completado)" : `${pendingCheckoutCount} pendientes`)
+                  : windowInfo.checkoutStatus === "not_open"
+                  ? "No abierto (Post-sesión)"
+                  : windowInfo.checkoutStatus === "closed"
+                  ? `Cerrado (${completedCheckoutsCount} completados)`
+                  : "Sin sesión activa"}
               </span>
             </div>
           </div>

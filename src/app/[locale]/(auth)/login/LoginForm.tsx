@@ -21,7 +21,7 @@ export function LoginForm() {
     setLoading(true);
 
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
       setError("Credenciales incorrectas. Revisa tu email y contraseña.");
@@ -29,14 +29,34 @@ export function LoginForm() {
       return;
     }
 
-    if (password === "ClubLab2026!") {
-      router.push("/reset-password?firstLogin=true");
-      router.refresh();
+    const user = data.user;
+    const mustChange = Boolean(
+      user?.user_metadata?.must_change_password ||
+      user?.user_metadata?.is_temporary_password
+    );
+
+    if (mustChange) {
+      window.location.href = "/reset-password?firstLogin=true";
       return;
     }
 
-    router.push(redirectTo);
-    router.refresh();
+    // Role-based destination if redirectTo wasn't explicitly customized
+    if (!searchParams.get("redirectTo")) {
+      let role = user?.user_metadata?.role;
+      if (!role && user) {
+        const { data: orgRole } = await supabase
+          .from("user_organization_roles")
+          .select("role")
+          .eq("user_id", user.id)
+          .limit(1)
+          .maybeSingle();
+        role = orgRole?.role;
+      }
+      const dest = role === "player" ? "/player" : "/dashboard";
+      window.location.href = dest;
+    } else {
+      window.location.href = redirectTo;
+    }
   }
 
   return (

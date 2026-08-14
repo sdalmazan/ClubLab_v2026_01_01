@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppWelcome } from "@/lib/whatsapp/service";
+import { findMatchingPlayer, linkPlayerToUser } from "@/lib/players/matching";
 
 export async function POST(request: Request) {
   try {
@@ -119,39 +120,39 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Fallback: Search players table directly by email or create new player profile
-    if (email) {
-      const { data: matchingPlayers } = await adminSupabase
-        .from("players")
-        .select("id, organization_id")
-        .ilike("email", email.trim());
+    // 3. Fallback: Search players table using smart matching (Email, Full Name, Nicknames, Sporting Name)
+    if (email || userId) {
+      const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
+      const { data: authUser } = await adminSupabase.auth.admin.getUserById(userId);
+      const fullName = authUser?.user?.user_metadata?.full_name || email?.split("@")[0] || "Jugador";
 
-      if (matchingPlayers && matchingPlayers.length > 0) {
-        for (const p of matchingPlayers) {
-          await adminSupabase
-            .from("players")
-            .update({ user_id: userId })
-            .eq("id", p.id);
+      const matchingPlayer = await findMatchingPlayer(adminSupabase, {
+        email: email,
+        fullName: fullName,
+        organizationId: defaultOrgId,
+        userId: userId,
+      });
 
-          await adminSupabase
-            .from("user_organization_roles")
-            .upsert({
-              user_id: userId,
-              organization_id: p.organization_id,
-              role: "player",
-            }, { onConflict: "user_id,organization_id" });
-        }
+      if (matchingPlayer) {
+        await linkPlayerToUser({
+          adminSupabase,
+          playerId: matchingPlayer.id,
+          userId: userId,
+          organizationId: matchingPlayer.organization_id || defaultOrgId,
+          email: email,
+          fullName: fullName,
+          phoneNumber: phoneNumber,
+          preferredChannel: preferredChannel,
+          role: "player",
+        });
 
         return NextResponse.json({
           success: true,
           linked: true,
-          count: matchingPlayers.length,
+          playerId: matchingPlayer.id,
         });
       } else {
-        // Auto-create new player row for newly registered player with pending_approval status
-        const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
-        const { data: authUser } = await adminSupabase.auth.admin.getUserById(userId);
-        const fullName = authUser?.user?.user_metadata?.full_name || email.split("@")[0] || "Jugador";
+        // Auto-create new player row only when no pre-existing match was found
         const parts = fullName.trim().split(" ");
         const firstName = parts[0] || "Jugador";
         const lastName = parts.slice(1).join(" ") || "";
@@ -168,7 +169,7 @@ export async function POST(request: Request) {
             .insert({
               organization_id: defaultOrgId,
               user_id: userId,
-              email: email.trim().toLowerCase(),
+              email: email ? email.trim().toLowerCase() : null,
               first_name: firstName,
               last_name: lastName,
               sporting_name: fullName,
@@ -176,6 +177,8 @@ export async function POST(request: Request) {
               availability_status: "available",
               notification_pref_whatsapp: preferredChannel === "whatsapp",
               notification_pref_email: preferredChannel === "email",
+              email_verified: true,
+              email_verified_at: new Date().toISOString(),
             });
         }
 
@@ -193,7 +196,7 @@ export async function POST(request: Request) {
           .from("player_invitations")
           .insert({
             organization_id: defaultOrgId,
-            email: email.trim().toLowerCase(),
+            email: email ? email.trim().toLowerCase() : "",
             token: uninvitedToken,
             role: "player",
             status: "pending_approval",

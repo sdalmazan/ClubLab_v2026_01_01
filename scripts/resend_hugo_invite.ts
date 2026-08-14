@@ -56,7 +56,7 @@ async function main() {
       .eq("id", existingInv.id);
   }
 
-  const appBaseUrl = "https://clublab.vercel.app";
+  const appBaseUrl = "https://clublabapp.com";
   const inviteUrl = `${appBaseUrl}/invite?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
 
   console.log(`Sending invitation email to ${email}...`);

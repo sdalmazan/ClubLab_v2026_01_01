@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       },
     });
 
-    const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublab.vercel.app";
+    const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
     const confirmUrl = `${appBaseUrl}/api/player/change-email/confirm?token=${token}`;
 
     // Send confirmation link strictly to the OLD EMAIL ADDRESS

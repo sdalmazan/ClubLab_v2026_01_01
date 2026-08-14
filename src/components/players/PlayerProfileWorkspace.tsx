@@ -684,7 +684,7 @@ export function PlayerProfileWorkspace({
                   </thead>
                   <tbody className="divide-y divide-border/30">
                     {historyCheckins.map((c: any) => {
-                      const matchRpe = historyRpe.find((r: any) => r.date === c.date);
+                      const matchRpe = historyRpe.find((r: any) => r.created_at?.startsWith(c.date));
                       return (
                         <tr key={c.id} className="hover:bg-muted/30 transition-colors">
                           <td className="p-2.5 font-semibold text-foreground">{c.date}</td>

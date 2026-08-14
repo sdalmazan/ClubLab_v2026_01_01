@@ -17,7 +17,7 @@ export function ResetPasswordForm() {
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [targetRole, setTargetRole] = useState<string>("dashboard");
+  const [targetDestination, setTargetDestination] = useState<string>("/dashboard");
 
   useEffect(() => {
     async function checkSession() {
@@ -26,9 +26,21 @@ export function ResetPasswordForm() {
       if (!user) {
         setError("Tu sesión ha expirado o es inválida. Por favor, inicia sesión de nuevo.");
       } else {
-        const role = user.user_metadata?.role;
+        let role = user.user_metadata?.role;
+        if (!role) {
+          const { data: orgRole } = await supabase
+            .from("user_organization_roles")
+            .select("role")
+            .eq("user_id", user.id)
+            .limit(1)
+            .maybeSingle();
+          role = orgRole?.role;
+        }
+
         if (role === "player") {
-          setTargetRole("player");
+          setTargetDestination("/player");
+        } else {
+          setTargetDestination("/dashboard");
         }
       }
       setCheckingSession(false);
@@ -36,27 +48,34 @@ export function ResetPasswordForm() {
     checkSession();
   }, []);
 
+  function navigateToDestination(dest: string) {
+    window.location.href = dest;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSuccess(null);
     setError(null);
-    setLoading(true);
 
     if (newPassword.length < 8) {
       setError("La contraseña debe tener al menos 8 caracteres.");
-      setLoading(false);
       return;
     }
 
     if (newPassword !== confirmPassword) {
       setError("Las contraseñas no coinciden.");
-      setLoading(false);
       return;
     }
+
+    setLoading(true);
 
     const supabase = createClient();
     const { error: updateError } = await supabase.auth.updateUser({
       password: newPassword,
+      data: {
+        must_change_password: false,
+        is_temporary_password: false,
+      },
     });
 
     if (updateError) {
@@ -67,18 +86,14 @@ export function ResetPasswordForm() {
       setNewPassword("");
       setConfirmPassword("");
       
-      const destination = targetRole === "player" ? "/player" : "/dashboard";
       setTimeout(() => {
-        router.push(destination);
-        router.refresh();
-      }, 1500);
+        navigateToDestination(targetDestination);
+      }, 1000);
     }
   }
 
   function handleSkip() {
-    const destination = targetRole === "player" ? "/player" : "/dashboard";
-    router.push(destination);
-    router.refresh();
+    navigateToDestination(targetDestination);
   }
 
   if (checkingSession) {

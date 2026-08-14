@@ -508,14 +508,14 @@ export default function PerformanceMonitoringPage() {
               </div>
             </div>
 
-            <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-2xl flex items-center justify-between">
+            <div className="bg-slate-800/40 border border-white/10 p-4 rounded-2xl flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">Check-in Pendiente</span>
-                <span className="text-2xl font-black text-amber-400 font-mono">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Sin Check-in Hoy</span>
+                <span className="text-2xl font-black text-slate-300 font-mono">
                   {roster.filter(p => !p.completedWellnessToday).length}
                 </span>
               </div>
-              <div className="p-3 bg-amber-500/20 text-amber-400 rounded-xl">
+              <div className="p-3 bg-slate-800 text-slate-400 rounded-xl">
                 <Clock className="size-5" />
               </div>
             </div>
@@ -528,7 +528,7 @@ export default function PerformanceMonitoringPage() {
               return (
                 <div key={p.id} className={cn(
                   "bg-slate-900 border rounded-2xl p-4 space-y-3 shadow-md transition-all",
-                  isDone ? "border-emerald-500/30" : "border-amber-500/30 bg-amber-500/5"
+                  isDone ? "border-emerald-500/30" : "border-white/10 bg-slate-950/40"
                 )}>
                   <div className="flex items-center justify-between gap-2">
                     <div>
@@ -540,8 +540,8 @@ export default function PerformanceMonitoringPage() {
                         <CheckCircle2 className="size-3" /> Completado
                       </span>
                     ) : (
-                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1">
-                        <Clock className="size-3" /> Pendiente
+                      <span className="text-[10px] font-medium uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-white/10 flex items-center gap-1">
+                        <Clock className="size-3" /> Sin registro
                       </span>
                     )}
                   </div>

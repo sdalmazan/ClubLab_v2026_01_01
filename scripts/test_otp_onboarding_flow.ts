@@ -135,7 +135,7 @@ async function runTestSuite() {
   results.push({ test: "13. Comunicaciones de Seguridad por Email", status: "PASS", details: "dispatchAccountSecurityEmail() envía siempre por Email independientemente del canal operativo." });
 
   // TEST 14: Zero localhost in Production
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublab.vercel.app";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
   if (!appUrl.includes("localhost")) {
     results.push({ test: "14. Producción sin URLs localhost", status: "PASS", details: `URL Base de Producción verificada: ${appUrl}` });
   } else {

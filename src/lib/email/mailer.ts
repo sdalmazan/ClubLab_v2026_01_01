@@ -41,7 +41,7 @@ export async function sendEmailAlert({
     return false;
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
   const targetUrl = actionUrl
     ? actionUrl.startsWith("http")
       ? actionUrl
@@ -277,7 +277,7 @@ export async function sendRegistrationConfirmationEmail({
   const isWhatsapp = preferredChannel === "whatsapp";
   const channelText = isWhatsapp ? "WhatsApp" : "Correo Electrónico";
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublab.vercel.app";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
 
   const htmlContent = `
     <!DOCTYPE html>

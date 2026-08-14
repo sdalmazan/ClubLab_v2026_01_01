@@ -29,19 +29,18 @@ export async function GET(request: Request) {
 
     const isSuperAdmin = orgRole?.role === "super_admin" || user.email === "diecilo7@gmail.com";
     const activeRole = isSuperAdmin && roleOverride && roleOverride !== "super_admin" ? roleOverride : orgRole?.role;
-    const includeInvisible = activeRole === "super_admin";
 
     // Find organization_id & player
     const { data: player } = await supabase
       .from("players")
-      .select("id, organization_id, team_id")
+      .select("id, organization_id, team_id, sporting_name, first_name, last_name, email")
       .or(`user_id.eq.${user.id},email.eq.${user.email}`)
       .maybeSingle();
 
     const orgId = player?.organization_id || orgRole?.organization_id;
 
     if (!orgId) {
-      return NextResponse.json({ slots: [], appointments: [] });
+      return NextResponse.json({ slots: [], appointments: [], myAppointment: null });
     }
 
     // Read organization settings for consultations & appointments
@@ -91,7 +90,7 @@ export async function GET(request: Request) {
 
     const formattedSlots = activeOpenCons.map((activeCons: any) => {
       const bookings = activeCons.bookings || [];
-      const myBooking = bookings.find((b: any) => b.playerId === player?.id);
+      const myBooking = bookings.find((b: any) => (b.playerId || b.player_id) === player?.id);
       const slotDuration = activeCons.slotMin || 10;
       const defaultCapacity = Math.floor(120 / slotDuration); // 12 slots for 10 min
       const maxCap = activeCons.maxCapacity || defaultCapacity;
@@ -100,7 +99,7 @@ export async function GET(request: Request) {
         id: activeCons.id || `slot-${activeCons.date || todayStr}`,
         date: activeCons.date || todayStr,
         startTime: activeCons.startTime || "18:00",
-        endTime: "20:00",
+        endTime: activeCons.endTime || "20:30",
         physioName: activeCons.physioName || "Fisioterapeuta del Club",
         maxCapacity: maxCap,
         currentBookingsCount: bookings.length,
@@ -131,6 +130,7 @@ export async function GET(request: Request) {
             reason: b.notes || b.reason || "Consulta Fisioterapia",
             status: "pending",
             scheduled_time: b.scheduledTime || undefined,
+            selected_time_slots: b.selectedTimeSlots || [],
             date: cons.date || todayStr,
             created_at: b.createdAt || new Date().toISOString(),
           });
@@ -138,7 +138,7 @@ export async function GET(request: Request) {
       }
     }
 
-    // Normalize dates (e.g. non-ISO strings like "Viernes" -> todayStr) and enrich player info
+    // Normalize dates and enrich player info
     const appList = rawAppList.map((a: any) => {
       const normalizedDate = (!a.date || !a.date.includes("-")) ? todayStr : a.date;
       const pInfo = playerMap.get(a.player_id);
@@ -167,9 +167,16 @@ export async function GET(request: Request) {
       );
     }
 
-    return NextResponse.json({ slots: formattedSlots, appointments: filteredAppList });
+    // Direct resolution of user's personal appointment for today / active consultation
+    let myAppointment = filteredAppList.find((a: any) =>
+      (player?.id && a.player_id === player.id) ||
+      (player?.sporting_name && a.player_name === player.sporting_name) ||
+      (user?.email && a.player_email === user.email)
+    ) || null;
+
+    return NextResponse.json({ slots: formattedSlots, appointments: filteredAppList, myAppointment });
   } catch (err: any) {
-    return NextResponse.json({ slots: [], appointments: [] });
+    return NextResponse.json({ slots: [], appointments: [], myAppointment: null });
   }
 }
 
@@ -191,6 +198,7 @@ export async function POST(request: Request) {
       endTime,
       slotMin,
       appointmentId,
+      assignments,
       scheduled_time,
       end_time,
       duration_min,
@@ -251,9 +259,9 @@ export async function POST(request: Request) {
         startTime: startTime || "18:00",
         endTime: endTime || "20:30",
         physioName: "Fisioterapeuta del Club",
-        maxCapacity: 10,
+        maxCapacity: 12,
         currentBookingsCount: 0,
-        availablePlaces: 10,
+        availablePlaces: 12,
         isFull: false,
         isBookedByMe: false,
         slotMin: slotMin || 10,
@@ -280,6 +288,37 @@ export async function POST(request: Request) {
         .update({ settings: updatedSettings, updated_at: new Date().toISOString() })
         .eq("id", orgId);
 
+      // Dispatch in-app notifications and email alerts to all squad players
+      try {
+        const { data: squadPlayers } = await supabase
+          .from("players")
+          .select("id, user_id, email, first_name, last_name, sporting_name")
+          .eq("organization_id", orgId);
+
+        if (squadPlayers && squadPlayers.length > 0) {
+          const notifTitle = "🩺 Consulta de Fisioterapia Abierta";
+          const notifBody = `El fisioterapeuta ha abierto consulta para hoy ${consDate} (${startTime || "18:00"}h - ${endTime || "20:30"}h). ¡Apúntate en la app para reservar tu franja!`;
+
+          const notifRows = squadPlayers
+            .filter((p) => p.user_id)
+            .map((p) => ({
+              organization_id: orgId,
+              user_id: p.user_id,
+              title: notifTitle,
+              body: notifBody,
+              type: "info",
+              is_read: false,
+              metadata: { slot_date: consDate, start_time: startTime || "18:00", actionUrl: "/player" },
+            }));
+
+          if (notifRows.length > 0) {
+            await supabase.from("notifications").insert(notifRows);
+          }
+        }
+      } catch (notifErr: any) {
+        console.error("Error dispatching consultation notifications to squad players:", notifErr);
+      }
+
       return NextResponse.json({ success: true, slot: newSlot });
     }
 
@@ -305,7 +344,63 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, message: "Consulta eliminada" });
     }
 
-    // ── 3. UPDATE APPOINTMENT (BY PHYSIO) ──
+    // ── 3. BULK ASSIGN APPOINTMENTS (AUTO-ASSIGN FROM PHYSIO) ──
+    if (action === "bulk_assign" && Array.isArray(assignments)) {
+      const updatedAppointments: any[] = [];
+
+      for (const item of assignments) {
+        const idx = appList.findIndex((a: any) => a.id === item.appointmentId);
+        if (idx >= 0) {
+          const prevApp = appList[idx];
+          const hasNewTime = item.scheduled_time && item.scheduled_time !== prevApp.scheduled_time;
+
+          appList[idx] = {
+            ...prevApp,
+            scheduled_time: item.scheduled_time || prevApp.scheduled_time,
+            end_time: item.end_time || prevApp.end_time,
+            duration_min: item.duration_min || prevApp.duration_min || 10,
+            status: item.status || "scheduled",
+            updated_at: new Date().toISOString(),
+          };
+
+          updatedAppointments.push(appList[idx]);
+
+          // Notify player when time is assigned
+          if (hasNewTime || item.scheduled_time) {
+            const targetPlayerId = appList[idx].player_id;
+            const targetPlayerName = appList[idx].player_name || "Jugador";
+            const appDate = appList[idx].date || new Date().toISOString().split("T")[0];
+            const assignedTime = appList[idx].scheduled_time;
+
+            try {
+              await dispatchClubNotification({
+                playerId: targetPlayerId,
+                title: "📅 Hora de Cita con Fisioterapeuta Asignada",
+                body: `Hola ${targetPlayerName}, el fisioterapeuta ha asignado tu turno para la consulta del ${appDate} a las ${assignedTime}h.`,
+                actionUrl: "/player",
+                actionText: "Ver Cita en App",
+              });
+            } catch (e) {
+              console.error("Error dispatching app notification:", e);
+            }
+          }
+        }
+      }
+
+      const updatedSettings = {
+        ...existingSettings,
+        physio_appointments: appList,
+      };
+
+      await supabase
+        .from("organizations")
+        .update({ settings: updatedSettings, updated_at: new Date().toISOString() })
+        .eq("id", orgId);
+
+      return NextResponse.json({ success: true, updatedCount: updatedAppointments.length, appointments: appList });
+    }
+
+    // ── 4. UPDATE APPOINTMENT (SINGLE BY PHYSIO) ──
     if (action === "update_appointment" && appointmentId) {
       const idx = appList.findIndex((a: any) => a.id === appointmentId);
       if (idx >= 0) {
@@ -353,7 +448,7 @@ export async function POST(request: Request) {
             console.error("Error dispatching app notification:", e);
           }
 
-          // 2. Direct Email notification as explicitly requested
+          // 2. Direct Email notification
           try {
             const { data: pRow } = await supabase
               .from("players")
@@ -366,7 +461,7 @@ export async function POST(request: Request) {
                 to: pRow.email,
                 recipientName: targetPlayerName || `${pRow.first_name || ""} ${pRow.last_name || ""}`.trim(),
                 title: "📅 Confirmación de Cita de Fisioterapia",
-                body: `El fisioterapeuta del club ha asignado la hora definitiva para tu cita de fisioterapia:\n\n• Fecha: ${appDate}\n• Hora asignada: ${assignedTime}h\n• Estado: Cita Confirmada\n\nPor favor, preséntate a la hora indicadada en el área médica/fisioterapia del club.`,
+                body: `El fisioterapeuta del club ha asignado la hora definitiva para tu cita de fisioterapia:\n\n• Fecha: ${appDate}\n• Hora asignada: ${assignedTime}h\n• Estado: Cita Confirmada\n\nPor favor, preséntate a la hora indicada en el área médica/fisioterapia del club.`,
                 actionUrl: "/player",
                 actionText: "Ver Cita en ClubLab",
               });
@@ -380,7 +475,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // ── 4. ADD APPOINTMENT (MANUALLY BY PHYSIO OR PLAYER) ──
+    // ── 5. ADD APPOINTMENT (MANUALLY BY PHYSIO OR PLAYER) ──
     if (action === "add_appointment") {
       const targetDate = date || preferredDay || new Date().toISOString().split("T")[0];
       const newApp = {
@@ -441,7 +536,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, appointment: newApp });
     }
 
-    // ── 5. PLAYER REQUEST AVAILABILITY / BOOK SLOT ──
+    // ── 6. PLAYER REQUEST AVAILABILITY / BOOK SLOT ──
     if (action === "request_availability" || slotId) {
       const targetDate = date || preferredDay || new Date().toISOString().split("T")[0];
       const timeSlotList: string[] = Array.isArray(selectedTimeSlots) ? selectedTimeSlots : [];
@@ -490,6 +585,7 @@ export async function POST(request: Request) {
       } else {
         appList.push(newApp);
       }
+
       // Sync booking directly into physio_consultations so both appointments tab and consultation slots show the booking
       const consIdx = consList.findIndex((c: any) => c.date === targetDate || c.id === slotId);
       const bookingObj = {
@@ -517,7 +613,7 @@ export async function POST(request: Request) {
           id: slotId || `slot-${targetDate}`,
           date: targetDate,
           startTime: startTime || "18:00",
-          endTime: "20:00",
+          endTime: "20:30",
           physioName: "Fisioterapeuta del Club",
           maxCapacity: 12,
           currentBookingsCount: 1,
@@ -554,7 +650,6 @@ export async function POST(request: Request) {
           const notifTitle = `🩺 Solicitud de cita: ${resolvedName}`;
           const notifBody = `${resolvedName} ha solicitado una cita de fisioterapia para el ${targetDate}. Motivo: ${appReason}. Franjas disponibles: ${timeSlotList.join(", ") || "a confirmar"}.`;
 
-          // In-app notifications for all physio/medical staff
           const notificationsData = physioStaff.map((sm) => ({
             organization_id: orgId,
             user_id: sm.user_id,
@@ -562,10 +657,10 @@ export async function POST(request: Request) {
             body: notifBody,
             type: "info",
             is_read: false,
-            metadata: { appointment: newApp },
+            metadata: { appointment: newApp, actionUrl: "/injuries" },
           }));
 
-          await supabase.from("notifications").insert(notificationsData).throwOnError();
+          await supabase.from("notifications").insert(notificationsData);
 
           // Email notifications to physio staff
           try {
@@ -595,7 +690,6 @@ export async function POST(request: Request) {
         }
       } catch (notifErr: any) {
         console.error("[Physio notification error]", notifErr.message);
-        // Non-blocking — appointment is saved regardless
       }
 
       return NextResponse.json({

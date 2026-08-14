@@ -445,6 +445,72 @@ export function PhysioWorkspace({
     } catch (e) {}
   };
 
+  // Smart & Persistent Auto-Assignment of times
+  const handleAutoAssign = async () => {
+    if (timeSlots.length === 0 || appointments.length === 0) return;
+
+    const occupiedSlots = new Set<string>();
+    appointments.forEach((app) => {
+      if (app.status === "treated" && app.scheduled_time) {
+        occupiedSlots.add(app.scheduled_time);
+      }
+    });
+
+    const assignmentsToSave: Array<{ appointmentId: string; scheduled_time: string; status: string }> = [];
+
+    const updated = appointments.map((app) => {
+      if (app.status === "treated") return app;
+
+      // 1. Prioritize player's preferred slots
+      let assignedSlot = "";
+      if (app.selected_time_slots && app.selected_time_slots.length > 0) {
+        const preferredFree = app.selected_time_slots.find((t) => !occupiedSlots.has(t));
+        if (preferredFree) {
+          assignedSlot = preferredFree;
+        }
+      }
+
+      // 2. Fallback to next free slot
+      if (!assignedSlot) {
+        const nextFree = timeSlots.find((t) => !occupiedSlots.has(t));
+        assignedSlot = nextFree || timeSlots[0];
+      }
+
+      occupiedSlots.add(assignedSlot);
+
+      assignmentsToSave.push({
+        appointmentId: app.id,
+        scheduled_time: assignedSlot,
+        status: "scheduled",
+      });
+
+      return {
+        ...app,
+        scheduled_time: assignedSlot,
+        status: "scheduled" as const,
+      };
+    });
+
+    setAppointments(updated);
+
+    try {
+      const res = await fetch("/api/physio/slots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "bulk_assign",
+          assignments: assignmentsToSave,
+        }),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        alert(`¡${assignmentsToSave.length} turnos asignados y notificados a los futbolistas correctamente!`);
+      }
+    } catch (err) {
+      console.error("Error auto-assigning appointments:", err);
+    }
+  };
+
   // Open "Tratado" Modal
   const handleOpenTreatmentModal = (app: PhysioAppointment) => {
     setTreatingAppointment(app);
@@ -782,22 +848,7 @@ export function PhysioWorkspace({
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (timeSlots.length === 0) return;
-                    let assignedIndex = 0;
-                    setAppointments(prev =>
-                      prev.map((app) => {
-                        if (app.status === "treated") return app;
-                        const proposedTime = timeSlots[assignedIndex % timeSlots.length] || "08:30";
-                        assignedIndex++;
-                        return {
-                          ...app,
-                          scheduled_time: app.scheduled_time || proposedTime,
-                          status: app.status === "pending" ? "scheduled" : app.status,
-                        };
-                      })
-                    );
-                  }}
+                  onClick={handleAutoAssign}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
                   <Calendar className="size-3.5 mr-1 text-sky-400" />

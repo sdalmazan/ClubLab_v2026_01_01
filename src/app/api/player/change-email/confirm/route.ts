@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const token = searchParams.get("token");
-  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublab.vercel.app";
+  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
 
   if (!token) {
     return NextResponse.redirect(`${appBaseUrl}/login?error=token-invalido`);

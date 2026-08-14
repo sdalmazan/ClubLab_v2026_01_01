@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { HeroStatusCard } from "@/components/player/HeroStatusCard";
 import { WhatShouldIDoNowCard } from "@/components/player/WhatShouldIDoNowCard";
 import { WellnessCheckinModal, type WellnessCheckinValues } from "@/components/player/WellnessCheckinModal";
@@ -88,9 +88,31 @@ export default function PlayerTodayPage() {
   const [preferredDay, setPreferredDay] = useState("Viernes");
   const [preferredShift, setPreferredShift] = useState("Mañana");
   const [physioReason, setPhysioReason] = useState("");
-  const [selectedTimeSlots, setSelectedTimeSlots] = useState<string[]>(["18:10", "18:20"]);
+  const [selectedTimeSlots, setSelectedTimeSlots] = useState<string[]>([]);
   const [submittingAvail, setSubmittingAvail] = useState(false);
   const [myPhysioAppointment, setMyPhysioAppointment] = useState<any | null>(null);
+
+  const availableConsultationSlots = useMemo(() => {
+    const activeSlot = physioSlots[0];
+    const startTimeStr = activeSlot?.startTime || "18:00";
+    const endTimeStr = activeSlot?.endTime || "20:30";
+    const step = activeSlot?.slotMin || 10;
+
+    const [startH, startM] = startTimeStr.split(":").map(Number);
+    const [endH, endM] = endTimeStr.split(":").map(Number);
+
+    let currentMin = (isNaN(startH) ? 18 : startH) * 60 + (isNaN(startM) ? 0 : startM);
+    const endTotalMin = (isNaN(endH) ? 20 : endH) * 60 + (isNaN(endM) ? 30 : endM);
+
+    const slots: string[] = [];
+    while (currentMin < endTotalMin) {
+      const h = Math.floor(currentMin / 60);
+      const m = currentMin % 60;
+      slots.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+      currentMin += step;
+    }
+    return slots.length > 0 ? slots : ["18:00", "18:10", "18:20", "18:30", "18:40", "18:50", "19:00", "19:10", "19:20"];
+  }, [physioSlots]);
 
   useEffect(() => {
     // Load authenticated user name & check role from client Supabase session
@@ -298,9 +320,18 @@ export default function PlayerTodayPage() {
         if (data?.slots && Array.isArray(data.slots)) {
           setPhysioSlots(data.slots);
         }
-        if (data?.appointments && Array.isArray(data.appointments)) {
+        if (data?.myAppointment) {
+          setMyPhysioAppointment(data.myAppointment);
+          setPhysioBookedSuccess(true);
+          if (data.myAppointment.selected_time_slots && Array.isArray(data.myAppointment.selected_time_slots)) {
+            setSelectedTimeSlots(data.myAppointment.selected_time_slots);
+          }
+          if (data.myAppointment.reason) {
+            setPhysioReason(data.myAppointment.reason);
+          }
+        } else if (data?.appointments && Array.isArray(data.appointments)) {
           const myApp = data.appointments.find(
-            (a: any) => a.player_id === summary.player.id || a.player_name === summary.player.sporting_name
+            (a: any) => (summary.player?.id && a.player_id === summary.player.id) || (summary.player?.sporting_name && a.player_name === summary.player.sporting_name)
           );
           if (myApp) {
             setMyPhysioAppointment(myApp);
@@ -889,11 +920,13 @@ export default function PlayerTodayPage() {
             <div className="space-y-4">
               <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-foreground space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-indigo-400 uppercase text-[10px]">Indica tu Disponibilidad (Franjas de 10 min)</span>
-                  <span className="text-[10px] font-mono text-muted-foreground">18:00h a {todaySession?.start_time?.slice(0, 5) || "19:30"}h</span>
+                  <span className="font-bold text-indigo-400 uppercase text-[10px]">Indica tu Disponibilidad</span>
+                  <span className="text-[10px] font-mono text-muted-foreground">
+                    {physioSlots[0]?.startTime || "18:00"}h a {physioSlots[0]?.endTime || "20:30"}h
+                  </span>
                 </div>
                 <p className="text-muted-foreground text-[11px]">
-                  Selecciona todas las franjas horarias de 10 minutos en las que puedes asistir antes del entrenamiento. El fisioterapeuta confirmará la hora definitiva.
+                  Selecciona todas las franjas horarias ({physioSlots[0]?.slotMin || 10} min) en las que puedes asistir. El fisioterapeuta confirmará la hora definitiva.
                 </p>
               </div>
 
@@ -918,7 +951,7 @@ export default function PlayerTodayPage() {
                     Selecciona las franjas que te vienen bien (Multiselección):
                   </label>
                   <div className="grid grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-1">
-                    {["18:00", "18:10", "18:20", "18:30", "18:40", "18:50", "19:00", "19:10", "19:20"].map((timeSlot) => {
+                    {availableConsultationSlots.map((timeSlot: string) => {
                       const isSelected = selectedTimeSlots.includes(timeSlot);
                       return (
                         <button

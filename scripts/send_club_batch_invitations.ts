@@ -76,7 +76,7 @@ async function main() {
 
   console.log(`✅ Organización confirmada: ${org.name} (${org.id})\n`);
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublab.vercel.app";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
   let successCount = 0;
   let failCount = 0;
 

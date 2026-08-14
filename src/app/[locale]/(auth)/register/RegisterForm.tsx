@@ -66,7 +66,7 @@ function RegisterFormContent() {
     setLoading(true);
 
     const supabase = createClient();
-    const appBaseUrl = "https://clublab.vercel.app";
+    const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
     const nextPath = role === "player" ? "/player" : "/onboarding";
 
     const { data: authData, error: signUpError } = await supabase.auth.signUp({

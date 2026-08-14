@@ -7,12 +7,14 @@ const intlMiddleware = createMiddleware(routing);
 
 const PROTECTED_PATHS = [
   "/dashboard",
+  "/player",
   "/players",
   "/training",
   "/performance",
   "/injuries",
   "/matches",
   "/academy",
+  "/scouting",
   "/settings",
   "/admin",
 ];
