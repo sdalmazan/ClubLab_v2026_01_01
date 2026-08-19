@@ -89,7 +89,8 @@ export async function POST(request: Request) {
       );
     }
 
-    let targetDate = new Date().toISOString().split("T")[0];
+    let targetDate = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD en hora local
+
     let resolvedSessionId = sessionId || null;
 
     if (matchId && !resolvedSessionId) {
