@@ -211,8 +211,9 @@ export async function getSquadPlayers(
       };
     });
 
-  // Fetch today's wellness and rpe entries to attach latest_wellness and latest_rpe
-  const todayStr = new Date().toISOString().split("T")[0];
+  // Use local date (sv-SE locale gives YYYY-MM-DD in local timezone, not UTC)
+  const todayStr = new Date().toLocaleDateString("sv-SE");
+
   const { data: todayWellness } = await supabase
     .from("wellness_entries")
     .select("*")
@@ -255,8 +256,11 @@ export async function getSquadPlayers(
   const rpeMap = new Map<string, any>();
   (todayRpe ?? []).forEach((r: any) => {
     const createdDate = r.created_at ? r.created_at.split("T")[0] : null;
-    const sessionDate = r.training_sessions?.date;
-    if (createdDate === todayStr || sessionDate === todayStr) {
+    // Filter by created_at only — this always reflects when the player submitted the checkout.
+    // We intentionally skip the training_sessions.date check: the fallback session resolution
+    // in the checkout POST may link an entry to a past session, so sessionDate !== todayStr
+    // even though the checkout was submitted today. created_at is the source of truth.
+    if (createdDate === todayStr) {
       if (!rpeMap.has(r.player_id)) {
         rpeMap.set(r.player_id, {
           ...r,
@@ -265,6 +269,7 @@ export async function getSquadPlayers(
       }
     }
   });
+
 
   const playersWithWellnessAndRpe = mappedPlayers.map((p) => {
     const checkin = wellnessMap.get(p.id) || null;

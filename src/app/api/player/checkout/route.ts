@@ -22,9 +22,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ completed: false });
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    // Use local date (sv-SE locale gives YYYY-MM-DD in local timezone, not UTC)
+    const todayStr = new Date().toLocaleDateString("sv-SE");
 
-    // Find RPE entry for today or for today's session
+    // Find RPE entry for today: filter by created_at date (always reflects when the player submitted)
+    // We deliberately avoid filtering by training_sessions.date because the fallback session
+    // resolution may link the entry to a past session, making it invisible if we filter by session date.
     const { data: rpeList } = await adminSb
       .from("rpe_entries")
       .select("*, training_sessions(date, title)")
@@ -34,8 +37,7 @@ export async function GET(request: Request) {
 
     const todayRpe = (rpeList || []).find((r: any) => {
       const createdDate = r.created_at ? r.created_at.split("T")[0] : null;
-      const sessionDate = r.training_sessions?.date;
-      return createdDate === todayStr || sessionDate === todayStr;
+      return createdDate === todayStr;
     });
 
     return NextResponse.json({
@@ -147,7 +149,10 @@ export async function POST(request: Request) {
 
       if (fallbackSession?.id) {
         resolvedSessionId = fallbackSession.id;
-        if (fallbackSession.date) targetDate = fallbackSession.date;
+        // Do NOT overwrite targetDate with the fallback session's date.
+        // The session is just a container for the FK constraint. The actual date
+        // of this checkout is today — keeping targetDate ensures it's visible in
+        // dashboard/monitoring filters that check created_at against today.
       }
     }
 
