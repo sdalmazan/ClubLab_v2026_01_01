@@ -177,11 +177,26 @@ export function AppSidebar({ user }: AppSidebarProps) {
 
   const initials = user.email ? user.email.split("@")[0].slice(0, 2).toUpperCase() : "CL";
 
+  const roleDisplayNames: Record<string, string> = {
+    super_admin: "Super Admin",
+    club_admin: "Admin de Club",
+    sporting_director: "Director Deportivo",
+    academy_director: "Director de Cantera",
+    academy_coordinator: "Coordinador Cantera",
+    head_coach: "Primer Entrenador",
+    coach: "Cuerpo Técnico",
+    physical_coach: "Preparador Físico",
+    physio: "Servicios Médicos",
+    player: "Jugador",
+  };
+
+  const homeHref = user.role === "player" ? "/player" : user.role === "physio" ? "/injuries" : "/dashboard";
+
   return (
     <Sidebar variant="sidebar" collapsible="icon" className="hidden md:flex border-r border-border/40">
       {/* ── HEADER — Club Identity ── */}
       <SidebarHeader className="px-4 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:items-center py-4 transition-all duration-200">
-        <Link href="/dashboard" className="flex items-center gap-3 group">
+        <Link href={homeHref} className="flex items-center gap-3 group">
           {user.club_logo_url ? (
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-card border border-border p-1 overflow-hidden transition-all">
               <img src={user.club_logo_url} className="h-full w-full object-contain" alt="Escudo" />
@@ -196,7 +211,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
               {user.club_name ?? "ClubLab"}
             </span>
             <span className="text-[10px] text-muted-foreground font-medium mt-0.5">
-              {user.role === "super_admin" ? "Super Admin" : "Cuerpo Técnico"}
+              {roleDisplayNames[user.role] || "ClubLab"}
             </span>
           </div>
         </Link>

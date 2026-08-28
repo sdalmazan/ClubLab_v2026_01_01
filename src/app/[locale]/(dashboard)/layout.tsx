@@ -66,9 +66,35 @@ export default async function DashboardLayout({
         .limit(1)
         .maybeSingle();
 
+      // Check players table: If user is linked to players table, their role is definitively 'player'
+      const userEmail = user?.email?.trim().toLowerCase();
+      if (!orgRole && userEmail) {
+        const { data: playerData } = await sb
+          .from("players")
+          .select("id, organization_id, team_id, organizations(name, slug, type, subscriptions(plans(slug)))")
+          .or(`user_id.eq.${userId},email.ilike.${userEmail}`)
+          .limit(1)
+          .maybeSingle();
+
+        if (playerData && playerData.organization_id) {
+          orgRole = {
+            role: "player",
+            team_id: playerData.team_id || null,
+            organization_id: playerData.organization_id,
+            organizations: (playerData as any).organizations,
+          } as any;
+
+          await sb.from("user_organization_roles").upsert({
+            user_id: userId,
+            organization_id: playerData.organization_id,
+            role: "player",
+          }, { onConflict: "user_id,organization_id" });
+        }
+      }
+
       if (!orgRole && user?.user_metadata?.organization_id) {
         const userMetaOrgId = user.user_metadata.organization_id;
-        const userMetaRole = user.user_metadata.role || "head_coach";
+        const userMetaRole = user.user_metadata.role || "player";
         const { data: orgData } = await sb
           .from("organizations")
           .select(`
@@ -98,17 +124,18 @@ export default async function DashboardLayout({
         }
       }
 
-      if (!orgRole && user?.email) {
+      if (!orgRole && userEmail) {
         const { data: inv } = await sb
           .from("player_invitations")
           .select("organization_id, role, organizations(name, slug, type, subscriptions(plans(slug)))")
-          .ilike("email", user.email.trim())
+          .ilike("email", userEmail)
           .limit(1)
           .maybeSingle();
 
         if (inv && inv.organization_id) {
+          const invRole = inv.role || "player";
           orgRole = {
-            role: inv.role || "head_coach",
+            role: invRole,
             team_id: null,
             organization_id: inv.organization_id,
             organizations: inv.organizations,
@@ -117,7 +144,7 @@ export default async function DashboardLayout({
           await sb.from("user_organization_roles").upsert({
             user_id: userId,
             organization_id: inv.organization_id,
-            role: inv.role || "head_coach",
+            role: invRole,
           }, { onConflict: "user_id,organization_id" });
         }
       }

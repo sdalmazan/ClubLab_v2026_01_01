@@ -26,6 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 import { parseWimuQulBuffer, ParsedQulFile, normalizePitchGeometry, auditSessionHomogeneity, HomogeneityAuditReportItem, sliceQulFileByWindow } from "@/lib/performance/wimuParser";
 import { GpsTimelineChart } from "@/components/performance/GpsTimelineChart";
+import { DevicePeriodValidationTable } from "@/components/performance/gps/DevicePeriodValidationTable";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -69,6 +70,8 @@ export function WimuGpsImportModal({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [folderPath, setFolderPath] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [parsedQulFiles, setParsedQulFiles] = useState<ParsedQulFile[]>([]);
+  const [deviceAssignments, setDeviceAssignments] = useState<Record<number, Record<string, string | null>>>({});
   const [sessionDate, setSessionDate] = useState(new Date().toISOString().split("T")[0]);
   const [sessionType, setSessionType] = useState<"PARTIDO" | "ENTRENAMIENTO">("PARTIDO");
   const [notes, setNotes] = useState("");
@@ -498,49 +501,11 @@ export function WimuGpsImportModal({
           }
         }
 
-        // 2. Automatic matching when no manual mapping is specified
-        if (Object.keys(playerAssignments).length === 0 && parsedFiles.length > 0 && effectiveRoster.length > 0) {
-          const numQuls = parsedFiles.length;
-          const isTwoHalvesMatch = periods.length === 2 && effectiveRoster.length > numQuls;
-
-          if (isTwoHalvesMatch) {
-            // Half 1: first batch of players
-            const half1Players = effectiveRoster.slice(0, numQuls);
-            const p1 = periods[0];
-            half1Players.forEach((p, idx) => {
-              const qul = parsedFiles[idx % numQuls];
-              playerAssignments[p.id] = {
-                devNum: qul.deviceNumber || (idx + 1),
-                activeStart: Math.round(p1?.start_min || 0),
-                activeEnd: Math.round(p1?.end_min || 45),
-                playedMin: Math.round(p1?.duration_min || 45),
-              };
-            });
-
-            // Half 2: second batch of players
-            const half2Players = effectiveRoster.slice(numQuls, numQuls * 2);
-            const p2 = periods[1];
-            half2Players.forEach((p, idx) => {
-              const qul = parsedFiles[idx % numQuls];
-              playerAssignments[p.id] = {
-                devNum: qul.deviceNumber || (idx + 1),
-                activeStart: Math.round(p2?.start_min || 45),
-                activeEnd: Math.round(p2?.end_min || 90),
-                playedMin: Math.round(p2?.duration_min || 45),
-              };
-            });
-          } else {
-            // Full match: assign parsedFiles up to roster count
-            effectiveRoster.slice(0, numQuls).forEach((p, idx) => {
-              const qul = parsedFiles[idx];
-              playerAssignments[p.id] = {
-                devNum: qul.deviceNumber || (p.jerseyNumber || idx + 1),
-                activeStart: 0,
-                activeEnd: Math.round(totalSessionDuration || 90),
-                playedMin: Math.round(totalSessionDuration || 90),
-              };
-            });
-          }
+        // 2. Strict Ground-Truth Rule: DO NOT auto-slice roster into device assignments.
+        // If no explicit manual mapping was provided, devices remain unassigned/unresolved.
+        // Roster existence != GPS assignment. Human confirmation is mandatory.
+        if (Object.keys(playerAssignments).length === 0 && parsedFiles.length > 0) {
+          console.info("No explicit player mapping provided for discovered GPS devices. Devices remain UNASSIGNED.");
         }
 
         if (parsedFiles.length > 0 && Object.keys(playerAssignments).length > 0) {
@@ -630,6 +595,7 @@ export function WimuGpsImportModal({
           parsed_files:     parsedFiles.map(f => ({ filename: f.filename, deviceNumber: f.deviceNumber, durationMin: f.durationMin })),
           timeline_series:  parsedFiles[0]?.timelineSeries || [],
         };
+        setParsedQulFiles(parsedFiles);
       }
 
       setTrimmerData(aggregatedTrimmerData);
@@ -640,6 +606,39 @@ export function WimuGpsImportModal({
     } finally {
       setIsParsing(false);
       setParseProgressMsg("");
+    }
+  };
+
+  const handleDeviceAssignmentChange = (deviceNumber: number, periodName: string, playerId: string | null) => {
+    setDeviceAssignments(prev => ({
+      ...prev,
+      [deviceNumber]: {
+        ...(prev[deviceNumber] || {}),
+        [periodName]: playerId,
+      },
+    }));
+
+    if (playerId) {
+      setBlockGpsMapping(prev => ({
+        ...prev,
+        [periodName]: {
+          ...(prev[periodName] || {}),
+          [playerId]: String(deviceNumber),
+        },
+      }));
+    } else {
+      setBlockGpsMapping(prev => {
+        const updated = { ...(prev[periodName] || {}) };
+        Object.keys(updated).forEach(pid => {
+          if (updated[pid] === String(deviceNumber)) {
+            delete updated[pid];
+          }
+        });
+        return {
+          ...prev,
+          [periodName]: updated,
+        };
+      });
     }
   };
 
@@ -773,8 +772,57 @@ export function WimuGpsImportModal({
 
   const handleSaveToSupabase = async () => {
     try {
-      setIsSaving(true);
-      setErrorMsg("");
+      // Build temporal device assignments
+      const deviceAssignments: any[] = [];
+      if (assignmentMode === "by_period") {
+        periodDefs.forEach((p, idx) => {
+          const blkMap = blockGpsMapping[p.name] || {};
+          const matchedPeriod = trimmerData?.periods.find(tp => tp.name === p.name) || trimmerData?.periods[idx];
+          const sMin = matchedPeriod?.start_min ?? (idx * 45);
+          const eMin = matchedPeriod?.end_min ?? ((idx + 1) * 45);
+          const durMin = matchedPeriod?.duration_min ?? 45;
+
+          const standardPeriodId = p.name.toLowerCase().includes("1") || p.name.toLowerCase().includes("primera")
+            ? "FIRST_HALF"
+            : (p.name.toLowerCase().includes("2") || p.name.toLowerCase().includes("segunda")
+              ? "SECOND_HALF"
+              : p.name.toUpperCase().replace(/\s+/g, "_"));
+
+          Object.entries(blkMap).forEach(([pid, gpsNumStr]) => {
+            const devNum = String(gpsNumStr).trim();
+            if (!devNum) return;
+            deviceAssignments.push({
+              device_id: devNum.startsWith("WIMU_") ? devNum : `WIMU_${devNum}`,
+              player_id: pid,
+              period_id: standardPeriodId,
+              period_name: p.name,
+              start_minute: sMin,
+              end_minute: eMin,
+              duration_min: durMin,
+              assignment_source: "MANUAL",
+              assignment_confidence: 1.0,
+            });
+          });
+        });
+      } else {
+        const globalMap = blockGpsMapping["Global"] || {};
+        const totalDur = trimmerData?.periods.reduce((acc, p) => acc + (p.duration_min || 0), 0) || 90;
+        Object.entries(globalMap).forEach(([pid, gpsNumStr]) => {
+          const devNum = String(gpsNumStr).trim();
+          if (!devNum) return;
+          deviceAssignments.push({
+            device_id: devNum.startsWith("WIMU_") ? devNum : `WIMU_${devNum}`,
+            player_id: pid,
+            period_id: "FULL_SESSION",
+            period_name: "Sesión Completa",
+            start_minute: 0,
+            end_minute: totalDur,
+            duration_min: totalDur,
+            assignment_source: "MANUAL",
+            assignment_confidence: 1.0,
+          });
+        });
+      }
 
       const payload = {
         sessionDate,
@@ -784,8 +832,9 @@ export function WimuGpsImportModal({
         notes:          notes.trim() || (selectedFiles.length > 0
           ? `Importación directa web. ${selectedFiles.length} archivos .qul decodificados.`
           : `Importación web.`),
-        periods:        trimmerData?.periods || [],
-        playerMetrics:  decodedPlayerMetrics,
+        periods:           trimmerData?.periods || [],
+        playerMetrics:     decodedPlayerMetrics,
+        deviceAssignments,
       };
 
       const res = await fetch("/api/performance/gps/sessions", {
@@ -1224,6 +1273,27 @@ export function WimuGpsImportModal({
                   </div>
                 )}
 
+                {/* Real-time Conflict Alert in Active Period */}
+                {(() => {
+                  const counts: Record<string, string[]> = {};
+                  Object.entries(currentBlockMapping).forEach(([pid, numStr]) => {
+                    const s = String(numStr).trim();
+                    if (s) {
+                      counts[s] = (counts[s] || []).concat(pid);
+                    }
+                  });
+                  const duplicates = Object.entries(counts).filter(([_, pids]) => pids.length > 1);
+                  if (duplicates.length === 0) return null;
+                  return (
+                    <div className="p-2.5 rounded-xl bg-amber-950/70 border border-amber-800 text-amber-300 text-[11px] flex items-center gap-2 animate-pulse">
+                      <AlertCircle className="size-4 shrink-0 text-amber-400" />
+                      <span>
+                        <strong>⚠️ Conflicto de Asignación en {currentBlockKey}:</strong> El mismo dispositivo GPS está asignado a varios jugadores ({duplicates.map(([num, pids]) => `GPS #${num} a ${pids.length} futbolistas`).join(", ")}). Cada GPS sólo puede llevarlo 1 jugador por parte.
+                      </span>
+                    </div>
+                  );
+                })()}
+
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center text-[11px] text-slate-400 font-mono px-1">
                     <span className="flex items-center gap-1"><ArrowUpDown className="size-3" />Ordenado por Nº GPS</span>
@@ -1297,6 +1367,19 @@ export function WimuGpsImportModal({
                 periods={trimmerData.periods}
                 onPeriodUpdate={handlePeriodUpdate}
               />
+
+              {/* ── DEVICE × PERIOD VALIDATION TABLE & ASSIGNMENT WORKFLOW ── */}
+              {parsedQulFiles.length > 0 && (
+                <div className="border-t border-slate-800 pt-3">
+                  <DevicePeriodValidationTable
+                    parsedFiles={parsedQulFiles}
+                    periods={trimmerData.periods}
+                    roster={roster}
+                    deviceAssignments={deviceAssignments}
+                    onAssignmentChange={handleDeviceAssignmentChange}
+                  />
+                </div>
+              )}
 
               {/* Decoded .qul files list */}
               {trimmerData.parsed_files && trimmerData.parsed_files.length > 0 && (

@@ -503,6 +503,66 @@ export async function POST(req: Request) {
       }
     }
 
+    // ── 4. Insert temporal device assignments into gps_device_assignments ──
+    try {
+      const assignmentsToInsert: any[] = [];
+
+      if (Array.isArray(body.deviceAssignments) && body.deviceAssignments.length > 0) {
+        body.deviceAssignments.forEach((a: any) => {
+          if (!a.player_id || !a.device_id) return;
+          assignmentsToInsert.push({
+            organization_id: effectiveInsertOrgId,
+            provider: a.provider || "WIMU",
+            device_id: String(a.device_id),
+            player_id: a.player_id,
+            session_id: sessionId,
+            session_date: targetDate,
+            period_id: a.period_id || "FULL_SESSION",
+            period_name: a.period_name || a.period_id || "Sesión Completa",
+            start_time_s: safeNum(a.start_time_s ?? (a.start_minute ? a.start_minute * 60 : 0), 0),
+            end_time_s: a.end_time_s ? safeNum(a.end_time_s, 0) : (a.end_minute ? safeNum(a.end_minute * 60, 0) : null),
+            start_minute: safeNum(a.start_minute, 0),
+            end_minute: a.end_minute != null ? safeNum(a.end_minute, 0) : null,
+            duration_min: a.duration_min != null ? safeNum(a.duration_min, 0) : null,
+            assignment_source: a.assignment_source || "MANUAL",
+            assignment_confidence: safeNum(a.assignment_confidence, 1.0, 0, 1),
+            status: "ACTIVE",
+          });
+        });
+      } else if (Array.isArray(playerMetrics) && playerMetrics.length > 0) {
+        // Build default temporal assignments from player metrics
+        playerMetrics.forEach((m: any) => {
+          if (!m.player_id || !m.gps_device_number) return;
+          assignmentsToInsert.push({
+            organization_id: effectiveInsertOrgId,
+            provider: "WIMU",
+            device_id: String(m.gps_device_number).startsWith("WIMU_") ? String(m.gps_device_number) : `WIMU_${m.gps_device_number}`,
+            player_id: m.player_id,
+            session_id: sessionId,
+            session_date: targetDate,
+            period_id: m.period_id || "FULL_SESSION",
+            period_name: m.period_name || (sessionType === "PARTIDO" ? "Partido" : "Entrenamiento"),
+            start_time_s: safeNum(m.player_start_min ? m.player_start_min * 60 : 0, 0),
+            end_time_s: m.player_end_min ? safeNum(m.player_end_min * 60, 0) : null,
+            start_minute: safeNum(m.player_start_min, 0),
+            end_minute: m.player_end_min != null ? safeNum(m.player_end_min, 0) : null,
+            duration_min: m.played_minutes != null ? safeNum(m.played_minutes, 0) : null,
+            assignment_source: "MANUAL",
+            assignment_confidence: 1.0,
+            status: "ACTIVE",
+          });
+        });
+      }
+
+      if (assignmentsToInsert.length > 0) {
+        await supabase
+          .from("gps_device_assignments")
+          .insert(assignmentsToInsert);
+      }
+    } catch (aErr: any) {
+      console.warn("Could not insert gps_device_assignments (table might not exist yet):", aErr.message);
+    }
+
     return NextResponse.json({
       success:  true,
       sessionId,

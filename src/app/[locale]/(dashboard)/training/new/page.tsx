@@ -45,6 +45,10 @@ export default async function NewSessionPage({
     redirect("/onboarding");
   }
 
+  if (orgRole.role === "player") {
+    redirect("/player");
+  }
+
   const resolvedSearchParams = await searchParams;
   const teams = await getOrgTeams();
   const activeTeamId = resolvedSearchParams.teamId ?? orgRole.team_id ?? teams[0]?.id ?? null;

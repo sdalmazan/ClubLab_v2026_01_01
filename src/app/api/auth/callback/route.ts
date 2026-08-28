@@ -5,28 +5,40 @@ import { sendRegistrationConfirmationEmail } from "@/lib/email/mailer";
 import { findMatchingPlayer, linkPlayerToUser } from "@/lib/players/matching";
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
+  const requestUrl = new URL(request.url);
+  const { searchParams } = requestUrl;
   const code = searchParams.get("code");
+  const tokenHash = searchParams.get("token_hash");
+  const type = searchParams.get("type");
   let next = searchParams.get("next") ?? "/dashboard";
   const role = searchParams.get("role");
   const token = searchParams.get("token");
   const preferredChannel = searchParams.get("preferredChannel") ?? "whatsapp";
   const queryPhone = searchParams.get("phone");
 
-  // Force public base URL to prevent localhost:3000 redirects in production
-  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
+  // Dynamic origin fallback to prevent broken localhost / custom domain flows
+  const appBaseUrl = requestUrl.origin;
 
-  if (code) {
+  if (code || tokenHash) {
     const supabase = await createClient();
     
     // Check if user is already logged in
     const { data: { user: existingUser } } = await supabase.auth.getUser();
     let targetUser = existingUser;
 
-    if (!targetUser) {
+    if (!targetUser && code) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
         console.error("❌ Error in exchangeCodeForSession:", error.message, error);
+      }
+      targetUser = data?.user ?? null;
+    } else if (!targetUser && tokenHash && type) {
+      const { data, error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: type as any,
+      });
+      if (error) {
+        console.error("❌ Error in verifyOtp:", error.message, error);
       }
       targetUser = data?.user ?? null;
     }

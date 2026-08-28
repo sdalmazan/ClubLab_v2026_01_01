@@ -26,13 +26,29 @@ export default function ScoutingPage() {
             .select("organization_id, role")
             .eq("user_id", user.id)
             .limit(1)
-            .single();
+            .maybeSingle();
+
+          let resolvedRole = orgRole?.role;
+          if (!resolvedRole) {
+            const { data: pData } = await supabase
+              .from("players")
+              .select("id")
+              .or(`user_id.eq.${user.id},email.ilike.${user.email}`)
+              .limit(1)
+              .maybeSingle();
+            if (pData) resolvedRole = "player";
+          }
+
+          if (resolvedRole === "player") {
+            window.location.href = "/player";
+            return;
+          }
 
           setContext({
             userId: user.id,
             organizationId: orgRole?.organization_id || "default-org",
             activeSeasonName: "2026/2027",
-            userRole: orgRole?.role || "head_coach",
+            userRole: resolvedRole || "coach",
           });
         }
       } catch (err) {

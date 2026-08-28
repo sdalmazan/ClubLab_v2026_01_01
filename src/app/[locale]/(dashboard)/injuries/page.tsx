@@ -27,8 +27,25 @@ export default function InjuriesPage() {
             .select("role")
             .eq("user_id", userRes.data.user.id)
             .maybeSingle();
-          if (orgRole?.role) {
-            setUserRole(orgRole.role);
+
+          let resolvedRole = orgRole?.role;
+          if (!resolvedRole) {
+            const { data: pData } = await supabase
+              .from("players")
+              .select("id")
+              .or(`user_id.eq.${userRes.data.user.id},email.ilike.${userRes.data.user.email}`)
+              .limit(1)
+              .maybeSingle();
+            if (pData) resolvedRole = "player";
+          }
+
+          if (resolvedRole === "player") {
+            window.location.href = "/player";
+            return;
+          }
+
+          if (resolvedRole) {
+            setUserRole(resolvedRole);
           }
         }
 

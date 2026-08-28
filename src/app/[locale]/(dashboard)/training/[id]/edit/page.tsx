@@ -47,6 +47,10 @@ export default async function EditSessionPage({
     redirect("/onboarding");
   }
 
+  if (orgRole.role === "player") {
+    redirect("/player");
+  }
+
   // Load the session data
   const session = await getSessionById(id);
   if (!session) {

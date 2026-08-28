@@ -54,6 +54,34 @@ export default function PerformanceDashboardPage() {
     async function loadSquad() {
       try {
         setIsLoading(true);
+        const { createClient } = await import("@/lib/supabase/client");
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+
+        if (user) {
+          const { data: orgRole } = await supabase
+            .from("user_organization_roles")
+            .select("role")
+            .eq("user_id", user.id)
+            .maybeSingle();
+
+          let resolvedRole = orgRole?.role;
+          if (!resolvedRole) {
+            const { data: pData } = await supabase
+              .from("players")
+              .select("id")
+              .or(`user_id.eq.${user.id},email.ilike.${user.email}`)
+              .limit(1)
+              .maybeSingle();
+            if (pData) resolvedRole = "player";
+          }
+
+          if (resolvedRole === "player") {
+            window.location.href = "/player";
+            return;
+          }
+        }
+
         const res = await fetch("/api/players");
         const json = await res.json();
         if (json.players && Array.isArray(json.players)) {

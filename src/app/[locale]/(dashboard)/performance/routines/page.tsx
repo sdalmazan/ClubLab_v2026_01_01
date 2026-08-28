@@ -45,6 +45,7 @@ interface SquadPlayer {
 export default function RoutinesPerformancePage() {
   const supabase = createClient();
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [isLoadingPlayers, setIsLoadingPlayers] = useState(true);
 
   // Filter & Scope state
   const [selectedScope, setSelectedScope] = useState<string>("all");
@@ -73,15 +74,8 @@ export default function RoutinesPerformancePage() {
   const [newTiming, setNewTiming] = useState("Pre-entrenamiento (Activación)");
   const [newScope, setNewScope] = useState<"coach" | "academy" | "global">("coach");
 
-  const [squadPlayers, setSquadPlayers] = useState<SquadPlayer[]>([
-    { id: "p1", name: "Marc Cardona", position: "DC" },
-    { id: "p2", name: "Kirian Rodríguez", position: "MC" },
-    { id: "p3", name: "Alberto Moleiro", position: "EX" },
-    { id: "p4", name: "Alex Suárez", position: "DFC" },
-    { id: "p5", name: "Sandro Ramírez", position: "EX" },
-    { id: "p6", name: "Mika Mármol", position: "DFC" },
-    { id: "p7", name: "José Campaña", position: "MC" },
-  ]);
+  // Start empty — always populated from Supabase (never hardcoded)
+  const [squadPlayers, setSquadPlayers] = useState<SquadPlayer[]>([]);
 
   const [routines, setRoutines] = useState<RoutineItem[]>([
     {
@@ -147,7 +141,7 @@ export default function RoutinesPerformancePage() {
           if (roleData) {
             setUserRole(roleData.role);
 
-            // Fetch real squad players from Supabase
+            // Fetch real squad players for this club from Supabase
             const { data: playersData } = await supabase
               .from("players")
               .select("id, first_name, last_name, sporting_name, primary_position, is_invisible")
@@ -155,21 +149,22 @@ export default function RoutinesPerformancePage() {
               .or("is_invisible.eq.false,is_invisible.is.null")
               .order("last_name", { ascending: true });
 
-            if (playersData && playersData.length > 0) {
-              setSquadPlayers(
-                playersData
-                  .filter((p: any) => p.adjective !== "invisible" && p.is_invisible !== true)
-                  .map((p: any) => ({
-                    id: p.id,
-                    name: p.sporting_name || `${p.first_name} ${p.last_name}`.trim(),
-                    position: p.primary_position || "JUG",
-                  }))
-              );
-            }
+            // Always overwrite — even an empty result is correct for this club
+            setSquadPlayers(
+              (playersData ?? [])
+                .filter((p: any) => p.is_invisible !== true)
+                .map((p: any) => ({
+                  id: p.id,
+                  name: p.sporting_name || `${p.first_name} ${p.last_name}`.trim(),
+                  position: p.primary_position || "JUG",
+                }))
+            );
           }
         }
       } catch (err) {
         console.error("Error fetching squad data:", err);
+      } finally {
+        setIsLoadingPlayers(false);
       }
     }
     loadData();
@@ -454,32 +449,47 @@ export default function RoutinesPerformancePage() {
 
               {/* Player Checkboxes List */}
               <div className="max-h-60 overflow-y-auto space-y-2 bg-slate-950 p-3 rounded-xl border border-slate-800">
-                {squadPlayers.map((player) => {
-                  const isSelected = selectedPlayerIds.includes(player.id);
-                  return (
-                    <div
-                      key={player.id}
-                      onClick={() => togglePlayerSelect(player.id)}
-                      className={`p-2.5 rounded-lg border flex items-center justify-between cursor-pointer transition-all ${
-                        isSelected
-                          ? "corp-badge text-white font-bold"
-                          : "bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        {isSelected ? (
-                          <CheckSquare className="h-4 w-4 corp-text" />
-                        ) : (
-                          <Square className="h-4 w-4 text-slate-600" />
-                        )}
-                        <span className="text-xs font-bold">{player.name}</span>
-                      </div>
-                      <span className="text-[10px] font-semibold bg-slate-800 px-2 py-0.5 rounded text-slate-400">
-                        {player.position}
-                      </span>
+                {isLoadingPlayers ? (
+                  // Skeleton while fetching players from Supabase
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="p-2.5 rounded-lg border border-slate-800 bg-slate-900/40 flex items-center gap-2.5 animate-pulse">
+                      <div className="h-4 w-4 rounded bg-slate-700 shrink-0" />
+                      <div className="h-3 w-32 rounded bg-slate-700" />
+                      <div className="ml-auto h-3 w-10 rounded bg-slate-700" />
                     </div>
-                  );
-                })}
+                  ))
+                ) : squadPlayers.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-4">
+                    No hay jugadores en la plantilla. Añade jugadores desde la sección de Plantilla.
+                  </p>
+                ) : (
+                  squadPlayers.map((player) => {
+                    const isSelected = selectedPlayerIds.includes(player.id);
+                    return (
+                      <div
+                        key={player.id}
+                        onClick={() => togglePlayerSelect(player.id)}
+                        className={`p-2.5 rounded-lg border flex items-center justify-between cursor-pointer transition-all ${
+                          isSelected
+                            ? "corp-badge text-white font-bold"
+                            : "bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          {isSelected ? (
+                            <CheckSquare className="h-4 w-4 corp-text" />
+                          ) : (
+                            <Square className="h-4 w-4 text-slate-600" />
+                          )}
+                          <span className="text-xs font-bold">{player.name}</span>
+                        </div>
+                        <span className="text-[10px] font-semibold bg-slate-800 px-2 py-0.5 rounded text-slate-400">
+                          {player.position}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
 
@@ -531,29 +541,40 @@ export default function RoutinesPerformancePage() {
               <div>
                 <label className="block text-slate-300 font-bold mb-1.5">1. Jugador(es) Destinatarios *</label>
                 <div className="flex flex-wrap gap-1.5 bg-slate-950 p-3 rounded-xl border border-slate-800 max-h-32 overflow-y-auto">
-                  {squadPlayers.map((player) => {
-                    const isSelected = indivPlayerIds.includes(player.id);
-                    return (
-                      <button
-                        key={player.id}
-                        type="button"
-                        onClick={() =>
-                          setIndivPlayerIds((prev) =>
-                            prev.includes(player.id)
-                              ? prev.filter((id) => id !== player.id)
-                              : [...prev, player.id]
-                          )
-                        }
-                        className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all ${
-                          isSelected
-                            ? "corp-badge font-bold"
-                            : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        {player.name} ({player.position})
-                      </button>
-                    );
-                  })}
+                  {isLoadingPlayers ? (
+                    // Skeleton chips while fetching players
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <div key={i} className="h-7 w-24 rounded-lg bg-slate-800 animate-pulse" />
+                    ))
+                  ) : squadPlayers.length === 0 ? (
+                    <p className="text-xs text-slate-500 w-full text-center py-2">
+                      No hay jugadores en la plantilla.
+                    </p>
+                  ) : (
+                    squadPlayers.map((player) => {
+                      const isSelected = indivPlayerIds.includes(player.id);
+                      return (
+                        <button
+                          key={player.id}
+                          type="button"
+                          onClick={() =>
+                            setIndivPlayerIds((prev) =>
+                              prev.includes(player.id)
+                                ? prev.filter((id) => id !== player.id)
+                                : [...prev, player.id]
+                            )
+                          }
+                          className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all ${
+                            isSelected
+                              ? "corp-badge font-bold"
+                              : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          {player.name} ({player.position})
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 

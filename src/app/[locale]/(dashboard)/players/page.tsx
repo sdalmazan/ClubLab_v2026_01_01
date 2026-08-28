@@ -16,6 +16,9 @@ export default async function PlayersPage({
 }: {
   searchParams: Promise<{ teamId?: string }>;
 }) {
+  const { requireStaffRole } = await import("@/lib/permissions/serverRole");
+  await requireStaffRole();
+
   const params = await searchParams;
 
   const supabase = await createClient();

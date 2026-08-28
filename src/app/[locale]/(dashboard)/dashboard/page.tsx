@@ -38,23 +38,24 @@ export default async function DashboardPage({
 }: {
   searchParams?: Promise<{ debug?: string }>;
 }) {
-  const cookieStore = await cookies();
-  const roleOverride = cookieStore.get("cl_role_override")?.value;
-  if (roleOverride === "player") {
-    redirect("/player");
-  }
-  if (roleOverride === "physio") {
-    redirect("/injuries");
-  }
-
   const params = await searchParams;
   const isDebug = params?.debug === "1";
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  // Retrieve active team context & role
-  const { data: orgRole } = await supabase
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const adminSb = createAdminClient();
+
+  const cookieStore = await cookies();
+  const roleOverrideCookie = cookieStore.get("cl_role_override")?.value;
+
+  // Retrieve active team context & role using admin client for 100% reliable RBAC
+  let { data: orgRole } = await adminSb
     .from("user_organization_roles")
     .select(`
       role,
@@ -67,10 +68,33 @@ export default async function DashboardPage({
         settings
       )
     `)
-    .eq("user_id", user?.id)
-    .single();
+    .eq("user_id", user.id)
+    .limit(1)
+    .maybeSingle();
 
-  const userRole = roleOverride || orgRole?.role;
+  // If no orgRole record, check players table
+  if (!orgRole) {
+    const userEmail = user.email?.trim().toLowerCase();
+    const { data: playerRow } = await adminSb
+      .from("players")
+      .select("id, organization_id, team_id, organizations(name, type, logo_url, settings)")
+      .or(`user_id.eq.${user.id},email.ilike.${userEmail}`)
+      .limit(1)
+      .maybeSingle();
+
+    if (playerRow) {
+      orgRole = {
+        role: "player",
+        team_id: playerRow.team_id || null,
+        organization_id: playerRow.organization_id,
+        organizations: (playerRow as any).organizations,
+      } as any;
+    }
+  }
+
+  const isRealSuperAdmin = user.email === "diecilo7@gmail.com" || orgRole?.role === "super_admin";
+  const userRole = (isRealSuperAdmin && roleOverrideCookie) ? roleOverrideCookie : (orgRole?.role || "player");
+
   if (userRole === "player") {
     redirect("/player");
   }
