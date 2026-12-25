@@ -370,6 +370,7 @@ export function parseWimuQulBuffer(input: Buffer | Uint8Array | ArrayBuffer, fil
 
   let g5Count = 0, g8Count = 0, g10Count = 0;
 
+  const SYNC_MARKER = Buffer.from([0xE1, 0xED]);
   while (offset < totalLen - 6) {
     if (buffer[offset] === 0xE1 && buffer[offset + 1] === 0xED) {
       const pktLen = buffer.readUInt16LE(offset + 2);
@@ -410,7 +411,7 @@ export function parseWimuQulBuffer(input: Buffer | Uint8Array | ArrayBuffer, fil
 
       offset += 2 + pktLen;
     } else {
-      const nextSync = buffer.indexOf(Buffer.from([0xE1, 0xED]), offset + 1);
+      const nextSync = buffer.indexOf(SYNC_MARKER, offset + 1);
       if (nextSync === -1) break;
       offset = nextSync;
     }

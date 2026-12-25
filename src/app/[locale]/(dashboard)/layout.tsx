@@ -56,6 +56,7 @@ export default async function DashboardLayout({
             name,
             slug,
             type,
+            settings,
             subscriptions (
               plans ( slug )
             )
@@ -222,15 +223,10 @@ export default async function DashboardLayout({
     redirect("/onboarding");
   }
 
-  // Fetch organization settings separately (non-cached to prevent > 2MB layout context caching errors)
-  const { data: orgSettingsData } = await supabase
-    .from("organizations")
-    .select("settings")
-    .eq("id", orgRole.organization_id)
-    .single();
-  const orgSettings = orgSettingsData?.settings as any;
-
+  // organizations.settings is now lightweight (~5 KB) after extracting scouting.matches,
+  // so it is safely cached inside getLayoutContext with zero extra Postgres round-trip.
   const org = (orgRole as any).organizations;
+  const orgSettings = org?.settings as any;
   const orgType = org?.type ?? "club";
   const plan = org?.subscriptions?.[0]?.plans?.slug ?? "free";
 
@@ -355,17 +351,17 @@ export default async function DashboardLayout({
       {brandingCss && (
         <style dangerouslySetInnerHTML={{ __html: brandingCss }} />
       )}
-      {org?.settings?.custom_positions && (
+      {orgSettings?.custom_positions && (
         <script
           dangerouslySetInnerHTML={{
-            __html: `window.cl_custom_positions = ${JSON.stringify(org.settings.custom_positions)};`,
+            __html: `window.cl_custom_positions = ${JSON.stringify(orgSettings.custom_positions).replace(/</g, "\\u003c")};`,
           }}
         />
       )}
-      {org?.settings?.formation_coordinates && (
+      {orgSettings?.formation_coordinates && (
         <script
           dangerouslySetInnerHTML={{
-            __html: `window.cl_formation_coordinates = ${JSON.stringify(org.settings.formation_coordinates)};`,
+            __html: `window.cl_formation_coordinates = ${JSON.stringify(orgSettings.formation_coordinates).replace(/</g, "\\u003c")};`,
           }}
         />
       )}

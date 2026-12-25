@@ -221,16 +221,16 @@ export async function getSuggestionsAction(
           .maybeSingle();
 
         if (orgRole) {
-          const { data: org } = await supabase
-            .from("organizations")
-            .select("settings")
-            .eq("id", orgRole.organization_id)
-            .single();
+          const safeQuery = cleanQuery.replace(/[%,()]/g, "").trim();
+          const { data: rows } = await supabase
+            .from("org_scouting_match_overrides")
+            .select("local_staff, visitor_staff")
+            .eq("organization_id", orgRole.organization_id)
+            .or(`local_staff->>coach.ilike.%${safeQuery}%,visitor_staff->>coach.ilike.%${safeQuery}%`)
+            .limit(50);
 
           const coaches = new Set<string>();
-          const matches = org?.settings?.scouting?.matches || {};
-          for (const mId in matches) {
-            const sc = matches[mId];
+          for (const sc of rows || []) {
             if (sc.local_staff?.coach) coaches.add(sc.local_staff.coach);
             if (sc.visitor_staff?.coach) coaches.add(sc.visitor_staff.coach);
           }

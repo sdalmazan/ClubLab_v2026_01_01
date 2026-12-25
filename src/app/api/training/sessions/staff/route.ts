@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getAuthUsersByIds } from "@/lib/supabase/authLookup";
 
 export async function GET() {
   try {
@@ -38,27 +39,14 @@ export async function GET() {
       return NextResponse.json([]);
     }
 
-    // Get all auth users to match metadata
-    const { data: { users: authUsers }, error: authErr } = await supabaseAdmin.auth.admin.listUsers();
-    if (authErr) {
-      console.error("Error listing auth users in staff route:", authErr.message);
-      // Fallback
-      return NextResponse.json(
-        roles.map((r) => ({
-          id: r.user_id,
-          email: `staff_${r.user_id.substring(0, 4)}@clublab.com`,
-          name: `Personal (${r.role})`,
-          role: r.role
-        })).filter((u) => {
-          const email = u.email?.toLowerCase() || "";
-          const name = u.name?.toLowerCase() || "";
-          return email !== "diecilo7@gmail.com" && !name.includes("diego ciria");
-        })
-      );
-    }
+    // Fetch auth details ONLY for users in this organization (no global listUsers)
+    const authUsersMap = await getAuthUsersByIds(
+      supabaseAdmin,
+      roles.map((r) => r.user_id)
+    );
 
     const matchedUsers = roles.map((r) => {
-      const au = authUsers.find((u) => u.id === r.user_id);
+      const au = authUsersMap.get(r.user_id);
       return {
         id: r.user_id,
         email: au?.email ?? `staff_${r.user_id.substring(0, 4)}@clublab.com`,

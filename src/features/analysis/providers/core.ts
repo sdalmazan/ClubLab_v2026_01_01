@@ -1,6 +1,7 @@
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { FilterEngine } from "../engines/filter";
 import { FilterGroup, FilterRule, SavedView, UserDataConsent } from "../types";
+import { getScoutingMatchOverridesMap } from "@/lib/scouting/matchOverrides";
 
 /**
  * Lazily resolves the appropriate Supabase client for local (Main_DB) operations.
@@ -128,15 +129,13 @@ export class AnalysisDataProvider {
     while (hasMoreMatches) {
       const { data, error } = await buildQuery().range(fromMatch, fromMatch + matchLimit - 1);
       if (error) throw error;
-      if (!data || data.length === 0) {
+      if (data && data.length > 0) {
+        allMatches.push(...data);
+      }
+      if (!data || data.length < matchLimit) {
         hasMoreMatches = false;
       } else {
-        allMatches = [...allMatches, ...data];
-        if (data.length < matchLimit) {
-          hasMoreMatches = false;
-        } else {
-          fromMatch += matchLimit;
-        }
+        fromMatch += matchLimit;
       }
     }
 
@@ -175,15 +174,12 @@ export class AnalysisDataProvider {
         }
       }
 
-      if (activeOrgId) {
-        const { data: org } = await supabase
-          .from("organizations")
-          .select("settings")
-          .eq("id", activeOrgId)
-          .single();
-        if (org?.settings?.scouting?.matches) {
-          scoutingMatches = org.settings.scouting.matches;
-        }
+      if (activeOrgId && filtered.length > 0) {
+        scoutingMatches = await getScoutingMatchOverridesMap(
+          supabase,
+          activeOrgId,
+          filtered.map((m: any) => String(m.id))
+        );
       }
     } catch (e) {
       console.warn("Could not load organization scouting settings for matches:", e);

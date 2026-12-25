@@ -319,6 +319,7 @@ export async function compileAndDownloadMontageMP4(
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000);
 
   onProgress(100, "¡Vídeo descargado con éxito!");
 }

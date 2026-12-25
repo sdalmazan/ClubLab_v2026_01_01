@@ -8,8 +8,6 @@ import type { PlayerWithMembership } from "@/services/players";
 import { User, Target, CalendarDays, Activity, ChevronDown, Printer, Shield } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
-import { toPng } from "html-to-image";
 
 interface InteractiveFieldMapProps {
   players: PlayerWithMembership[];
@@ -115,6 +113,12 @@ export function InteractiveFieldMap({ players = [], organizationSettings }: Inte
     if (!printFieldRef.current) return;
     
     try {
+      // Lazy-load heavy PDF / image libraries only when user actually exports
+      const [{ PDFDocument, rgb, StandardFonts }, { toPng }] = await Promise.all([
+        import("pdf-lib"),
+        import("html-to-image"),
+      ]);
+
       // 1. Capture the tactical field map container as high resolution PNG (crisp 4x scale)
       const node = printFieldRef.current;
       const width = node.scrollWidth || node.offsetWidth || 600;

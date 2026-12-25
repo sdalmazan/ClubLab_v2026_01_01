@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getAuthUsersByIds } from "@/lib/supabase/authLookup";
 import { sendEmailAlert } from "@/lib/email/mailer";
 
 export async function POST(request: Request) {
@@ -64,32 +65,29 @@ export async function POST(request: Request) {
 
       if (notifError) throw notifError;
 
-      // 2. Fetch auth user emails and dispatch replicated emails
+      // 2. Fetch ONLY target staff emails and dispatch replicated emails
       try {
         const adminSupabase = createAdminClient();
         const targetUserIds = staffMembers.map((sm) => sm.user_id);
-        const { data: usersList } = await adminSupabase.auth.admin.listUsers();
+        const authUsersMap = await getAuthUsersByIds(adminSupabase, targetUserIds);
+        const actionUrl = `/es/dashboard/training`;
 
-        if (usersList?.users) {
-          const actionUrl = `/es/dashboard/training`;
+        for (const member of staffMembers) {
+          const authUser = authUsersMap.get(member.user_id);
+          if (authUser?.email) {
+            const recipientName = authUser.user_metadata?.full_name || authUser.email.split("@")[0];
 
-          for (const member of staffMembers) {
-            const authUser = usersList.users.find((u) => u.id === member.user_id);
-            if (authUser?.email) {
-              const recipientName = authUser.user_metadata?.full_name || authUser.email.split("@")[0];
-              
-              // Asynchronously trigger email sending
-              sendEmailAlert({
-                to: authUser.email,
-                recipientName,
-                title,
-                body,
-                actionUrl,
-                actionText: "Ir a la Sesión de Entrenamiento"
-              }).catch((err) => {
-                console.error(`[Alert Email Error] Failed for ${authUser.email}:`, err);
-              });
-            }
+            // Asynchronously trigger email sending
+            sendEmailAlert({
+              to: authUser.email,
+              recipientName,
+              title,
+              body,
+              actionUrl,
+              actionText: "Ir a la Sesión de Entrenamiento"
+            }).catch((err) => {
+              console.error(`[Alert Email Error] Failed for ${authUser.email}:`, err);
+            });
           }
         }
       } catch (emailError: any) {

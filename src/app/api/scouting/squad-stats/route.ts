@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
+import { getScoutingMatchOverridesMap } from "@/lib/scouting/matchOverrides";
 
 export async function GET(request: Request) {
   try {
@@ -29,16 +30,7 @@ export async function GET(request: Request) {
     const season = searchParams.get("season") || "2025/2026";
     const targetTeam = searchParams.get("team") || "C.D. Almazán";
 
-    // 3. Get organization scouting overrides
-    const { data: org } = await supabase
-      .from("organizations")
-      .select("settings")
-      .eq("id", orgRole.organization_id)
-      .single();
-
-    const scoutingMatches = org?.settings?.scouting?.matches || {};
-
-    // 4. Fetch all team matches
+    // 3. Fetch all team matches first so we only fetch matching overrides
     const { data: matches, error: matchesErr } = await statsAdmin
       .from("stat_matches")
       .select("id, match_date, home_team, away_team, score_home, score_away, round")
@@ -50,6 +42,9 @@ export async function GET(request: Request) {
     }
 
     const matchIds = (matches as any[]).map((m: any) => m.id);
+
+    // 4. Fetch overrides strictly for these matches (not the entire table)
+    const scoutingMatches = await getScoutingMatchOverridesMap(supabase, orgRole.organization_id, matchIds);
 
     // 5. Fetch all lineups for these matches
     const { data: lineups, error: lineupsErr } = await statsAdmin

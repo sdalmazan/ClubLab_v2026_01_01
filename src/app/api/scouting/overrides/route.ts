@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getScoutingMatchOverridesMap, upsertScoutingMatchOverride } from "@/lib/scouting/matchOverrides";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const supabase = await createClient();
 
@@ -23,19 +24,23 @@ export async function GET() {
       return NextResponse.json({ error: "Organización no encontrada" }, { status: 404 });
     }
 
-    // 3. Obtener settings de la organización
-    const { data: org, error: orgErr } = await supabase
-      .from("organizations")
-      .select("settings")
-      .eq("id", orgRole.organization_id)
-      .single();
+    const { searchParams } = new URL(request.url);
+    const matchId = searchParams.get("matchId");
 
-    if (orgErr || !org) {
-      return NextResponse.json({ error: "No se pudieron obtener las configuraciones" }, { status: 500 });
-    }
+    // 3. Cargar overrides desde tabla dedicada (ligero, sin leer 2.76 MB de settings)
+    const [matches, { data: org }] = await Promise.all([
+      matchId
+        ? getScoutingMatchOverridesMap(supabase, orgRole.organization_id, [matchId])
+        : getScoutingMatchOverridesMap(supabase, orgRole.organization_id),
+      supabase
+        .from("organizations")
+        .select("settings")
+        .eq("id", orgRole.organization_id)
+        .single(),
+    ]);
 
-    const scoutingSettings = org.settings?.scouting || { matches: {} };
-    return NextResponse.json(scoutingSettings);
+    const playerPositions = org?.settings?.scouting?.player_positions || {};
+    return NextResponse.json({ player_positions: playerPositions, matches });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -51,10 +56,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    // 2. Obtener organización del usuario
+    // 2. Obtener organización y rol del usuario (bloquear a jugadores)
     const { data: orgRole, error: orgRoleErr } = await supabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, role")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
@@ -63,77 +68,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Organización no encontrada" }, { status: 404 });
     }
 
-    const payload = await request.json();
-
-    // 3. Obtener settings existentes
-    const { data: org, error: orgErr } = await supabase
-      .from("organizations")
-      .select("settings")
-      .eq("id", orgRole.organization_id)
-      .single();
-
-    if (orgErr || !org) {
-      return NextResponse.json({ error: "Organización no encontrada" }, { status: 454 });
+    if (orgRole.role === "player") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const currentSettings = org.settings || {};
-    const currentScouting = currentSettings.scouting || { matches: {} };
-
-    // Estructura del payload esperado:
-    // {
-    //   matchId: "...",
-    //   overrides: {
-    //     acta_quality: "good" | "bad",
-    //     assistances: { [goalId]: string },
-    //     player_positions: { [playerName]: string },
-    //     card_classifications: { [cardKey]: "protesta" | "violencia" | "lance" }
-    //   },
-    //   staff: { (opcional: local_staff/visitor_staff overrides) }
-    // }
+    const payload = await request.json();
     const { matchId, overrides, staff } = payload;
-    if (!matchId) {
+    if (!matchId || typeof matchId !== "string") {
       return NextResponse.json({ error: "Falta el campo matchId" }, { status: 400 });
     }
 
-    const matchNode = currentScouting.matches?.[matchId] || { overrides: {}, local_staff: null, visitor_staff: null };
+    // 3. Upsert atómico de una sola fila en org_scouting_match_overrides
+    const { data: updatedNode, error: upsertErr } = await upsertScoutingMatchOverride(
+      supabase,
+      orgRole.organization_id,
+      matchId,
+      {
+        overrides,
+        local_staff: staff?.local_staff,
+        visitor_staff: staff?.visitor_staff,
+      }
+    );
 
-    // Fusionar overrides
-    matchNode.overrides = {
-      ...matchNode.overrides,
-      ...overrides,
-    };
-
-    // Fusionar staff si se recibe
-    if (staff) {
-      if (staff.local_staff !== undefined) matchNode.local_staff = staff.local_staff;
-      if (staff.visitor_staff !== undefined) matchNode.visitor_staff = staff.visitor_staff;
+    if (upsertErr || !updatedNode) {
+      return NextResponse.json({ error: upsertErr?.message || "Error al guardar overrides" }, { status: 500 });
     }
 
-    // Actualizar el nodo principal de scouting
-    const newScouting = {
-      ...currentScouting,
-      matches: {
-        ...(currentScouting.matches || {}),
-        [matchId]: matchNode,
-      },
-    };
-
-    const newSettings = {
-      ...currentSettings,
-      scouting: newScouting,
-    };
-
-    // 4. Guardar en base de datos
-    const { error: updateErr } = await supabase
-      .from("organizations")
-      .update({ settings: newSettings })
-      .eq("id", orgRole.organization_id);
-
-    if (updateErr) {
-      return NextResponse.json({ error: updateErr.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true, scouting: newScouting });
+    return NextResponse.json({
+      success: true,
+      matchId,
+      match: updatedNode,
+      scouting: { matches: { [matchId]: updatedNode } },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

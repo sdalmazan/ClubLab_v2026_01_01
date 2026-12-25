@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { writeFile, mkdir } from "fs/promises";
-import { join } from "path";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
+const ALLOWED_IMAGE_TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
 
 export async function POST(request: Request) {
   try {
@@ -18,9 +24,9 @@ export async function POST(request: Request) {
       .select("organization_id, role")
       .eq("user_id", user.id)
       .limit(1)
-      .single();
+      .maybeSingle();
 
-    if (!orgRole) {
+    if (!orgRole?.organization_id) {
       return NextResponse.json({ error: "No organization associated with this user" }, { status: 400 });
     }
 
@@ -34,37 +40,53 @@ export async function POST(request: Request) {
 
     // Parse formData
     const formData = await request.formData();
-    const file = formData.get("file") as File;
+    const file = formData.get("file") as File | null;
 
     if (!file) {
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
     }
 
-    // Validate type is image
-    if (!file.type.startsWith("image/")) {
-      return NextResponse.json({ error: "File must be an image" }, { status: 400 });
+    // Strict MIME whitelist (blocks SVG XSS) and size cap
+    const cleanExtension = ALLOWED_IMAGE_TYPES[file.type];
+    if (!cleanExtension) {
+      return NextResponse.json(
+        { error: "Formato no permitido. Usa PNG, JPG o WEBP." },
+        { status: 400 }
+      );
+    }
+
+    if (file.size > MAX_LOGO_BYTES) {
+      return NextResponse.json(
+        { error: "La imagen supera el límite de 2 MB." },
+        { status: 400 }
+      );
     }
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Get extension
-    const originalName = file.name || "logo.png";
-    const extension = originalName.split(".").pop() || "png";
-    const cleanExtension = extension.toLowerCase();
+    // Upload to Supabase Storage public bucket (works reliably on Vercel serverless)
+    const adminSupabase = createAdminClient();
+    const filePath = `${orgId}.${cleanExtension}`;
 
-    // Create target directory in public/uploads/clubs
-    const targetDir = join(process.cwd(), "public", "uploads", "clubs");
-    await mkdir(targetDir, { recursive: true });
+    const { error: uploadErr } = await adminSupabase.storage
+      .from("club-logos")
+      .upload(filePath, buffer, {
+        contentType: file.type,
+        upsert: true,
+        cacheControl: "3600",
+      });
 
-    // Name the file orgId.extension to avoid duplicate files for same club
-    const fileName = `${orgId}.${cleanExtension}`;
-    const filePath = join(targetDir, fileName);
+    if (uploadErr) {
+      console.error("Supabase Storage upload error:", uploadErr);
+      return NextResponse.json({ error: uploadErr.message }, { status: 500 });
+    }
 
-    await writeFile(filePath, buffer);
+    const { data: publicUrlData } = adminSupabase.storage
+      .from("club-logos")
+      .getPublicUrl(filePath);
 
-    // Return the relative URL to access it in Next.js (from public folder)
-    const logoUrl = `/uploads/clubs/${fileName}`;
+    const logoUrl = `${publicUrlData.publicUrl}?v=${Date.now()}`;
 
     return NextResponse.json({ logoUrl });
   } catch (err: any) {

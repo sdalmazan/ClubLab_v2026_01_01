@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { findAuthUserByEmail } from "@/lib/supabase/authLookup";
 import { normalizePhoneNumber } from "@/lib/whatsapp/service";
 import { dispatchClubNotification } from "@/lib/notifications/router";
 import { findMatchingPlayer } from "@/lib/players/matching";
@@ -88,8 +89,7 @@ export async function POST(request: Request) {
 
     // 3. Create or Confirm User in Supabase Auth (email_confirm: true avoids automatic Supabase link emails)
     let authUserId: string;
-    const { data: usersList } = await adminSupabase.auth.admin.listUsers();
-    const existingUser = usersList.users.find((u) => u.email?.toLowerCase() === targetEmail.toLowerCase());
+    const existingUser = await findAuthUserByEmail(adminSupabase, targetEmail);
 
     if (existingUser) {
       authUserId = existingUser.id;

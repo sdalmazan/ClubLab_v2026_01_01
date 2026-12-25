@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { calculateRivalAnalysis } from "@/lib/scouting/rivalAnalysisEngine";
+import { getScoutingMatchOverridesMap } from "@/lib/scouting/matchOverrides";
 
 export async function GET(request: Request) {
   try {
@@ -22,25 +23,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "El parámetro rivalName es obligatorio" }, { status: 400 });
     }
 
-    // 3. Obtener organización del usuario y sus overrides
-    const { data: orgRole, error: orgRoleErr } = await supabase
+    // 3. Obtener organización del usuario
+    const { data: orgRole } = await supabase
       .from("user_organization_roles")
       .select("organization_id")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
-
-    let orgSettings: any = {};
-    if (orgRole) {
-      const { data: org } = await supabase
-        .from("organizations")
-        .select("settings")
-        .eq("id", orgRole.organization_id)
-        .single();
-      if (org) {
-        orgSettings = org.settings || {};
-      }
-    }
 
     // 4. Obtener todos los partidos de la temporada en Statistics_DB
     const { data: allMatches, error: matchesErr } = await statsAdmin
@@ -69,6 +58,12 @@ export async function GET(request: Request) {
     }
 
     const matchIds = rivalMatches.map((m: any) => m.id);
+
+    // Cargar overrides únicamente para los partidos de este rival
+    const scoutingMatches = orgRole?.organization_id
+      ? await getScoutingMatchOverridesMap(supabase, orgRole.organization_id, matchIds)
+      : {};
+    const orgSettings = { scouting: { matches: scoutingMatches } };
 
     // 5. Obtener alineaciones
     const { data: lineups, error: lineupsErr } = await statsAdmin

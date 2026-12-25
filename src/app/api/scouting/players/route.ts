@@ -143,7 +143,7 @@ export async function GET(request: Request) {
       }
 
       if (data && data.length > 0) {
-        allInfluenceData = [...allInfluenceData, ...data];
+        allInfluenceData.push(...data);
         hasMore = data.length === pageSize;
         page++;
       } else {
@@ -388,6 +388,6 @@ export async function GET(request: Request) {
 
     return NextResponse.json(list);
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 505 });
+    return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

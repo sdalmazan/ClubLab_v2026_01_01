@@ -261,6 +261,16 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
   const [exportMessage, setExportMessage] = useState("");
 
   const isInitialLoadedRef = useRef(false);
+  const blobUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of blobUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrlsRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     isInitialLoadedRef.current = false;
@@ -275,7 +285,9 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
               try {
                 const storedLocalBlob = await getLocalVideoFromIDB(match.id, vid.type);
                 if (storedLocalBlob) {
-                  vid.url = URL.createObjectURL(storedLocalBlob);
+                  const objUrl = URL.createObjectURL(storedLocalBlob);
+                  blobUrlsRef.current.push(objUrl);
+                  vid.url = objUrl;
                 }
               } catch {}
             }

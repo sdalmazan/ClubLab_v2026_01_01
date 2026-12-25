@@ -699,26 +699,28 @@ export async function POST(request: Request) {
 
           await supabase.from("notifications").insert(notificationsData);
 
-          // Email notifications to physio staff
+          // Email notifications to physio staff (lookup only target staff IDs)
           try {
             const { createAdminClient } = await import("@/lib/supabase/admin");
+            const { getAuthUsersByIds } = await import("@/lib/supabase/authLookup");
             const adminSupabase = createAdminClient();
-            const { data: usersList } = await adminSupabase.auth.admin.listUsers();
+            const authUsersMap = await getAuthUsersByIds(
+              adminSupabase,
+              physioStaff.map((sm) => sm.user_id)
+            );
 
-            if (usersList?.users) {
-              for (const sm of physioStaff) {
-                const authUser = usersList.users.find((u) => u.id === sm.user_id);
-                if (authUser?.email) {
-                  const recipientName = authUser.user_metadata?.full_name || authUser.email.split("@")[0];
-                  sendEmailAlert({
-                    to: authUser.email,
-                    recipientName,
-                    title: notifTitle,
-                    body: `${notifBody}\n\nRevisa la agenda de fisioterapia en ClubLab para asignar el horario definitivo.`,
-                    actionUrl: "/injuries",
-                    actionText: "Ver Solicitud en ClubLab",
-                  }).catch((e: any) => console.error("[Physio notify email error]", e));
-                }
+            for (const sm of physioStaff) {
+              const authUser = authUsersMap.get(sm.user_id);
+              if (authUser?.email) {
+                const recipientName = authUser.user_metadata?.full_name || authUser.email.split("@")[0];
+                sendEmailAlert({
+                  to: authUser.email,
+                  recipientName,
+                  title: notifTitle,
+                  body: `${notifBody}\n\nRevisa la agenda de fisioterapia en ClubLab para asignar el horario definitivo.`,
+                  actionUrl: "/injuries",
+                  actionText: "Ver Solicitud en ClubLab",
+                }).catch((e: any) => console.error("[Physio notify email error]", e));
               }
             }
           } catch (emailErr: any) {

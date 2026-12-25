@@ -2,6 +2,7 @@ import React from "react";
 import { notFound, redirect } from "next/navigation";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { listAllAuthUsers } from "@/lib/supabase/authLookup";
 import { AdminPortalClient } from "@/components/layout/AdminPortalClient";
 
 export const dynamic = "force-dynamic";
@@ -27,30 +28,41 @@ export default async function AdminPortalPage() {
     notFound();
   }
 
-  // Load registered organizations, clubs, players, and user details
-  const { data: organizations } = await supabaseAdmin
-    .from("organizations")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  const { data: rawPlayers } = await supabaseAdmin
-    .from("players")
-    .select("*")
-    .order("created_at", { ascending: false });
+  // Load registered organizations, players, users, roles and pending requests in parallel
+  const [
+    { data: organizations },
+    { data: rawPlayers },
+    authUsers,
+    { data: roles },
+    { data: pendingInvitations },
+  ] = await Promise.all([
+    supabaseAdmin
+      .from("organizations")
+      .select("id, name, slug, type, created_at, settings")
+      .order("created_at", { ascending: false }),
+    supabaseAdmin
+      .from("players")
+      .select("id, organization_id, team_id, user_id, first_name, last_name, sporting_name, email, physical_status, availability_status, adjective, is_invisible, created_at")
+      .order("created_at", { ascending: false }),
+    listAllAuthUsers(supabaseAdmin),
+    supabaseAdmin.from("user_organization_roles").select("id, user_id, organization_id, role, is_admin, created_at"),
+    supabaseAdmin
+      .from("player_invitations")
+      .select("*")
+      .eq("status", "pending_approval")
+      .order("created_at", { ascending: false }),
+  ]);
 
   const filteredPlayers = (rawPlayers ?? []).filter(
     (p: any) => p.adjective !== "invisible" && p.is_invisible !== true
   );
-
-  const { data: { users: authUsers } } = await supabaseAdmin.auth.admin.listUsers();
-  const { data: roles } = await supabaseAdmin.from("user_organization_roles").select("*");
 
   const mappedUsers = authUsers.map((au: any) => {
     const roleRecord = roles?.find((r: any) => r.user_id === au.id);
     const orgId = roleRecord?.organization_id || au.user_metadata?.organization_id || null;
     const roleVal = roleRecord?.role || au.user_metadata?.role || "Ninguno";
     const org = organizations?.find((o: any) => o.id === orgId);
-    const isAdmin = roleVal === "super_admin" || roleVal === "club_admin" || (roleRecord as any)?.is_admin === true || au.user_metadata?.is_admin === true || au.email === "diecilo7@gmail.com";
+    const isAdmin = roleVal === "super_admin" || roleVal === "club_admin" || (roleRecord as any)?.is_admin === true || au.user_metadata?.is_admin === true;
     return {
       id: au.id,
       email: au.email,
@@ -69,13 +81,6 @@ export default async function AdminPortalPage() {
       organization_name: org?.name || "ClubLab",
     };
   }) || [];
-
-  // Load pending self-registration approval requests
-  const { data: pendingInvitations } = await supabaseAdmin
-    .from("player_invitations")
-    .select("*")
-    .eq("status", "pending_approval")
-    .order("created_at", { ascending: false });
 
   // JIT Telemetry aggregation and active online users calculation
   let topPages: any[] = [];

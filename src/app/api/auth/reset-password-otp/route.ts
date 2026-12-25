@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { findAuthUserByEmail } from "@/lib/supabase/authLookup";
 
 export async function POST(request: Request) {
   try {
@@ -77,13 +78,8 @@ export async function POST(request: Request) {
       .update({ verified_at: nowIso })
       .eq("id", record.id);
 
-    // 2. Find Auth user by email
-    const { data: { users }, error: listErr } = await adminSupabase.auth.admin.listUsers();
-    if (listErr || !users) {
-      return NextResponse.json({ error: "Error al verificar la cuenta de usuario." }, { status: 500 });
-    }
-
-    const targetUser = users.find((u) => u.email?.toLowerCase().trim() === cleanEmail);
+    // 2. Find Auth user by email (paginated lookup, avoids 50-user cap)
+    const targetUser = await findAuthUserByEmail(adminSupabase, cleanEmail);
     if (!targetUser) {
       return NextResponse.json({ error: "No se encontró ninguna cuenta asociada a este correo electrónico." }, { status: 404 });
     }

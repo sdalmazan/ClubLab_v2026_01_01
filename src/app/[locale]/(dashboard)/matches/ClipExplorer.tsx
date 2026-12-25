@@ -57,8 +57,24 @@ export function ClipExplorer({ allMatches, squadPlayers }: ClipExplorerProps) {
   // Active playing clip in preview modal/player
   const [playingClip, setPlayingClip] = useState<MatchClipWrapper | null>(null);
 
+  const blobUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of blobUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrlsRef.current = [];
+    };
+  }, []);
+
   useEffect(() => {
     async function loadAllClips() {
+      // Revoke any previously allocated blob URLs before reloading
+      for (const url of blobUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrlsRef.current = [];
       setLoading(true);
       const allClipsList: MatchClipWrapper[] = [];
 
@@ -78,6 +94,7 @@ export function ClipExplorer({ allMatches, squadPlayers }: ClipExplorerProps) {
               const localFile = await getLocalVideoFromIDB(m.id, vid.type);
               if (localFile) {
                 activeUrl = URL.createObjectURL(localFile);
+                blobUrlsRef.current.push(activeUrl);
               }
             } catch {}
 
@@ -135,6 +152,7 @@ export function ClipExplorer({ allMatches, squadPlayers }: ClipExplorerProps) {
     try {
       await saveLocalVideoToIDB(clip.matchId, clip.videoType, file);
       const newBlobUrl = URL.createObjectURL(file);
+      blobUrlsRef.current.push(newBlobUrl);
 
       // Update state
       setClips(prev => prev.map(c => 

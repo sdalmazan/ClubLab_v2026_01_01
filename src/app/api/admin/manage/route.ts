@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { findAuthUserByEmail } from "@/lib/supabase/authLookup";
 
 export async function POST(req: NextRequest) {
   try {
@@ -217,10 +218,7 @@ export async function POST(req: NextRequest) {
             .maybeSingle();
 
           if (inv?.email) {
-            const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
-            const authU = usersData?.users?.find(
-              (u) => (u.email || "").toLowerCase().trim() === inv.email.toLowerCase().trim()
-            );
+            const authU = await findAuthUserByEmail(supabaseAdmin, inv.email);
 
             if (authU) {
               await supabaseAdmin.auth.admin.updateUserById(authU.id, {
@@ -457,10 +455,8 @@ export async function POST(req: NextRequest) {
           });
 
           if (createError) {
-            // Check if user already exists
-            const { data: usersList, error: listError } = await supabaseAdmin.auth.admin.listUsers();
-            if (listError) throw listError;
-            const matched = usersList.users.find((u) => u.email === adminEmail);
+            // Check if user already exists (paginated lookup)
+            const matched = await findAuthUserByEmail(supabaseAdmin, adminEmail);
             if (matched) {
               adminUserId = matched.id;
             } else {
@@ -470,10 +466,8 @@ export async function POST(req: NextRequest) {
             adminUserId = newUser.user.id;
           }
         } catch (err) {
-          // As a fallback, search the user list directly
-          const { data: usersList, error: listError } = await supabaseAdmin.auth.admin.listUsers();
-          if (listError) throw listError;
-          const matched = usersList.users.find((u) => u.email === adminEmail);
+          // As a fallback, search across all Auth pages
+          const matched = await findAuthUserByEmail(supabaseAdmin, adminEmail);
           if (matched) {
             adminUserId = matched.id;
           } else {
