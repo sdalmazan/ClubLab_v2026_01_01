@@ -1,7 +1,7 @@
-scripts/
-docs/
-supabase/
-scratch/
+/scripts/
+/docs/
+/supabase/
+/scratch/
 *.pyc
 __pycache__/
 *.pdf
