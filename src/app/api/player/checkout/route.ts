@@ -64,22 +64,52 @@ export async function POST(request: Request) {
 
     const { data: orgRole } = await adminSb
       .from("user_organization_roles")
-      .select("organization_id, team_id")
+      .select("organization_id, team_id, role")
       .eq("user_id", user.id)
+      .limit(1)
       .maybeSingle();
 
+    const isStaff = Boolean(orgRole?.role && orgRole.role !== "player");
     let organizationId = orgRole?.organization_id;
 
-    let playerId = inputPlayerId;
     const { data: playerRow } = await adminSb
       .from("players")
       .select("id, organization_id")
       .or(`user_id.eq.${user.id},email.eq.${user.email}`)
       .maybeSingle();
 
-    if (playerRow) {
-      if (!playerId) playerId = playerRow.id;
-      if (!organizationId) organizationId = playerRow.organization_id;
+    let playerId: string | undefined;
+    if (!isStaff) {
+      // Players can ONLY submit checkout for their own player record
+      if (!playerRow) {
+        return NextResponse.json(
+          { error: "No se encontró la ficha del jugador asociada a esta cuenta." },
+          { status: 403 }
+        );
+      }
+      if (inputPlayerId && inputPlayerId !== playerRow.id) {
+        return NextResponse.json(
+          { error: "No autorizado para registrar RPE de otro jugador." },
+          { status: 403 }
+        );
+      }
+      playerId = playerRow.id;
+      organizationId = organizationId || playerRow.organization_id;
+    } else {
+      playerId = inputPlayerId || playerRow?.id;
+      if (inputPlayerId && orgRole?.role !== "super_admin") {
+        const { data: targetP } = await adminSb
+          .from("players")
+          .select("id, organization_id")
+          .eq("id", inputPlayerId)
+          .maybeSingle();
+        if (!targetP || targetP.organization_id !== orgRole?.organization_id) {
+          return NextResponse.json(
+            { error: "El jugador no pertenece a tu organización." },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     if (!organizationId || !playerId) {

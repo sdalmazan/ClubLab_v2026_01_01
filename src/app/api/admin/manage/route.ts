@@ -12,27 +12,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Verify authorized manager status (super_admin, club_admin, head_coach or diecilo7)
-    const { data: orgRole } = await supabase
+    // Verify role strictly from DB (separate global super_admin from org-scoped managers)
+    const { data: orgRoles } = await supabaseAdmin
       .from("user_organization_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
+      .select("role, organization_id")
+      .eq("user_id", user.id);
 
-    const isAuthorizedManager =
-      orgRole?.role === "super_admin" ||
-      orgRole?.role === "club_admin" ||
-      orgRole?.role === "head_coach" ||
-      user.email === "diecilo7@gmail.com" ||
-      user.email === "diego.ciria.lopez@gmail.com";
+    const isSuperAdmin = Boolean(orgRoles?.some((r: any) => r.role === "super_admin"));
+    const managerRole = orgRoles?.find((r: any) => r.role === "club_admin" || r.role === "head_coach");
+    const callerOrgId: string | null = managerRole?.organization_id || orgRoles?.[0]?.organization_id || null;
 
-    if (!isAuthorizedManager) {
+    if (!isSuperAdmin && !managerRole) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await req.json();
     const { action } = body;
+
+    const SUPER_ADMIN_ONLY_ACTIONS = new Set([
+      "delete_org",
+      "create_org",
+      "toggle_user_admin_permission",
+      "assign_user_organization_role",
+      "update_user_role",
+      "approve_registration_request",
+      "reject_registration_request",
+      "delete_user",
+      "delete_player",
+      "invite_user",
+      "aggregate_stats",
+      "approve_position_override",
+      "reject_position_override",
+    ]);
+
+    if (SUPER_ADMIN_ONLY_ACTIONS.has(action) && !isSuperAdmin) {
+      return NextResponse.json({ error: "Forbidden: se requiere rol super_admin" }, { status: 403 });
+    }
 
     switch (action) {
       case "send_password_reset": {
@@ -42,6 +57,33 @@ export async function POST(req: NextRequest) {
         }
 
         const cleanEmail = email.toLowerCase().trim();
+
+        // Non-super_admin managers can only reset passwords for users belonging to their own org
+        if (!isSuperAdmin) {
+          if (!callerOrgId) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+          }
+          const [{ data: orgPlayer }, { data: orgInv }] = await Promise.all([
+            supabaseAdmin
+              .from("players")
+              .select("id")
+              .eq("organization_id", callerOrgId)
+              .ilike("email", cleanEmail)
+              .limit(1)
+              .maybeSingle(),
+            supabaseAdmin
+              .from("player_invitations")
+              .select("id")
+              .eq("organization_id", callerOrgId)
+              .ilike("email", cleanEmail)
+              .limit(1)
+              .maybeSingle(),
+          ]);
+
+          if (!orgPlayer && !orgInv) {
+            return NextResponse.json({ error: "Forbidden: el usuario no pertenece a tu organización" }, { status: 403 });
+          }
+        }
 
         // Generate password recovery link
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
@@ -90,11 +132,18 @@ export async function POST(req: NextRequest) {
 
         if (invitationId && typeof invitationId === "string") {
           const cleanInvId = invitationId.replace("invitation_", "");
-          const { data: inv } = await supabaseAdmin
+          let invQuery = supabaseAdmin
             .from("player_invitations")
             .select("email, token, full_name, role, organization_id, organizations(name)")
-            .eq("id", cleanInvId)
-            .maybeSingle();
+            .eq("id", cleanInvId);
+          if (!isSuperAdmin && callerOrgId) {
+            invQuery = invQuery.eq("organization_id", callerOrgId);
+          }
+          const { data: inv } = await invQuery.maybeSingle();
+
+          if (!inv && !isSuperAdmin) {
+            return NextResponse.json({ error: "Forbidden: invitación fuera de tu organización" }, { status: 403 });
+          }
 
           if (inv) {
             targetEmail = inv.email;
@@ -104,7 +153,7 @@ export async function POST(req: NextRequest) {
               to: inv.email,
               recipientName: inv.full_name || inv.email.split("@")[0],
               invitationUrl,
-              orgName: (inv.organizations as any)?.name || "SD Almazán",
+              orgName: (inv.organizations as any)?.name || "ClubLab",
               roleName: getRoleName(inv.role),
             });
 
@@ -114,11 +163,18 @@ export async function POST(req: NextRequest) {
 
         if (targetEmail) {
           const cleanEmail = targetEmail.toLowerCase().trim();
-          const { data: inv } = await supabaseAdmin
+          let invQuery = supabaseAdmin
             .from("player_invitations")
             .select("email, token, full_name, role, organizations(name)")
-            .ilike("email", cleanEmail)
-            .maybeSingle();
+            .ilike("email", cleanEmail);
+          if (!isSuperAdmin && callerOrgId) {
+            invQuery = invQuery.eq("organization_id", callerOrgId);
+          }
+          const { data: inv } = await invQuery.maybeSingle();
+
+          if (!inv && !isSuperAdmin) {
+            return NextResponse.json({ error: "Forbidden: invitación fuera de tu organización" }, { status: 403 });
+          }
 
           if (inv) {
             const invitationUrl = `${appUrl}/invite?token=${encodeURIComponent(inv.token)}&email=${encodeURIComponent(inv.email)}`;
@@ -127,7 +183,7 @@ export async function POST(req: NextRequest) {
               to: inv.email,
               recipientName: inv.full_name || inv.email.split("@")[0],
               invitationUrl,
-              orgName: (inv.organizations as any)?.name || "SD Almazán",
+              orgName: (inv.organizations as any)?.name || "ClubLab",
               roleName: getRoleName(inv.role),
             });
           }

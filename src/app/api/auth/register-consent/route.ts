@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppWelcome } from "@/lib/whatsapp/service";
-import { findMatchingPlayer, linkPlayerToUser } from "@/lib/players/matching";
 
 export async function POST(request: Request) {
   try {
@@ -15,16 +15,30 @@ export async function POST(request: Request) {
     }
 
     const adminSupabase = createAdminClient();
+    const serverSupabase = await createClient();
+    const { data: { user: sessionUser } } = await serverSupabase.auth.getUser();
 
-    // Trigger WhatsApp welcome/confirmation message if phone is provided
-    if (preferredChannel === "whatsapp" && phoneNumber) {
-      try {
-        await sendWhatsAppWelcome({
-          phoneNumber: phoneNumber.trim(),
-          recipientName: email ? email.split("@")[0] : "Usuario",
-        });
-      } catch (wsErr) {
-        console.error("[WhatsApp Dispatch Error]", wsErr);
+    // Verify caller identity:
+    // - If authenticated, userId MUST match session user.
+    // - If not yet authenticated (email confirmation pending after signUp),
+    //   require matching email and a freshly created Auth user (< 15 min).
+    const { data: targetAuthData, error: authLookupErr } = await adminSupabase.auth.admin.getUserById(userId);
+    const targetAuthUser = targetAuthData?.user;
+    if (authLookupErr || !targetAuthUser) {
+      return NextResponse.json({ error: "Usuario no válido." }, { status: 403 });
+    }
+
+    const verifiedEmail = (targetAuthUser.email || "").trim().toLowerCase();
+    if (sessionUser) {
+      if (sessionUser.id !== userId) {
+        return NextResponse.json({ error: "No autorizado para registrar consentimiento de otro usuario." }, { status: 403 });
+      }
+    } else {
+      const providedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+      const createdMs = new Date(targetAuthUser.created_at).getTime();
+      const isRecentSignup = Number.isFinite(createdMs) && (Date.now() - createdMs) < 15 * 60 * 1000;
+      if (!verifiedEmail || providedEmail !== verifiedEmail || !isRecentSignup) {
+        return NextResponse.json({ error: "No autorizado." }, { status: 403 });
       }
     }
 
@@ -44,21 +58,22 @@ export async function POST(request: Request) {
         user_agent: userAgent,
       }, { onConflict: "user_id,consent_type,version" });
 
-    // 2. Process Invitation token or match by Email for Automatic Profile Linking
+    // 2. Link ONLY when a valid pending invitation exists (by exact token or verified email)
     let invitationData = null;
 
-    if (token) {
+    if (token && typeof token === "string") {
       const { data: inv } = await adminSupabase
         .from("player_invitations")
         .select("*")
         .eq("token", token)
-        .single();
+        .eq("status", "pending")
+        .maybeSingle();
       invitationData = inv;
-    } else if (email) {
+    } else if (verifiedEmail) {
       const { data: inv } = await adminSupabase
         .from("player_invitations")
         .select("*")
-        .ilike("email", email.trim())
+        .ilike("email", verifiedEmail)
         .eq("status", "pending")
         .order("created_at", { ascending: false })
         .limit(1)
@@ -68,6 +83,18 @@ export async function POST(request: Request) {
 
     if (invitationData) {
       const { organization_id, role, player_id, id: invId } = invitationData;
+
+      // Trigger WhatsApp welcome/confirmation message only for legitimately invited users
+      if (preferredChannel === "whatsapp" && phoneNumber && typeof phoneNumber === "string") {
+        try {
+          await sendWhatsAppWelcome({
+            phoneNumber: phoneNumber.trim(),
+            recipientName: verifiedEmail ? verifiedEmail.split("@")[0] : "Usuario",
+          });
+        } catch (wsErr) {
+          console.error("[WhatsApp Dispatch Error]", wsErr);
+        }
+      }
 
       // Assign user_organization_role
       await adminSupabase
@@ -91,15 +118,16 @@ export async function POST(request: Request) {
           .from("players")
           .update({
             ...playerUpdateData,
-            email: email || invitationData.email,
+            email: verifiedEmail || invitationData.email,
           })
-          .eq("id", player_id);
-      } else if (email) {
-        // Find by email in players table and link
+          .eq("id", player_id)
+          .eq("organization_id", organization_id);
+      } else if (verifiedEmail) {
+        // Find by verified email in players table and link within the invited organization
         await adminSupabase
           .from("players")
           .update(playerUpdateData)
-          .ilike("email", email.trim())
+          .ilike("email", verifiedEmail)
           .eq("organization_id", organization_id);
       }
 
@@ -120,121 +148,8 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Fallback: Search players table using smart matching (Email, Full Name, Nicknames, Sporting Name)
-    if (email || userId) {
-      const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
-      const { data: authUser } = await adminSupabase.auth.admin.getUserById(userId);
-      const fullName = authUser?.user?.user_metadata?.full_name || email?.split("@")[0] || "Jugador";
-
-      const matchingPlayer = await findMatchingPlayer(adminSupabase, {
-        email: email,
-        fullName: fullName,
-        organizationId: defaultOrgId,
-        userId: userId,
-      });
-
-      if (matchingPlayer) {
-        await linkPlayerToUser({
-          adminSupabase,
-          playerId: matchingPlayer.id,
-          userId: userId,
-          organizationId: matchingPlayer.organization_id || defaultOrgId,
-          email: email,
-          fullName: fullName,
-          phoneNumber: phoneNumber,
-          preferredChannel: preferredChannel,
-          role: "player",
-        });
-
-        return NextResponse.json({
-          success: true,
-          linked: true,
-          playerId: matchingPlayer.id,
-        });
-      } else {
-        // Auto-create new player row only when no pre-existing match was found
-        const parts = fullName.trim().split(" ");
-        const firstName = parts[0] || "Jugador";
-        const lastName = parts.slice(1).join(" ") || "";
-
-        const { data: existingPlayer } = await adminSupabase
-          .from("players")
-          .select("id")
-          .eq("user_id", userId)
-          .maybeSingle();
-
-        if (!existingPlayer) {
-          await adminSupabase
-            .from("players")
-            .insert({
-              organization_id: defaultOrgId,
-              user_id: userId,
-              email: email ? email.trim().toLowerCase() : null,
-              first_name: firstName,
-              last_name: lastName,
-              sporting_name: fullName,
-              physical_status: "green",
-              availability_status: "available",
-              notification_pref_whatsapp: preferredChannel === "whatsapp",
-              notification_pref_email: preferredChannel === "email",
-              email_verified: true,
-              email_verified_at: new Date().toISOString(),
-            });
-        }
-
-        await adminSupabase
-          .from("user_organization_roles")
-          .upsert({
-            user_id: userId,
-            organization_id: defaultOrgId,
-            role: "player",
-          }, { onConflict: "user_id,organization_id" });
-
-        // Record pending_approval invitation record
-        const uninvitedToken = `uninvited-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        await adminSupabase
-          .from("player_invitations")
-          .insert({
-            organization_id: defaultOrgId,
-            email: email ? email.trim().toLowerCase() : "",
-            token: uninvitedToken,
-            role: "player",
-            status: "pending_approval",
-            metadata: {
-              userId: userId,
-              fullName: fullName,
-              registeredAt: new Date().toISOString(),
-              preferredChannel: preferredChannel,
-            },
-          });
-
-        // Notify Club Administrator via Email Alert
-        try {
-          const { sendEmailAlert } = await import("@/lib/email/mailer");
-          await sendEmailAlert({
-            to: "diecilo7@gmail.com",
-            recipientName: "Administrador del Club",
-            title: `🔔 Nueva Solicitud de Registro: ${fullName}`,
-            body: `El usuario ${fullName} (${email}) se ha registrado en la plataforma sin invitación previa.\n\n` +
-              `Rol solicitado: Futbolista / Jugador\n` +
-              `Fecha: ${new Date().toLocaleDateString("es-ES")}\n\n` +
-              `Como Administrador del Club, debes revisar y APROBAR o RECHAZAR su incorporación para autorizar su acceso definitivo.`,
-            actionUrl: "/admin",
-            actionText: "Aprobar o Rechazar en el Panel Admin",
-          });
-        } catch (mailErr) {
-          console.error("⚠️ Error sending admin approval alert email:", mailErr);
-        }
-
-        return NextResponse.json({
-          success: true,
-          linked: true,
-          createdNew: true,
-          pendingApproval: true,
-        });
-      }
-    }
-
+    // No valid pending invitation: NEVER auto-assign to any existing club.
+    // The user will complete onboarding to create their own organization/space.
     return NextResponse.json({ success: true, linked: false });
   } catch (e: any) {
     console.error("[POST /api/auth/register-consent] Error:", e.message);

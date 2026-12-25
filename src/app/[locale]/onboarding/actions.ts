@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache';
 import { invalidateUserContext } from '@/features/analysis/cache/layer';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { findMatchingPlayer, linkPlayerToUser } from '@/lib/players/matching';
 
 function slugify(text: string): string {
   return text
@@ -89,18 +88,19 @@ export async function checkUserOnboardingStatusAction(): Promise<{
       };
     }
 
-    // 2. Check player_invitations or players table by user email
+    // 2. Check pending player_invitations strictly by user email
     if (user.email) {
       const { data: inv } = await adminSupabase
         .from("player_invitations")
         .select("*, organizations(name)")
         .ilike("email", user.email.trim())
+        .eq("status", "pending")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (inv && inv.organization_id) {
-        const orgName = (inv as any).organizations?.name || "S.D. Almazán";
+        const orgName = (inv as any).organizations?.name || "tu club";
 
         // Assign user_organization_role using admin client
         await adminSupabase.from("user_organization_roles").upsert(
@@ -122,36 +122,6 @@ export async function checkUserOnboardingStatusAction(): Promise<{
           alreadyAssigned: true,
           orgName,
           role: inv.role || "player",
-        };
-      }
-
-      // Check players table with smart matching
-      const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
-      const fullName = user.user_metadata?.full_name || user.email.split("@")[0] || "Jugador";
-      const playerRec = await findMatchingPlayer(adminSupabase, {
-        email: user.email,
-        fullName: fullName,
-        organizationId: defaultOrgId,
-        userId: user.id,
-      });
-
-      if (playerRec && playerRec.organization_id) {
-        const orgName = (playerRec as any).organizations?.name || "S.D. Almazán";
-
-        await linkPlayerToUser({
-          adminSupabase,
-          playerId: playerRec.id,
-          userId: user.id,
-          organizationId: playerRec.organization_id,
-          email: user.email,
-          fullName: fullName,
-          role: "player",
-        });
-
-        return {
-          alreadyAssigned: true,
-          orgName,
-          role: "player",
         };
       }
     }

@@ -43,6 +43,14 @@ export async function GET(request: Request) {
   }
 }
 
+const INVITE_ALLOWED_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "academy_director",
+  "academy_coordinator",
+]);
+
 // POST /api/organization/invitations -> Create invitation & send email
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -55,16 +63,20 @@ export async function POST(request: Request) {
   try {
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id, organizations(name)")
+      .select("organization_id, role, organizations(name)")
       .eq("user_id", user.id)
       .limit(1)
-      .single();
+      .maybeSingle();
 
-    if (!orgRole) {
-      return NextResponse.json({ error: "No organization assigned" }, { status: 403 });
+    if (!orgRole?.organization_id || !orgRole.role || !INVITE_ALLOWED_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Forbidden: permisos insuficientes para invitar usuarios" }, { status: 403 });
     }
 
     const { email, fullName, role = "player", teamId } = await request.json();
+
+    if (role === "super_admin" && orgRole.role !== "super_admin") {
+      return NextResponse.json({ error: "Forbidden: no puedes invitar con rol super_admin" }, { status: 403 });
+    }
 
     if (!email || !fullName) {
       return NextResponse.json({ error: "El correo y el nombre completo son obligatorios" }, { status: 400 });

@@ -3,8 +3,8 @@ import nodemailer from "nodemailer";
 const smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
 const smtpPort = Number(process.env.SMTP_PORT || "465");
 const smtpSecure = process.env.SMTP_SECURE !== "false";
-const smtpUser = process.env.SMTP_USER || "clublab.notifications@gmail.com";
-const smtpPass = process.env.SMTP_PASS || "isln miyf ysws ffec";
+const smtpUser = process.env.SMTP_USER || "";
+const smtpPass = process.env.SMTP_PASS || "";
 
 const defaultFrom = process.env.EMAIL_FROM || `"ClubLab Notificaciones" <${smtpUser}>`;
 const defaultReplyTo = process.env.EMAIL_REPLY_TO || "no-reply@clublab.app";

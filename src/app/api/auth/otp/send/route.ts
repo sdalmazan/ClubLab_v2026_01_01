@@ -2,11 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOtpEmail } from "@/lib/email/mailer";
-import { normalizePhoneNumber, recordWhatsAppDispatch } from "@/lib/whatsapp/service";
-
-// In-memory fallback cache for OTPs if DB table is initializing
-const fallbackOtpStore = new Map<string, { hash: string; expiresAt: number; attempts: number }>();
-const lastSentTimestamps = new Map<string, number>();
+import { normalizePhoneNumber } from "@/lib/whatsapp/service";
 
 export async function POST(request: Request) {
   try {
@@ -32,56 +28,56 @@ export async function POST(request: Request) {
       }
     }
 
-    // Rate limiting check (max 1 OTP request per 15 seconds)
     const now = Date.now();
-    const lastSent = lastSentTimestamps.get(cleanIdentifier);
-    if (lastSent && now - lastSent < 15000) {
-      const remainingSecs = Math.ceil((15000 - (now - lastSent)) / 1000);
-      return NextResponse.json({
-        error: `Por favor espera ${remainingSecs} segundos antes de solicitar otro código OTP.`,
-      }, { status: 429 });
+    const adminSupabase = createAdminClient();
+
+    // Distributed rate limiting check via DB (max 1 OTP request per 15 seconds)
+    const { data: lastOtp } = await adminSupabase
+      .from("auth_otp_codes")
+      .select("created_at")
+      .eq("identifier", cleanIdentifier)
+      .eq("channel", channel)
+      .eq("purpose", purpose)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (lastOtp?.created_at) {
+      const elapsedMs = now - new Date(lastOtp.created_at).getTime();
+      if (elapsedMs >= 0 && elapsedMs < 15000) {
+        const remainingSecs = Math.ceil((15000 - elapsedMs) / 1000);
+        return NextResponse.json({
+          error: `Por favor espera ${remainingSecs} segundos antes de solicitar otro código OTP.`,
+        }, { status: 429 });
+      }
     }
 
-    // Generate 6-digit random code
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically secure 6-digit code
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
     const otpHash = crypto.createHash("sha256").update(otpCode).digest("hex");
     const expiresAt = new Date(now + 10 * 60 * 1000); // 10 minutes expiry
 
-    // Save in DB or fallback store
-    let dbSuccess = false;
-    try {
-      const adminSupabase = createAdminClient();
-      // Invalidate existing unverified OTPs
-      await adminSupabase
-        .from("auth_otp_codes")
-        .delete()
-        .eq("identifier", cleanIdentifier)
-        .eq("channel", channel)
-        .eq("purpose", purpose);
+    // Invalidate existing unverified OTPs and store the new hash in DB
+    await adminSupabase
+      .from("auth_otp_codes")
+      .delete()
+      .eq("identifier", cleanIdentifier)
+      .eq("channel", channel)
+      .eq("purpose", purpose);
 
-      const { error: insErr } = await adminSupabase.from("auth_otp_codes").insert({
-        identifier: cleanIdentifier,
-        otp_hash: otpHash,
-        channel,
-        purpose,
-        expires_at: expiresAt.toISOString(),
-        attempts_count: 0,
-      });
+    const { error: insErr } = await adminSupabase.from("auth_otp_codes").insert({
+      identifier: cleanIdentifier,
+      otp_hash: otpHash,
+      channel,
+      purpose,
+      expires_at: expiresAt.toISOString(),
+      attempts_count: 0,
+    });
 
-      if (!insErr) dbSuccess = true;
-    } catch (e: any) {
-      console.warn("[OTP Send] DB fallback triggered:", e.message);
+    if (insErr) {
+      console.error("[OTP Send] DB insert error:", insErr.message);
+      return NextResponse.json({ error: "Error interno al generar el código OTP." }, { status: 500 });
     }
-
-    if (!dbSuccess) {
-      fallbackOtpStore.set(`${cleanIdentifier}:${channel}:${purpose}`, {
-        hash: otpHash,
-        expiresAt: expiresAt.getTime(),
-        attempts: 0,
-      });
-    }
-
-    lastSentTimestamps.set(cleanIdentifier, now);
 
     // SEND REAL OTP BASED ON CHANNEL
     if (channel === "email") {

@@ -43,8 +43,11 @@ export async function POST(request: Request) {
     const role = invitation.role || "player";
     const organizationId = invitation.organization_id;
 
-    // 2. Validate OTP Verification Server-Side for Selected Channel
+    // 2. Validate OTP Verification Server-Side for Selected Channel (must be verified and NOT expired)
     let cleanPhone = "";
+    const otpIdentifier = preferredChannel === "whatsapp" ? "" : targetEmail.trim().toLowerCase();
+    const nowIso = new Date().toISOString();
+    let usedOtpIdentifier = otpIdentifier;
     if (preferredChannel === "whatsapp") {
       if (!phoneNumber) {
         return NextResponse.json({ error: "El número de WhatsApp es obligatorio." }, { status: 400 });
@@ -52,6 +55,7 @@ export async function POST(request: Request) {
       const norm = normalizePhoneNumber(phoneNumber);
       cleanPhone = norm.cleanPhone;
       const digitsOnly = norm.digitsOnly;
+      usedOtpIdentifier = digitsOnly;
 
       const { data: verifiedOtp } = await adminSupabase
         .from("auth_otp_codes")
@@ -59,6 +63,7 @@ export async function POST(request: Request) {
         .eq("identifier", digitsOnly)
         .eq("channel", "whatsapp")
         .not("verified_at", "is", null)
+        .gt("expires_at", nowIso)
         .limit(1)
         .maybeSingle();
 
@@ -72,6 +77,7 @@ export async function POST(request: Request) {
         .eq("identifier", targetEmail.trim().toLowerCase())
         .eq("channel", "email")
         .not("verified_at", "is", null)
+        .gt("expires_at", nowIso)
         .limit(1)
         .maybeSingle();
 
@@ -181,7 +187,7 @@ export async function POST(request: Request) {
       { onConflict: "user_id,consent_type,version" }
     );
 
-    // 7. Mark Invitation as Accepted
+    // 7. Mark Invitation as Accepted & consume OTP records (single-use)
     await adminSupabase
       .from("player_invitations")
       .update({
@@ -189,6 +195,12 @@ export async function POST(request: Request) {
         accepted_at: new Date().toISOString(),
       })
       .eq("token", token);
+
+    await adminSupabase
+      .from("auth_otp_codes")
+      .delete()
+      .eq("identifier", usedOtpIdentifier)
+      .eq("channel", preferredChannel);
 
     // 8. Dispatch Admin Registration Alert to diecilo7@gmail.com
     try {

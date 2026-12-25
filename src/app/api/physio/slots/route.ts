@@ -3,6 +3,18 @@ import { createClient } from "@/lib/supabase/server";
 import { dispatchClubNotification } from "@/lib/notifications/router";
 import { sendEmailAlert } from "@/lib/email/mailer";
 
+const STAFF_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "coach",
+  "physical_coach",
+  "physio",
+  "sporting_director",
+  "academy_director",
+  "academy_coordinator",
+]);
+
 export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -174,7 +186,13 @@ export async function GET(request: Request) {
       (user?.email && a.player_email === user.email)
     ) || null;
 
-    return NextResponse.json({ slots: formattedSlots, appointments: filteredAppList, myAppointment });
+    // Players MUST NEVER see other players' medical/physio appointments
+    const isStaff = Boolean(activeRole && STAFF_ROLES.has(activeRole));
+    const visibleAppointments = isStaff
+      ? filteredAppList
+      : (myAppointment ? [myAppointment] : []);
+
+    return NextResponse.json({ slots: formattedSlots, appointments: visibleAppointments, myAppointment });
   } catch (err: any) {
     return NextResponse.json({ slots: [], appointments: [], myAppointment: null });
   }
@@ -230,14 +248,28 @@ export async function POST(request: Request) {
 
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id, team_id")
+      .select("organization_id, team_id, role")
       .eq("user_id", user.id)
+      .limit(1)
       .maybeSingle();
 
     const orgId = playerRow?.organization_id || orgRole?.organization_id;
 
     if (!orgId) {
-      return NextResponse.json({ error: "No organization found" }, { status: 400 });
+      return NextResponse.json({ error: "No organization found" }, { status: 403 });
+    }
+
+    const isStaff = Boolean(orgRole?.role && STAFF_ROLES.has(orgRole.role));
+    const STAFF_ONLY_ACTIONS = new Set([
+      "open_consultation",
+      "delete_consultation",
+      "bulk_assign",
+      "update_appointment",
+      "add_appointment",
+    ]);
+
+    if (STAFF_ONLY_ACTIONS.has(action) && !isStaff) {
+      return NextResponse.json({ error: "Forbidden: se requieren permisos de staff" }, { status: 403 });
     }
 
     const { data: org } = await supabase
@@ -543,7 +575,12 @@ export async function POST(request: Request) {
       const appReason = reason || notes || (timeSlotList.length ? `Franjas elegidas: ${timeSlotList.join(", ")}` : "Consulta de Fisioterapia");
       const schedTime = timeSlotList.length === 1 ? timeSlotList[0] : (startTime || undefined);
 
-      let resolvedId = playerId || playerRow?.id || `p-${Date.now()}`;
+      let resolvedId = isStaff
+        ? (playerId || playerRow?.id || `p-${Date.now()}`)
+        : playerRow?.id;
+      if (!resolvedId) {
+        return NextResponse.json({ error: "No se encontró ficha de jugador para esta cuenta." }, { status: 403 });
+      }
       let resolvedName = playerName || (playerRow ? (playerRow.sporting_name || `${playerRow.first_name || ""} ${playerRow.last_name || ""}`.trim()) : "Jugador");
       let resolvedJersey = playerRow?.player_team_memberships?.[0]?.jersey_number ?? (jerseyNumber != null ? Number(jerseyNumber) : null);
 

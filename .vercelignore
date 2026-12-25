@@ -1,0 +1,9 @@
+scripts/
+docs/
+supabase/
+scratch/
+*.pyc
+__pycache__/
+*.pdf
+*.csv
+.env.local

@@ -1,5 +1,18 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { parseWimuQulBuffer, ParsedQulFile, auditSessionHomogeneity } from "@/lib/performance/wimuParser";
+
+const STAFF_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "coach",
+  "physical_coach",
+  "physio",
+  "sporting_director",
+  "academy_director",
+  "academy_coordinator",
+]);
 
 /**
  * POST /api/performance/gps/parse
@@ -16,6 +29,23 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
+    }
+
+    const { data: orgRole } = await supabase
+      .from("user_organization_roles")
+      .select("organization_id, role")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (!orgRole?.organization_id || !orgRole.role || !STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+    }
+
     const contentType = req.headers.get("content-type") || "";
 
     let parsedFiles: ParsedQulFile[] = [];

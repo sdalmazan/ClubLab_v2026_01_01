@@ -129,6 +129,7 @@ export default async function DashboardLayout({
           .from("player_invitations")
           .select("organization_id, role, organizations(name, slug, type, subscriptions(plans(slug)))")
           .ilike("email", userEmail)
+          .eq("status", "pending")
           .limit(1)
           .maybeSingle();
 
@@ -175,21 +176,8 @@ export default async function DashboardLayout({
         teamsQuery = teamsQuery.eq("organization_id", orgRole.organization_id);
       }
 
-      // Auto-update Senior A -> Primera Plantilla in DB
-      try {
-        await sb.from("teams").update({ name: "Primera Plantilla" }).eq("name", "Senior A");
-      } catch (e) {}
-
       const { data: teamsData } = await teamsQuery;
-      let rawTeams = teamsData ?? [];
-
-      if (rawTeams.length === 0 && orgRole.organization_id) {
-        const { data: fallbackTeams } = await sb
-          .from("teams")
-          .select("id, name, category, season_id")
-          .order("created_at", { ascending: true });
-        rawTeams = fallbackTeams ?? [];
-      }
+      const rawTeams = teamsData ?? [];
 
       const seenTeamNames = new Set<string>();
       teams = rawTeams
@@ -216,16 +204,7 @@ export default async function DashboardLayout({
       }
 
       const { data: seasonsData } = await seasonsQuery;
-
-      if ((!seasonsData || seasonsData.length === 0) && orgRole.organization_id) {
-        const { data: fallbackSeasons } = await sb
-          .from("seasons")
-          .select("id, name, is_active")
-          .order("name", { ascending: false });
-        seasons = fallbackSeasons ?? [];
-      } else {
-        seasons = seasonsData ?? [];
-      }
+      seasons = seasonsData ?? [];
 
       return { orgRole, teams, seasons };
     },

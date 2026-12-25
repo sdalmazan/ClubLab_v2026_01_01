@@ -25,7 +25,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Strip locale prefix for path matching, ensuring a leading slash remains
-  let pathnameWithoutLocale = pathname.replace(/^\/(es|en|pt|fr|it|de|nl)(?:\/|$)/, "/");
+  let pathnameWithoutLocale = pathname.replace(/^\/(es|en)(?:\/|$)/, "/");
   if (pathnameWithoutLocale.endsWith("/") && pathnameWithoutLocale !== "/") {
     pathnameWithoutLocale = pathnameWithoutLocale.slice(0, -1);
   }
@@ -100,7 +100,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/",
-    "/(es|en|pt|fr|it|de|nl)/:path*",
+    "/(es|en)/:path*",
     "/((?!api|_next|_vercel|.*\\..*).*)",
   ],
 };

@@ -15,14 +15,13 @@ export default async function AdminPortalPage() {
     redirect("/login");
   }
 
-  // Verify Admin role or additive is_admin flag
-  const { data: orgRoles } = await supabase
+  // Strictly restrict global Admin Portal to verified super_admin roles in DB
+  const { data: orgRoles } = await supabaseAdmin
     .from("user_organization_roles")
-    .select("role, is_admin")
+    .select("role")
     .eq("user_id", user.id);
 
-  const hasAdminRole = orgRoles?.some((r: any) => r.role === "super_admin" || r.role === "club_admin" || r.is_admin === true);
-  const isSuperAdmin = hasAdminRole || user.email === "diecilo7@gmail.com" || user.user_metadata?.is_admin === true;
+  const isSuperAdmin = Boolean(orgRoles?.some((r: any) => r.role === "super_admin"));
 
   if (!isSuperAdmin) {
     notFound();

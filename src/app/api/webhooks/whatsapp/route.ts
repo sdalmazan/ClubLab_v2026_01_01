@@ -15,7 +15,11 @@ export async function GET(request: NextRequest) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  const expectedVerifyToken = process.env.WHATSAPP_VERIFY_TOKEN || "clublab_wa_verify_2026";
+  const expectedVerifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
+  if (!expectedVerifyToken) {
+    console.error("[WhatsApp Webhook GET] Missing WHATSAPP_VERIFY_TOKEN environment variable.");
+    return NextResponse.json({ error: "Webhook verification not configured" }, { status: 500 });
+  }
 
   if (mode === "subscribe" && token === expectedVerifyToken) {
     console.log("[WhatsApp Webhook GET] Verification successful from Meta.");
@@ -42,7 +46,12 @@ function verifyMetaSignature(rawBody: string, signatureHeader: string | null, ap
     .update(rawBody, "utf8")
     .digest("hex");
 
-  return crypto.timingSafeEqual(Buffer.from(signature, "utf8"), Buffer.from(expectedHash, "utf8"));
+  const sigBuf = Buffer.from(signature, "utf8");
+  const expectedBuf = Buffer.from(expectedHash, "utf8");
+  if (sigBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(sigBuf, expectedBuf);
 }
 
 /**
@@ -54,8 +63,13 @@ export async function POST(request: NextRequest) {
     const rawBody = await request.text();
     const appSecret = process.env.WHATSAPP_APP_SECRET;
 
-    // 1. Verify Meta Signature if App Secret is configured
-    if (appSecret) {
+    // 1. Require Meta Signature verification in production
+    if (!appSecret) {
+      if (process.env.NODE_ENV === "production") {
+        console.error("[WhatsApp Webhook POST Error] WHATSAPP_APP_SECRET not configured.");
+        return NextResponse.json({ error: "Webhook secret not configured" }, { status: 500 });
+      }
+    } else {
       const signatureHeader = request.headers.get("x-hub-signature-256");
       const isValid = verifyMetaSignature(rawBody, signatureHeader, appSecret);
       if (!isValid) {

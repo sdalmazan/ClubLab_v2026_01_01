@@ -18,7 +18,7 @@ function RegisterFormContent() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState<"club_admin" | "head_coach" | "player">("club_admin");
-  const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "email">("whatsapp");
+  const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "email">("email");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
@@ -270,71 +270,22 @@ function RegisterFormContent() {
           </div>
         )}
 
-        {/* Notification Channel Preference */}
+        {/* Notification Channel Info (Email only) */}
         <div className="space-y-2 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10">
-          <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
-            Canal de Notificaciones Preferido
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setPreferredChannel("whatsapp")}
-              className={`p-3 rounded-xl border transition-all text-left flex flex-col justify-between relative overflow-hidden ${
-                preferredChannel === "whatsapp"
-                  ? "border-emerald-500 bg-emerald-500/15 text-white"
-                  : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1 flex-wrap w-full">
-                <span className="text-xs font-bold text-emerald-400 flex items-center gap-1 shrink-0">
-                  💬 WhatsApp
-                </span>
-                <span className="text-[8.5px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
-                  ⚡ RECOMENDADO
-                </span>
-              </div>
-              <span className="text-[10px] text-slate-400 mt-1.5 leading-tight block">
-                Mayor rapidez para convocatorias y avisos urgentes.
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPreferredChannel("email")}
-              className={`p-3 rounded-xl border transition-all text-left flex flex-col justify-between ${
-                preferredChannel === "email"
-                  ? "border-emerald-500 bg-emerald-500/15 text-white"
-                  : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20"
-              }`}
-            >
-              <span className="text-xs font-bold text-slate-300 flex items-center gap-1">
-                📧 Correo Electrónico
-              </span>
-              <span className="text-[10px] text-slate-400 mt-1.5 leading-tight block">
-                Avisos en tu bandeja de entrada tradicional.
-              </span>
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
+              Verificación y Notificaciones
+            </label>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              Correo Electrónico
+            </span>
           </div>
-
-          {preferredChannel === "whatsapp" && (
-            <div className="pt-2 animate-fade-in space-y-1.5">
-              <label htmlFor="register-phone" className="text-[11px] font-semibold text-slate-300">
-                Número de Teléfono (WhatsApp)
-              </label>
-              <input
-                id="register-phone"
-                type="tel"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-                placeholder="+34 600 000 000"
-              />
-            </div>
-          )}
-
-          <p className="text-[10px] text-slate-500 flex items-center gap-1 pt-1">
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            La verificación de tu cuenta y las notificaciones del club se enviarán al correo electrónico que indiques abajo.
+          </p>
+          <p className="text-[10px] text-slate-500 flex items-center gap-1 pt-0.5">
             <span>🛡️</span>
-            <span>Tranquilo: Solo recibirás notificaciones indispensables de tu plantilla (convocatorias y alertas). Cero spam.</span>
+            <span>Solo recibirás avisos indispensables de tu plantilla (convocatorias y alertas). Cero spam.</span>
           </p>
         </div>
 

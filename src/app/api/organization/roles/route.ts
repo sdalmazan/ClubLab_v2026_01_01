@@ -3,6 +3,48 @@ import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSuperAdminUser, SUPER_ADMIN_EMAILS } from "@/lib/permissions/roleOverride";
 
+const ADMIN_ROLES = new Set(["super_admin", "club_admin", "academy_director"]);
+
+async function resolveCallerAdminContext(
+  supabaseAdmin: ReturnType<typeof createAdminClient>,
+  user: { id: string; email?: string | null; user_metadata?: Record<string, any> }
+): Promise<{
+  orgId: string;
+  isSuperAdmin: boolean;
+  role: string;
+} | { error: NextResponse }> {
+  const { data: callerRoles } = await supabaseAdmin
+    .from("user_organization_roles")
+    .select("organization_id, role")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: true });
+
+  const isSuperAdmin =
+    isSuperAdminUser((callerRoles?.[0]?.role || "player") as any, user.email) ||
+    Boolean(callerRoles?.some((r) => r.role === "super_admin"));
+
+  const adminRoleRow = callerRoles?.find((r) => ADMIN_ROLES.has(r.role));
+  const primaryRow = adminRoleRow || callerRoles?.[0];
+
+  if (!primaryRow?.organization_id) {
+    return {
+      error: NextResponse.json({ error: "Sin organización activa" }, { status: 403 }),
+    };
+  }
+
+  if (!isSuperAdmin && !adminRoleRow) {
+    return {
+      error: NextResponse.json({ error: "Permisos insuficientes para gestionar roles" }, { status: 403 }),
+    };
+  }
+
+  return {
+    orgId: primaryRow.organization_id,
+    isSuperAdmin,
+    role: primaryRow.role,
+  };
+}
+
 export async function GET(request: Request) {
   try {
     const supabaseAdmin = createAdminClient();
@@ -13,33 +55,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    // Get user's org using admin client to avoid RLS block
-    let orgId: string | null = null;
-    const { data: userRole } = await supabaseAdmin
-      .from("user_organization_roles")
-      .select("organization_id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
+    const ctx = await resolveCallerAdminContext(supabaseAdmin, user);
+    if ("error" in ctx) return ctx.error;
 
-    if (userRole?.organization_id) {
-      orgId = userRole.organization_id;
-    } else if (user.user_metadata?.organization_id) {
-      orgId = user.user_metadata.organization_id;
-    } else {
-      const { data: firstOrg } = await supabaseAdmin
-        .from("organizations")
-        .select("id")
-        .limit(1)
-        .maybeSingle();
-      orgId = firstOrg?.id || null;
-    }
+    const { orgId, isSuperAdmin: isRequesterSuperAdmin } = ctx;
 
-    if (!orgId) {
-      return NextResponse.json({ error: "Sin organización activa" }, { status: 403 });
-    }
-
-    // Fetch all existing roles for this organization
+    // Fetch all existing roles strictly for this organization
     const { data: roles, error: rolesErr } = await supabaseAdmin
       .from("user_organization_roles")
       .select(`
@@ -54,73 +75,31 @@ export async function GET(request: Request) {
 
     if (rolesErr) throw rolesErr;
 
-    // Fetch auth users to get emails & metadata
-    const { data: usersData, error: usersErr } = await supabaseAdmin.auth.admin.listUsers();
-    if (usersErr) throw usersErr;
-
-    const existingUserIds = new Set((roles || []).map((r) => r.user_id));
-    const autoLinkedRoles: any[] = [];
-
-    // Auto-link ALL Auth users to this organization if they are not linked yet
-    if (usersData?.users) {
-      for (const u of usersData.users) {
-        if (existingUserIds.has(u.id)) continue;
-
-        const userMetaRole = u.user_metadata?.role || "head_coach";
-
-        const { data: newRole } = await supabaseAdmin
-          .from("user_organization_roles")
-          .upsert(
-            {
-              user_id: u.id,
-              organization_id: orgId,
-              role: userMetaRole,
-            },
-            { onConflict: "user_id,organization_id" }
-          )
-          .select("id, user_id, organization_id, team_id, role, created_at")
-          .maybeSingle();
-
-        if (newRole) {
-          autoLinkedRoles.push(newRole);
-          existingUserIds.add(u.id);
+    // Fetch auth details ONLY for users belonging to this organization (no global listUsers / no auto-link)
+    const uniqueUserIds = Array.from(new Set((roles || []).map((r) => r.user_id).filter(Boolean)));
+    const authUsersResults = await Promise.all(
+      uniqueUserIds.map(async (uid) => {
+        try {
+          const { data } = await supabaseAdmin.auth.admin.getUserById(uid);
+          return data?.user || null;
+        } catch {
+          return null;
         }
-      }
-    }
-
-    // Direct targeted check for Carlos Ortega (ortegagalvez@hotmail.com)
-    const ortegaAuthUser = usersData?.users?.find(
-      (u) => (u.email || "").toLowerCase().trim() === "ortegagalvez@hotmail.com"
+      })
+    );
+    const authUsersMap = new Map(
+      authUsersResults.filter(Boolean).map((u) => [u!.id, u!])
     );
 
-    if (ortegaAuthUser && !existingUserIds.has(ortegaAuthUser.id)) {
-      const { data: ortegaRole } = await supabaseAdmin
-        .from("user_organization_roles")
-        .upsert(
-          {
-            user_id: ortegaAuthUser.id,
-            organization_id: orgId,
-            role: ortegaAuthUser.user_metadata?.role || "coach",
-          },
-          { onConflict: "user_id,organization_id" }
-        )
-        .select("id, user_id, organization_id, team_id, role, created_at")
-        .maybeSingle();
+    const merged = (roles || []).map((r) => {
+      const authUser = authUsersMap.get(r.user_id);
+      const isAdmin =
+        r.role === "super_admin" ||
+        r.role === "club_admin" ||
+        (r as any).is_admin === true ||
+        authUser?.user_metadata?.is_admin === true;
 
-      if (ortegaRole) {
-        autoLinkedRoles.push(ortegaRole);
-        existingUserIds.add(ortegaAuthUser.id);
-      }
-    }
-
-    const allRoles = [...(roles || []), ...autoLinkedRoles];
-
-    const merged = allRoles.map((r) => {
-      const authUser = usersData.users.find((u) => u.id === r.user_id);
-      const isOrtega = authUser?.email?.toLowerCase().trim() === "ortegagalvez@hotmail.com";
-      const isAdmin = r.role === "super_admin" || r.role === "club_admin" || (r as any).is_admin === true || authUser?.user_metadata?.is_admin === true || authUser?.email === "diecilo7@gmail.com";
-      
-      let displayName = isOrtega ? "Carlos Ortega" : (authUser?.user_metadata?.full_name || authUser?.user_metadata?.name);
+      let displayName = authUser?.user_metadata?.full_name || authUser?.user_metadata?.name;
       if (!displayName && authUser?.email) {
         displayName = authUser.email.split("@")[0].replace(".", " ");
       }
@@ -138,11 +117,11 @@ export async function GET(request: Request) {
       };
     });
 
-    // Also fetch invitations for this organization or ortegagalvez@hotmail.com
+    // Fetch invitations strictly for this organization
     const { data: invitations } = await supabaseAdmin
       .from("player_invitations")
-      .select("*")
-      .or(`organization_id.eq.${orgId},email.ilike.%ortegagalvez%`);
+      .select("id, organization_id, email, full_name, role, status, created_at")
+      .eq("organization_id", orgId);
 
     (invitations || []).forEach((inv) => {
       const invEmail = (inv.email || "").toLowerCase().trim();
@@ -151,30 +130,18 @@ export async function GET(request: Request) {
       const alreadyInMerged = merged.some((m) => m.email.toLowerCase().trim() === invEmail);
       if (alreadyInMerged) return;
 
-      const isOrtegaInv = invEmail === "ortegagalvez@hotmail.com";
-
       merged.push({
         id: inv.id,
         user_id: `invitation_${inv.id}`,
-        organization_id: inv.organization_id || orgId,
+        organization_id: inv.organization_id,
         role: inv.role || "coach",
         is_admin: false,
         created_at: inv.created_at,
         email: inv.email,
-        full_name: isOrtegaInv ? "Carlos Ortega" : (inv.full_name || inv.email.split("@")[0]),
+        full_name: inv.full_name || inv.email.split("@")[0],
         is_pending: inv.status !== "accepted",
       });
     });
-
-    // Determine if requester is Super Admin
-    const { data: requesterRoles } = await supabaseAdmin
-      .from("user_organization_roles")
-      .select("role")
-      .eq("user_id", user.id);
-
-    const isRequesterSuperAdmin =
-      isSuperAdminUser(user.user_metadata?.role as any, user.email) ||
-      Boolean(requesterRoles?.some((r) => r.role === "super_admin"));
 
     const filteredMerged = isRequesterSuperAdmin
       ? merged
@@ -200,96 +167,71 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    const ctx = await resolveCallerAdminContext(supabaseAdmin, user);
+    if ("error" in ctx) return ctx.error;
+
+    const { orgId: callerOrgId, isSuperAdmin: isRequesterSuperAdmin } = ctx;
     const { userId, role, organizationId, isAdmin } = await request.json();
 
     if (!userId || !role) {
       return NextResponse.json({ error: "Faltan campos requeridos: userId y role" }, { status: 400 });
     }
 
-    // Check requester permissions
-    const { data: requesterRoles } = await supabaseAdmin
-      .from("user_organization_roles")
-      .select("role")
-      .eq("user_id", user.id);
-
-    const isRequesterSuperAdmin =
-      isSuperAdminUser(user.user_metadata?.role as any, user.email) ||
-      Boolean(requesterRoles?.some((r) => r.role === "super_admin"));
+    const targetOrgId = isRequesterSuperAdmin && organizationId ? organizationId : callerOrgId;
 
     if (!isRequesterSuperAdmin) {
+      if (organizationId && organizationId !== callerOrgId) {
+        return NextResponse.json({ error: "No autorizado para gestionar otra organización" }, { status: 403 });
+      }
       if (role === "super_admin") {
         return NextResponse.json({ error: "No tienes permisos para asignar el rol de Super Administrador" }, { status: 403 });
       }
 
       if (typeof userId === "string" && !userId.startsWith("invitation_")) {
+        // Verify target belongs to caller's org and is not super_admin
+        const { data: targetOrgRole } = await supabaseAdmin
+          .from("user_organization_roles")
+          .select("role")
+          .eq("user_id", userId)
+          .eq("organization_id", callerOrgId)
+          .maybeSingle();
+
+        if (!targetOrgRole) {
+          return NextResponse.json({ error: "Usuario no pertenece a tu organización" }, { status: 403 });
+        }
+        if (targetOrgRole.role === "super_admin") {
+          return NextResponse.json({ error: "No tienes permisos para modificar a un Super Administrador" }, { status: 403 });
+        }
+
         const { data: targetAuthUser } = await supabaseAdmin.auth.admin.getUserById(userId);
         if (
-          targetAuthUser?.user &&
-          (targetAuthUser.user.user_metadata?.role === "super_admin" ||
-            (targetAuthUser.user.email && SUPER_ADMIN_EMAILS.includes(targetAuthUser.user.email.toLowerCase().trim())))
+          targetAuthUser?.user?.email &&
+          SUPER_ADMIN_EMAILS.includes(targetAuthUser.user.email.toLowerCase().trim())
         ) {
           return NextResponse.json({ error: "No tienes permisos para modificar a un Super Administrador" }, { status: 403 });
         }
       }
     }
 
-    let targetOrgId = organizationId;
-    if (!targetOrgId) {
-      const { data: userRole } = await supabaseAdmin
-        .from("user_organization_roles")
-        .select("organization_id")
-        .eq("user_id", user.id)
-        .limit(1)
-        .maybeSingle();
-      targetOrgId = userRole?.organization_id;
-    }
-    if (!targetOrgId) {
-      const { data: firstOrg } = await supabaseAdmin.from("organizations").select("id").limit(1).maybeSingle();
-      targetOrgId = firstOrg?.id;
-    }
-
-    // Handle invitation row updates
+    // Handle invitation row updates (scoped to targetOrgId)
     if (typeof userId === "string" && userId.startsWith("invitation_")) {
       const invId = userId.replace("invitation_", "");
-      const { data: inv } = await supabaseAdmin
+      const { data: inv, error: invErr } = await supabaseAdmin
         .from("player_invitations")
         .update({ role })
         .eq("id", invId)
-        .select("email")
+        .eq("organization_id", targetOrgId)
+        .select("email, organization_id")
         .maybeSingle();
 
-      const invEmail = inv?.email?.toLowerCase().trim();
-      if (invEmail) {
-        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
-        const authU = usersData?.users?.find(
-          (u) => (u.email || "").toLowerCase().trim() === invEmail
-        );
-        if (authU) {
-          await supabaseAdmin
-            .from("user_organization_roles")
-            .upsert(
-              {
-                user_id: authU.id,
-                organization_id: targetOrgId,
-                role,
-              },
-              { onConflict: "user_id,organization_id" }
-            );
-
-          await supabaseAdmin.auth.admin.updateUserById(authU.id, {
-            user_metadata: {
-              organization_id: targetOrgId,
-              role,
-              is_admin: isAdmin ?? false,
-            },
-          });
-        }
+      if (invErr || !inv) {
+        return NextResponse.json({ error: "Invitación no encontrada en tu organización" }, { status: 404 });
       }
 
       return NextResponse.json({ success: true });
     }
 
-    // Standard UUID Auth User role update
+    // Standard UUID Auth User role update (strictly scoped to targetOrgId)
     const { error: upsertErr } = await supabaseAdmin
       .from("user_organization_roles")
       .upsert(
@@ -303,15 +245,18 @@ export async function PUT(request: Request) {
 
     if (upsertErr) {
       console.error("Error upserting user_organization_roles:", upsertErr);
+      return NextResponse.json({ error: upsertErr.message }, { status: 500 });
     }
 
-    // Synchronize in Auth user_metadata
+    // Synchronize in Auth user_metadata preserving existing fields
     try {
+      const { data: targetAuth } = await supabaseAdmin.auth.admin.getUserById(userId);
       await supabaseAdmin.auth.admin.updateUserById(userId, {
         user_metadata: {
+          ...(targetAuth?.user?.user_metadata || {}),
           organization_id: targetOrgId,
           role,
-          is_admin: isAdmin ?? false,
+          is_admin: isAdmin ?? (role === "club_admin" || role === "super_admin"),
         },
       });
     } catch (e: any) {
@@ -335,78 +280,50 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    const ctx = await resolveCallerAdminContext(supabaseAdmin, user);
+    if ("error" in ctx) return ctx.error;
+
+    const { orgId: callerOrgId, isSuperAdmin: isRequesterSuperAdmin } = ctx;
     const { email, fullName, role = "head_coach", organizationId } = await request.json();
 
-    if (!email) {
+    if (!email || typeof email !== "string") {
       return NextResponse.json({ error: "El correo es obligatorio" }, { status: 400 });
     }
 
-    if (role === "super_admin") {
-      const { data: requesterRoles } = await supabaseAdmin
-        .from("user_organization_roles")
-        .select("role")
-        .eq("user_id", user.id);
-
-      const isRequesterSuperAdmin =
-        isSuperAdminUser(user.user_metadata?.role as any, user.email) ||
-        Boolean(requesterRoles?.some((r) => r.role === "super_admin"));
-
-      if (!isRequesterSuperAdmin) {
+    if (!isRequesterSuperAdmin) {
+      if (organizationId && organizationId !== callerOrgId) {
+        return NextResponse.json({ error: "No autorizado para invitar a otra organización" }, { status: 403 });
+      }
+      if (role === "super_admin") {
         return NextResponse.json({ error: "No tienes permisos para asignar el rol de Super Administrador" }, { status: 403 });
       }
     }
 
-    let targetOrgId = organizationId;
-    if (!targetOrgId) {
-      const { data: userRole } = await supabaseAdmin
-        .from("user_organization_roles")
-        .select("organization_id")
-        .eq("user_id", user.id)
-        .limit(1)
-        .maybeSingle();
-      targetOrgId = userRole?.organization_id;
+    const targetOrgId = isRequesterSuperAdmin && organizationId ? organizationId : callerOrgId;
+    const cleanEmail = email.toLowerCase().trim();
+
+    // Check if an existing invitation is already pending for this email in this org
+    const { data: existingInv } = await supabaseAdmin
+      .from("player_invitations")
+      .select("*")
+      .eq("organization_id", targetOrgId)
+      .ilike("email", cleanEmail)
+      .eq("status", "pending")
+      .limit(1)
+      .maybeSingle();
+
+    if (existingInv) {
+      return NextResponse.json({ success: true, invitation: existingInv, isExisting: true });
     }
 
-    if (!targetOrgId) {
-      const { data: firstOrg } = await supabaseAdmin.from("organizations").select("id").limit(1).maybeSingle();
-      targetOrgId = firstOrg?.id;
-    }
-
-    // Check if user already exists in Auth
-    const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
-    const existingAuthUser = usersData?.users?.find(
-      (u) => u.email?.toLowerCase().trim() === email.toLowerCase().trim()
-    );
-
-    if (existingAuthUser) {
-      // Upsert role directly for existing Auth user
-      await supabaseAdmin
-        .from("user_organization_roles")
-        .upsert({
-          user_id: existingAuthUser.id,
-          organization_id: targetOrgId,
-          role,
-        }, { onConflict: "user_id,organization_id" });
-
-      await supabaseAdmin.auth.admin.updateUserById(existingAuthUser.id, {
-        user_metadata: {
-          organization_id: targetOrgId,
-          role,
-          full_name: fullName || existingAuthUser.user_metadata?.full_name || (email.includes("ortega") ? "Carlos Ortega" : undefined),
-        },
-      });
-
-      return NextResponse.json({ success: true, user_id: existingAuthUser.id, isExisting: true });
-    }
-
-    // Create invitation in player_invitations
-    const token = Math.random().toString(36).substring(2) + Date.now().toString(36);
+    // Create invitation in player_invitations (do not silently pull arbitrary cross-org Auth users)
+    const token = crypto.randomUUID();
     const { data: newInv, error: invErr } = await supabaseAdmin
       .from("player_invitations")
       .insert({
         organization_id: targetOrgId,
-        email: email.toLowerCase().trim(),
-        full_name: fullName || (email.includes("ortega") ? "Carlos Ortega" : email.split("@")[0]),
+        email: cleanEmail,
+        full_name: (fullName && typeof fullName === "string" && fullName.trim()) || cleanEmail.split("@")[0],
         role,
         token,
         status: "pending",
@@ -433,6 +350,10 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    const ctx = await resolveCallerAdminContext(supabaseAdmin, user);
+    if ("error" in ctx) return ctx.error;
+
+    const { orgId: callerOrgId, isSuperAdmin: isRequesterSuperAdmin } = ctx;
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
     const organizationId = searchParams.get("organizationId");
@@ -441,37 +362,42 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Falta userId" }, { status: 400 });
     }
 
-    if (userId && !userId.startsWith("invitation_")) {
-      const { data: targetAuthUser } = await supabaseAdmin.auth.admin.getUserById(userId);
-      if (
-        targetAuthUser?.user &&
-        (targetAuthUser.user.user_metadata?.role === "super_admin" ||
-          (targetAuthUser.user.email && SUPER_ADMIN_EMAILS.includes(targetAuthUser.user.email.toLowerCase().trim())))
-      ) {
-        const { data: requesterRoles } = await supabaseAdmin
-          .from("user_organization_roles")
-          .select("role")
-          .eq("user_id", user.id);
+    if (!isRequesterSuperAdmin && organizationId && organizationId !== callerOrgId) {
+      return NextResponse.json({ error: "No autorizado para eliminar miembros de otra organización" }, { status: 403 });
+    }
 
-        const isRequesterSuperAdmin =
-          isSuperAdminUser(user.user_metadata?.role as any, user.email) ||
-          Boolean(requesterRoles?.some((r) => r.role === "super_admin"));
+    const targetOrgId = isRequesterSuperAdmin && organizationId ? organizationId : callerOrgId;
 
-        if (!isRequesterSuperAdmin) {
-          return NextResponse.json({ error: "No tienes permisos para eliminar a un Super Administrador" }, { status: 403 });
-        }
+    if (!userId.startsWith("invitation_")) {
+      const { data: targetRole } = await supabaseAdmin
+        .from("user_organization_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("organization_id", targetOrgId)
+        .maybeSingle();
+
+      if (!targetRole && !isRequesterSuperAdmin) {
+        return NextResponse.json({ error: "Usuario no pertenece a tu organización" }, { status: 403 });
+      }
+
+      if (!isRequesterSuperAdmin && targetRole?.role === "super_admin") {
+        return NextResponse.json({ error: "No tienes permisos para eliminar a un Super Administrador" }, { status: 403 });
       }
     }
 
     if (userId.startsWith("invitation_")) {
       const invId = userId.replace("invitation_", "");
-      await supabaseAdmin.from("player_invitations").delete().eq("id", invId);
+      await supabaseAdmin
+        .from("player_invitations")
+        .delete()
+        .eq("id", invId)
+        .eq("organization_id", targetOrgId);
     } else {
-      let query = supabaseAdmin.from("user_organization_roles").delete().eq("user_id", userId);
-      if (organizationId) {
-        query = query.eq("organization_id", organizationId);
-      }
-      await query;
+      await supabaseAdmin
+        .from("user_organization_roles")
+        .delete()
+        .eq("user_id", userId)
+        .eq("organization_id", targetOrgId);
     }
 
     return NextResponse.json({ success: true });

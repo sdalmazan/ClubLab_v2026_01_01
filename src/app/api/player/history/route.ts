@@ -20,12 +20,39 @@ export async function GET(request: Request) {
 
     const adminSupabase = createAdminClient();
 
-    // Query player profile for fallback weight
-    const { data: playerProfile } = await adminSupabase
-      .from("players")
-      .select("id, weight_kg")
-      .eq("id", playerId)
-      .maybeSingle();
+    // Verify caller authorization against target playerProfile
+    const [{ data: callerRole }, { data: playerProfile }] = await Promise.all([
+      adminSupabase
+        .from("user_organization_roles")
+        .select("organization_id, role")
+        .eq("user_id", user.id)
+        .limit(1)
+        .maybeSingle(),
+      adminSupabase
+        .from("players")
+        .select("id, organization_id, user_id, email, weight_kg")
+        .eq("id", playerId)
+        .maybeSingle(),
+    ]);
+
+    if (!playerProfile) {
+      return NextResponse.json({ error: "Player not found" }, { status: 404 });
+    }
+
+    const userEmail = (user.email || "").trim().toLowerCase();
+    const isOwnPlayer =
+      playerProfile.user_id === user.id ||
+      (Boolean(playerProfile.email) && playerProfile.email!.trim().toLowerCase() === userEmail);
+
+    const isSuperAdmin = callerRole?.role === "super_admin";
+    const isSameOrgStaff =
+      Boolean(callerRole) &&
+      callerRole!.role !== "player" &&
+      callerRole!.organization_id === playerProfile.organization_id;
+
+    if (!isSuperAdmin && !isSameOrgStaff && !isOwnPlayer) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     // Query past wellness records for player
     const { data: wellness } = await adminSupabase

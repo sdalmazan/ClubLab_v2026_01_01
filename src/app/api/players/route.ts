@@ -2,6 +2,32 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createPlayer, getSquadPlayers } from "@/services/players";
 
+const STAFF_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "coach",
+  "physical_coach",
+  "physio",
+  "sporting_director",
+  "academy_director",
+  "academy_coordinator",
+]);
+
+async function requireStaffOrg(supabase: any, userId: string) {
+  const { data: orgRole } = await supabase
+    .from("user_organization_roles")
+    .select("organization_id, role")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+
+  if (!orgRole?.organization_id || !orgRole.role || !STAFF_ROLES.has(orgRole.role)) {
+    return null;
+  }
+  return { organizationId: orgRole.organization_id as string, role: orgRole.role as string };
+}
+
 export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -11,6 +37,11 @@ export async function GET(request: Request) {
   }
 
   try {
+    const staffCtx = await requireStaffOrg(supabase, user.id);
+    if (!staffCtx) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const teamId = searchParams.get("teamId") || undefined;
     const strictTeamOnly = searchParams.get("strict") === "true";
@@ -31,10 +62,14 @@ export async function POST(request: Request) {
   }
 
   try {
+    const staffCtx = await requireStaffOrg(supabase, user.id);
+    if (!staffCtx) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const body = await request.json();
 
     const {
-      organizationId,
       firstName,
       lastName,
       sportingName,
@@ -50,14 +85,15 @@ export async function POST(request: Request) {
       adjective,
     } = body;
 
-    if (!firstName || !lastName || !teamId || !organizationId) {
+    if (!firstName || !lastName || !teamId) {
       return NextResponse.json(
         { error: "Faltan campos requeridos: nombre, apellidos y equipo" },
         { status: 400 }
       );
     }
 
-    const { player, error } = await createPlayer(organizationId, {
+    // Always use the authenticated staff member's organization_id (never trust client organizationId)
+    const { player, error } = await createPlayer(staffCtx.organizationId, {
       first_name: firstName,
       last_name: lastName,
       sporting_name: sportingName || null,
@@ -89,27 +125,33 @@ export async function PUT(request: Request) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const { players, organizationId, teamId, seasonId } = await request.json();
+    const staffCtx = await requireStaffOrg(supabase, user.id);
+    if (!staffCtx) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { players, teamId, seasonId } = await request.json();
     if (!Array.isArray(players)) {
       return NextResponse.json({ error: "Datos no válidos" }, { status: 400 });
     }
 
     const promises = players.map(async (p: any) => {
-      // 1. Delete player
+      // 1. Delete player (scoped to staff's org)
       if (p.isDeleted) {
         if (!p.id.startsWith("temp_") && !p.id.startsWith("new_")) {
           const { error: deleteError } = await supabase
             .from("players")
             .delete()
-            .eq("id", p.id);
+            .eq("id", p.id)
+            .eq("organization_id", staffCtx.organizationId);
           if (deleteError) throw new Error(deleteError.message);
         }
         return;
       }
 
-      // 2. Insert new player
+      // 2. Insert new player (always under staff's org)
       if (p.id.startsWith("temp_") || p.id.startsWith("new_")) {
-        const { player, error: createError } = await createPlayer(p.organizationId || organizationId, {
+        const { error: createError } = await createPlayer(staffCtx.organizationId, {
           first_name: p.firstName,
           last_name: p.lastName,
           sporting_name: p.sportingName || null,
@@ -128,7 +170,7 @@ export async function PUT(request: Request) {
         return;
       }
 
-      // 3. Update existing player
+      // 3. Update existing player (scoped to staff's org)
       const { error: playerError } = await supabase
         .from("players")
         .update({
@@ -141,7 +183,8 @@ export async function PUT(request: Request) {
           signing_status: p.signingStatus || "signed",
           date_of_birth: p.birthYear ? `${p.birthYear}-01-01` : null,
         })
-        .eq("id", p.id);
+        .eq("id", p.id)
+        .eq("organization_id", staffCtx.organizationId);
 
       if (playerError) throw new Error(playerError.message);
 

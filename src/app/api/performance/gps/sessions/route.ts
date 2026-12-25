@@ -8,35 +8,32 @@ import { createClient as createServerClient } from "@/lib/supabase/server";
  * POST /api/performance/gps/sessions            — save session from modal (org-scoped)
  */
 
-async function getOrgId(supabase: any, userId: string): Promise<string | null> {
+const STAFF_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "coach",
+  "physical_coach",
+  "physio",
+  "sporting_director",
+  "academy_director",
+  "academy_coordinator",
+]);
+
+async function getStaffOrgId(supabase: any, userId: string): Promise<string | null> {
   const { data: roleRow } = await supabase
     .from("user_organization_roles")
-    .select("organization_id")
+    .select("organization_id, role")
     .eq("user_id", userId)
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
 
-  if (roleRow?.organization_id) return roleRow.organization_id;
+  if (!roleRow?.organization_id || !roleRow.role || !STAFF_ROLES.has(roleRow.role)) {
+    return null;
+  }
 
-  // Fallback 1: check organization_invitations
-  const { data: invRow } = await supabase
-    .from("organization_invitations")
-    .select("organization_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-
-  if (invRow?.organization_id) return invRow.organization_id;
-
-  // Fallback 2: first available organization
-  const { data: firstOrg } = await supabase
-    .from("organizations")
-    .select("id")
-    .limit(1)
-    .maybeSingle();
-
-  return firstOrg?.id ?? null;
+  return roleRow.organization_id;
 }
 
 export async function GET(req: Request) {
@@ -48,21 +45,22 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
     }
 
-    const orgId = await getOrgId(serverClient, user.id);
+    const orgId = await getStaffOrgId(serverClient, user.id);
     if (!orgId) {
-      return NextResponse.json({ success: false, error: "Organización no encontrada" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 
     const supabase = createAdminClient();
     const { searchParams } = new URL(req.url);
     const sessionId = searchParams.get("sessionId");
 
-    // ── Single session detail ──────────────────────────────────
+    // ── Single session detail (strictly org-scoped) ───────────
     if (sessionId) {
       let { data: session, error: sErr } = await supabase
         .from("wimu_sessions")
         .select("*")
         .eq("id", sessionId)
+        .eq("organization_id", orgId)
         .maybeSingle();
 
       if (!session) {
@@ -150,35 +148,28 @@ export async function GET(req: Request) {
       });
     }
 
-    // ── All sessions (org-scoped with fallback) ────────────────
-    let { data: rawSessions } = await supabase
+    // ── All sessions (strictly org-scoped, no cross-org fallback) ──
+    const { data: rawSessions } = await supabase
       .from("wimu_sessions")
       .select("*")
       .eq("organization_id", orgId)
       .order("session_date", { ascending: false });
 
-    // Fallback if user's primary orgId has no sessions, fetch available sessions
-    if (!rawSessions || rawSessions.length === 0) {
-      const { data: fallbackSessions } = await supabase
-        .from("wimu_sessions")
-        .select("*")
-        .order("session_date", { ascending: false });
-      rawSessions = fallbackSessions || [];
-    }
-
     let sessions = rawSessions || [];
 
-    // Cross-reference with training_sessions & matches to get titles & friendly flags
+    // Cross-reference with training_sessions & matches strictly within orgId
     const dates = sessions.map((s: any) => s.session_date).filter(Boolean);
     if (dates.length > 0) {
       const { data: tSessions } = await supabase
         .from("training_sessions")
         .select("session_date, title, session_type, is_friendly")
+        .eq("organization_id", orgId)
         .in("session_date", dates);
 
       const { data: mMatches } = await supabase
         .from("matches")
         .select("date, opponent, is_friendly, match_type")
+        .eq("organization_id", orgId)
         .in("date", dates);
 
       const tMap = new Map((tSessions || []).map((t: any) => [t.session_date, t]));
@@ -188,7 +179,7 @@ export async function GET(req: Request) {
         const tMatch = tMap.get(s.session_date);
         const mMatch = mMap.get(s.session_date);
 
-        const linkedTitle = tMatch?.title || mMatch?.opponent ? `vs ${mMatch.opponent}` : null;
+        const linkedTitle = tMatch?.title || (mMatch?.opponent ? `vs ${mMatch.opponent}` : null);
         const isFriendly = Boolean(
           tMatch?.is_friendly ||
           mMatch?.is_friendly ||
@@ -293,9 +284,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
     }
 
-    const orgId = await getOrgId(serverClient, user.id);
+    const orgId = await getStaffOrgId(serverClient, user.id);
     if (!orgId) {
-      return NextResponse.json({ success: false, error: "Organización no encontrada" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 
     const supabase = createAdminClient();
@@ -322,31 +313,22 @@ export async function POST(req: Request) {
       }
     }
 
-    // Limpiar cualquier sesión anterior existente en la misma fecha para evitar duplicados o datos descalibrados previos
+    // Limpiar cualquier sesión anterior existente en la misma fecha SOLO dentro de esta organización
     const { data: existingSessions } = await supabase
       .from("wimu_sessions")
       .select("id")
+      .eq("organization_id", orgId)
       .eq("session_date", targetDate);
 
     if (existingSessions && existingSessions.length > 0) {
       for (const es of existingSessions) {
         await supabase.from("wimu_player_session_metrics").delete().eq("session_id", es.id);
         await supabase.from("session_trimmed_periods").delete().eq("session_id", es.id);
-        await supabase.from("wimu_sessions").delete().eq("id", es.id);
+        await supabase.from("wimu_sessions").delete().eq("id", es.id).eq("organization_id", orgId);
       }
     }
 
-    let effectiveInsertOrgId = orgId;
-    if (Array.isArray(playerMetrics) && playerMetrics.length > 0 && playerMetrics[0].player_id) {
-      const { data: firstP } = await supabase
-        .from("players")
-        .select("organization_id")
-        .eq("id", playerMetrics[0].player_id)
-        .maybeSingle();
-      if (firstP?.organization_id) {
-        effectiveInsertOrgId = firstP.organization_id;
-      }
-    }
+    const effectiveInsertOrgId = orgId;
 
     // ── 1. Insert session ──────────────────────────────────────
     let sessionData: any = null;
@@ -585,9 +567,9 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
     }
 
-    const orgId = await getOrgId(serverClient, user.id);
+    const orgId = await getStaffOrgId(serverClient, user.id);
     if (!orgId) {
-      return NextResponse.json({ success: false, error: "Organización no encontrada" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
@@ -597,6 +579,18 @@ export async function DELETE(req: Request) {
     }
 
     const supabase = createAdminClient();
+
+    // Verify ownership before deleting child rows
+    const { data: ownedSession } = await supabase
+      .from("wimu_sessions")
+      .select("id")
+      .eq("id", sessionId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+
+    if (!ownedSession) {
+      return NextResponse.json({ success: false, error: "Sesión no encontrada en tu organización" }, { status: 404 });
+    }
 
     // Delete metrics and periods
     await supabase.from("wimu_player_session_metrics").delete().eq("session_id", sessionId);
@@ -625,9 +619,9 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
     }
 
-    const orgId = await getOrgId(serverClient, user.id);
+    const orgId = await getStaffOrgId(serverClient, user.id);
     if (!orgId) {
-      return NextResponse.json({ success: false, error: "Organización no encontrada" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);

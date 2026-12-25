@@ -140,16 +140,6 @@ export default async function DashboardPage({
       firstTeam = data;
     }
 
-    if (!firstTeam) {
-      const { data } = await supabase
-        .from("teams")
-        .select("id")
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      firstTeam = data;
-    }
-
     if (firstTeam) {
       resolvedTeamId = firstTeam.id;
     }

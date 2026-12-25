@@ -2,6 +2,28 @@ import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+const STAFF_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "coach",
+  "physical_coach",
+  "physio",
+  "sporting_director",
+  "academy_director",
+  "academy_coordinator",
+]);
+
+async function getCallerOrgRole(supabase: any, userId: string) {
+  const { data: orgRole } = await supabase
+    .from("user_organization_roles")
+    .select("organization_id, role")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  return orgRole;
+}
+
 export async function GET(request: Request) {
   try {
     const supabaseAdmin = createAdminClient();
@@ -12,13 +34,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    const { data: orgRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .single();
-
+    const orgRole = await getCallerOrgRole(supabase, user.id);
     if (!orgRole?.organization_id) {
       return NextResponse.json({ error: "Sin organización activa" }, { status: 403 });
     }
@@ -29,6 +45,7 @@ export async function GET(request: Request) {
     let query = supabaseAdmin
       .from("physical_tests")
       .select("*")
+      .eq("organization_id", orgRole.organization_id)
       .order("name", { ascending: true });
 
     if (activeOnly) {
@@ -51,6 +68,7 @@ export async function GET(request: Request) {
     if (!hasSkinfolds) {
       const skinfoldTest = {
         id: "t-skinfolds",
+        organization_id: orgRole.organization_id,
         name: "Antropometría — 6 Pliegues Cutáneos ISAK (% Grasa)",
         category: "Composición Corporal",
         unit: "%",
@@ -87,15 +105,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    const { data: orgRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .single();
-
-    if (!orgRole?.organization_id) {
-      return NextResponse.json({ error: "Sin organización activa" }, { status: 403 });
+    const orgRole = await getCallerOrgRole(supabase, user.id);
+    if (!orgRole?.organization_id || !orgRole.role || !STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await request.json();
@@ -138,6 +150,11 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    const orgRole = await getCallerOrgRole(supabase, user.id);
+    if (!orgRole?.organization_id || !orgRole.role || !STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const body = await request.json();
     const { id, is_active, name, category, unit, higher_is_better, description } = body;
 
@@ -157,6 +174,7 @@ export async function PUT(request: Request) {
       .from("physical_tests")
       .update(updatePayload)
       .eq("id", id)
+      .eq("organization_id", orgRole.organization_id)
       .select()
       .single();
 
@@ -179,6 +197,11 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    const orgRole = await getCallerOrgRole(supabase, user.id);
+    if (!orgRole?.organization_id || !orgRole.role || !STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
@@ -189,7 +212,8 @@ export async function DELETE(request: Request) {
     const { error } = await supabaseAdmin
       .from("physical_tests")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .eq("organization_id", orgRole.organization_id);
 
     if (error) throw error;
 

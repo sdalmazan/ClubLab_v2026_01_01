@@ -133,8 +133,24 @@ export async function getSquadPlayers(
 
   if (error || !data || data.length === 0) {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return [];
+
       const { createAdminClient } = await import("@/lib/supabase/admin");
       const adminSb = createAdminClient();
+
+      // Strictly scope any admin-client read to the authenticated user's own organization
+      const { data: callerRole } = await adminSb
+        .from("user_organization_roles")
+        .select("organization_id, role")
+        .eq("user_id", user.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (!callerRole?.organization_id) {
+        return [];
+      }
+
       let adminQuery = adminSb
         .from("players")
         .select(`
@@ -149,6 +165,7 @@ export async function getSquadPlayers(
             id, status, body_part, severity
           )
         `)
+        .eq("organization_id", callerRole.organization_id)
         .order("last_name", { ascending: true });
 
       if (!includeInvisible) {

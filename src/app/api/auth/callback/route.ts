@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendRegistrationConfirmationEmail } from "@/lib/email/mailer";
-import { findMatchingPlayer, linkPlayerToUser } from "@/lib/players/matching";
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -78,14 +77,15 @@ export async function GET(request: Request) {
             user_agent: userAgent,
           }, { onConflict: "user_id,consent_type,version" });
 
-        // 2. Process Invitation token if present
+        // 2. Process Invitation token if present (strictly pending invitations)
         let invitation: any = null;
         if (token) {
           const { data: inv } = await adminSupabase
             .from("player_invitations")
             .select("*, organizations(name)")
             .eq("token", token)
-            .single();
+            .eq("status", "pending")
+            .maybeSingle();
           invitation = inv;
         } else if (email) {
           const { data: inv } = await adminSupabase
@@ -103,11 +103,11 @@ export async function GET(request: Request) {
         const effectiveRole = invitation?.role || assignedRole;
 
         // If explicit next parameter (such as /reset-password) was provided, NEVER overwrite it!
-        if (!explicitNext && effectiveRole === "player") {
+        if (!explicitNext && invitation && effectiveRole === "player") {
           next = "/player";
         }
 
-        const orgName = (invitation as any)?.organizations?.name || "S.D. Almazán";
+        const orgName = (invitation as any)?.organizations?.name || "tu club";
 
         if (invitation) {
           // Assign user_organization_role
@@ -133,7 +133,8 @@ export async function GET(request: Request) {
             await adminSupabase
               .from("players")
               .update(playerUpdate)
-              .eq("id", invitation.player_id);
+              .eq("id", invitation.player_id)
+              .eq("organization_id", invitation.organization_id);
           } else {
             await adminSupabase
               .from("players")
@@ -158,109 +159,20 @@ export async function GET(request: Request) {
             orgName: orgName,
             preferredChannel: preferredChannel,
           });
+        } else {
+          // No invitation: check if user already belongs to an organization.
+          // NEVER auto-assign uninvited users to any existing club.
+          const { data: existingRole } = await adminSupabase
+            .from("user_organization_roles")
+            .select("role")
+            .eq("user_id", targetUser.id)
+            .limit(1)
+            .maybeSingle();
 
-        } else if (email) {
-          // Search players table using smart matching (Email, Full Name, Nicknames, Sporting Name)
-          const defaultOrgId = "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d";
-          const matchingPlayer = await findMatchingPlayer(adminSupabase, {
-            email: email,
-            fullName: fullName,
-            organizationId: defaultOrgId,
-            userId: targetUser.id,
-          });
-
-          if (matchingPlayer) {
-            await linkPlayerToUser({
-              adminSupabase,
-              playerId: matchingPlayer.id,
-              userId: targetUser.id,
-              organizationId: matchingPlayer.organization_id || defaultOrgId,
-              email: email,
-              fullName: fullName,
-              phoneNumber: phoneNumber,
-              preferredChannel: preferredChannel,
-              role: effectiveRole,
-              dateOfBirth: dateOfBirth,
-            });
-
-            await sendRegistrationConfirmationEmail({
-              to: email,
-              recipientName: fullName,
-              orgName: (matchingPlayer as any)?.organizations?.name || "S.D. Almazán",
-              preferredChannel: preferredChannel,
-            });
-          } else if (effectiveRole === "player") {
-            // New player signing up with a new email without a pre-created player profile
-            const parts = fullName.trim().split(" ");
-            const firstName = parts[0] || "Jugador";
-            const lastName = parts.slice(1).join(" ") || "";
-
-            const { data: existingPlayer } = await adminSupabase
-              .from("players")
-              .select("id")
-              .eq("user_id", targetUser.id)
-              .maybeSingle();
-
-            if (!existingPlayer) {
-              await adminSupabase
-                .from("players")
-                .insert({
-                  organization_id: defaultOrgId,
-                  user_id: targetUser.id,
-                  email: email.trim().toLowerCase(),
-                  first_name: firstName,
-                  last_name: lastName,
-                  sporting_name: fullName,
-                  physical_status: "green",
-                  availability_status: "available",
-                  notification_pref_whatsapp: preferredChannel === "whatsapp",
-                  notification_pref_email: preferredChannel === "email",
-                  email_verified: true,
-                  email_verified_at: new Date().toISOString(),
-                });
-            }
-
-            await adminSupabase
-              .from("user_organization_roles")
-              .upsert({
-                user_id: targetUser.id,
-                organization_id: defaultOrgId,
-                role: "player",
-              }, { onConflict: "user_id,organization_id" });
-
-            // Record pending_approval request
-            const uninvitedToken = `uninvited-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-            await adminSupabase
-              .from("player_invitations")
-              .insert({
-                organization_id: defaultOrgId,
-                email: email.trim().toLowerCase(),
-                token: uninvitedToken,
-                role: "player",
-                status: "pending_approval",
-                metadata: {
-                  userId: targetUser.id,
-                  fullName: fullName,
-                  registeredAt: new Date().toISOString(),
-                  preferredChannel: preferredChannel,
-                },
-              });
-
-            // Notify Administrator
-            try {
-              const { sendEmailAlert } = await import("@/lib/email/mailer");
-              await sendEmailAlert({
-                to: "diecilo7@gmail.com",
-                recipientName: "Administrador del Club",
-                title: `🔔 Solicitud de Registro Pendiente: ${fullName}`,
-                body: `El usuario ${fullName} (${email}) ha verificado su correo tras un registro sin invitación.\n\n` +
-                  `Como Administrador del Club, debes autorizar su acceso desde el Panel de Administración de ClubLab.`,
-                actionUrl: "/admin",
-                actionText: "Revisar y Aprobar en Panel Admin",
-              });
-            } catch (mailErr) {
-              console.error("⚠️ Error sending admin approval email:", mailErr);
-            }
+          if (!existingRole && !explicitNext?.startsWith("/reset-password")) {
+            next = "/onboarding";
+          } else if (!explicitNext && existingRole?.role === "player") {
+            next = "/player";
           }
         }
       } catch (err: any) {

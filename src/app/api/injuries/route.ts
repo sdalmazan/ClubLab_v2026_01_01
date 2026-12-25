@@ -19,23 +19,35 @@ export async function GET(request: Request) {
 
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, role")
       .eq("user_id", user.id)
+      .limit(1)
       .maybeSingle();
 
     const orgId = player?.organization_id || orgRole?.organization_id;
 
-    if (!orgId) {
+    if (!orgId || !orgRole) {
       return NextResponse.json({ injuries: [] });
     }
 
-    // 1. Fetch from DB injuries table
-    const { data: dbInjuries } = await supabase
+    const isPlayerRole = orgRole.role === "player";
+    if (isPlayerRole && !player?.id) {
+      return NextResponse.json({ injuries: [] });
+    }
+
+    // 1. Fetch from DB injuries table (players only see their own injuries)
+    let dbInjQuery = supabase
       .from("injuries")
       .select("*, players(first_name, last_name, sporting_name)")
       .eq("organization_id", orgId)
       .in("status", ["active", "readaptation"])
       .order("created_at", { ascending: false });
+
+    if (isPlayerRole && player?.id) {
+      dbInjQuery = dbInjQuery.eq("player_id", player.id);
+    }
+
+    const { data: dbInjuries } = await dbInjQuery;
 
     // 2. Fetch from organizations.settings fallback
     const { data: org } = await supabase
@@ -44,7 +56,10 @@ export async function GET(request: Request) {
       .eq("id", orgId)
       .single();
 
-    const settingsInjuries: any[] = org?.settings?.active_injuries || [];
+    const rawSettingsInjuries: any[] = org?.settings?.active_injuries || [];
+    const settingsInjuries = isPlayerRole && player?.id
+      ? rawSettingsInjuries.filter((i: any) => i.player_id === player.id)
+      : rawSettingsInjuries;
 
     const dbMapped = (dbInjuries || []).map((i: any) => {
       const p = i.players;
@@ -96,25 +111,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Faltan campos requeridos: playerId o bodyPart" }, { status: 400 });
     }
 
-    // Resolve org & team
+    // Resolve caller role & own player record
+    const { data: orgRole } = await supabase
+      .from("user_organization_roles")
+      .select("organization_id, team_id, role")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (!orgRole?.organization_id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { data: player } = await supabase
       .from("players")
-      .select("id, first_name, last_name, sporting_name, organization_id, team_id")
+      .select("id, first_name, last_name, sporting_name, organization_id, team_id, user_id, email")
       .eq("id", playerId)
       .maybeSingle();
 
-    const { data: orgRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id, team_id")
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    const orgId = player?.organization_id || orgRole?.organization_id;
-    const teamId = player?.team_id || orgRole?.team_id;
-
-    if (!orgId) {
-      return NextResponse.json({ error: "No organization found" }, { status: 400 });
+    if (!player || player.organization_id !== orgRole.organization_id) {
+      return NextResponse.json({ error: "Jugador no encontrado en tu organización" }, { status: 403 });
     }
+
+    if (orgRole.role === "player") {
+      const userEmail = (user.email || "").trim().toLowerCase();
+      const isOwn = player.user_id === user.id || (Boolean(player.email) && player.email!.trim().toLowerCase() === userEmail);
+      if (!isOwn) {
+        return NextResponse.json({ error: "No autorizado para registrar lesiones de otro jugador" }, { status: 403 });
+      }
+    }
+
+    const orgId = orgRole.organization_id;
+    const teamId = player.team_id || orgRole.team_id;
 
     const pName = playerName || (player ? (player.sporting_name || `${player.first_name || ""} ${player.last_name || ""}`.trim()) : "Jugador");
     const phase = recoveryPhase || 1;
@@ -211,17 +239,37 @@ export async function PATCH(request: Request) {
 
     const { data: userRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, role")
       .eq("user_id", user.id)
+      .limit(1)
       .maybeSingle();
+
+    if (!userRole?.organization_id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const { data: player } = await supabase
       .from("players")
-      .select("organization_id")
+      .select("id, organization_id")
       .or(`user_id.eq.${user.id},email.eq.${user.email}`)
       .maybeSingle();
 
-    const orgId = player?.organization_id || userRole?.organization_id;
+    if (userRole.role === "player") {
+      if (!player?.id || (playerId && playerId !== player.id)) {
+        return NextResponse.json({ error: "No autorizado para modificar lesiones de otro jugador" }, { status: 403 });
+      }
+      // Verify the target injury actually belongs to this player
+      const { data: targetInj } = await supabase
+        .from("injuries")
+        .select("player_id")
+        .eq("id", injuryId)
+        .maybeSingle();
+      if (targetInj && targetInj.player_id !== player.id) {
+        return NextResponse.json({ error: "No autorizado para modificar lesiones de otro jugador" }, { status: 403 });
+      }
+    }
+
+    const orgId = userRole.organization_id;
 
     if (orgId) {
       const phase = recoveryPhase ?? 1;

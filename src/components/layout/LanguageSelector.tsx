@@ -18,11 +18,6 @@ export function LanguageSelector() {
   const languages: Record<Locale, { name: string; flag: string }> = {
     es: { name: "Español", flag: "🇪🇸" },
     en: { name: "English", flag: "🇬🇧" },
-    pt: { name: "Português", flag: "🇵🇹" },
-    fr: { name: "Français", flag: "🇫🇷" },
-    it: { name: "Italiano", flag: "🇮🇹" },
-    de: { name: "Deutsch", flag: "🇩🇪" },
-    nl: { name: "Nederlands", flag: "🇳🇱" },
   };
 
   const currentLanguage = languages[locale] || languages.es;

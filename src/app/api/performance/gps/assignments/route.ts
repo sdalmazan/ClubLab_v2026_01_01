@@ -2,33 +2,32 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 
-async function getOrgId(supabase: any, userId: string): Promise<string | null> {
+const STAFF_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "coach",
+  "physical_coach",
+  "physio",
+  "sporting_director",
+  "academy_director",
+  "academy_coordinator",
+]);
+
+async function getStaffOrgId(supabase: any, userId: string): Promise<string | null> {
   const { data: roleRow } = await supabase
     .from("user_organization_roles")
-    .select("organization_id")
+    .select("organization_id, role")
     .eq("user_id", userId)
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
 
-  if (roleRow?.organization_id) return roleRow.organization_id;
+  if (!roleRow?.organization_id || !roleRow.role || !STAFF_ROLES.has(roleRow.role)) {
+    return null;
+  }
 
-  const { data: invRow } = await supabase
-    .from("organization_invitations")
-    .select("organization_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-
-  if (invRow?.organization_id) return invRow.organization_id;
-
-  const { data: firstOrg } = await supabase
-    .from("organizations")
-    .select("id")
-    .limit(1)
-    .maybeSingle();
-
-  return firstOrg?.id ?? null;
+  return roleRow.organization_id;
 }
 
 /**
@@ -44,9 +43,9 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
     }
 
-    const orgId = await getOrgId(serverClient, user.id);
+    const orgId = await getStaffOrgId(serverClient, user.id);
     if (!orgId) {
-      return NextResponse.json({ success: false, error: "Organización no encontrada" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 
     const supabase = createAdminClient();
@@ -98,9 +97,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
     }
 
-    const orgId = await getOrgId(serverClient, user.id);
+    const orgId = await getStaffOrgId(serverClient, user.id);
     if (!orgId) {
-      return NextResponse.json({ success: false, error: "Organización no encontrada" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 
     const supabase = createAdminClient();
@@ -208,9 +207,9 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ success: false, error: "No autorizado" }, { status: 401 });
     }
 
-    const orgId = await getOrgId(serverClient, user.id);
+    const orgId = await getStaffOrgId(serverClient, user.id);
     if (!orgId) {
-      return NextResponse.json({ success: false, error: "Organización no encontrada" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
 
     const supabase = createAdminClient();

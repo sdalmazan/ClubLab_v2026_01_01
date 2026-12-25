@@ -2,6 +2,18 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+const STAFF_ROLES = new Set([
+  "super_admin",
+  "club_admin",
+  "head_coach",
+  "coach",
+  "physical_coach",
+  "physio",
+  "sporting_director",
+  "academy_director",
+  "academy_coordinator",
+]);
+
 export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -11,13 +23,26 @@ export async function GET(request: Request) {
   }
 
   try {
+    const adminSupabase = createAdminClient();
+    const { data: orgRole } = await adminSupabase
+      .from("user_organization_roles")
+      .select("organization_id, role")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (!orgRole?.organization_id || !orgRole.role || !STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date");
     const teamId = searchParams.get("teamId");
 
-    const adminSupabase = createAdminClient();
-
-    let query = adminSupabase.from("physical_test_results").select("*");
+    let query = adminSupabase
+      .from("physical_test_results")
+      .select("*")
+      .eq("organization_id", orgRole.organization_id);
     if (date) query = query.eq("date", date);
     if (teamId) query = query.eq("team_id", teamId);
 
@@ -48,20 +73,28 @@ export async function POST(request: Request) {
 
     const { data: orgRole } = await adminSupabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, role")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
 
     const organizationId = orgRole?.organization_id;
-    if (!organizationId) {
-      return NextResponse.json({ error: "No organization found" }, { status: 400 });
+    if (!organizationId || !orgRole?.role || !STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    // Load valid player IDs belonging to caller's organization to prevent cross-tenant writes
+    const { data: orgPlayers } = await adminSupabase
+      .from("players")
+      .select("id")
+      .eq("organization_id", organizationId);
+    const validPlayerIds = new Set((orgPlayers || []).map((p: any) => p.id));
 
     // Process each test result entry
     for (const entry of entries || []) {
       const { playerId, testId, testName, unit, value } = entry;
       if (!playerId || value == null) continue;
+      if (!validPlayerIds.has(playerId)) continue;
 
       // 1. Ensure test exists in physical_tests
       let testRecordId = testId;
