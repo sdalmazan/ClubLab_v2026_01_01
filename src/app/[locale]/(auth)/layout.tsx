@@ -12,42 +12,31 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[oklch(10%_0.02_265)] relative overflow-hidden">
+    <div
+      className="min-h-screen flex items-center justify-center bg-background relative overflow-hidden"
+      style={{
+        backgroundImage: "radial-gradient(rgba(255,255,255,0.035) 1px, transparent 1px)",
+        backgroundSize: "24px 24px",
+      }}
+    >
       {/* Top right language selector */}
       <div className="absolute top-4 right-4 z-50">
         <LanguageSelector />
       </div>
-      {/* Ambient glow */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 60% at 50% -10%, oklch(70%_0.18_162_/_0.12) 0%, transparent 70%)",
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 60% 50% at 100% 100%, oklch(62%_0.17_265_/_0.07) 0%, transparent 70%)",
-        }}
-      />
 
       {/* Content */}
-      <div className="relative z-10 w-full max-w-md px-4">
+      <div className="relative z-10 w-full max-w-md px-4 py-10">
         {/* Logo */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[oklch(70%_0.18_162)] to-[oklch(50%_0.16_162)] flex items-center justify-center shadow-lg shadow-[oklch(70%_0.18_162_/_0.3)] mb-4">
+        <div className="flex flex-col items-center mb-7">
+          <div className="h-10 w-10 rounded-lg bg-card border border-border flex items-center justify-center text-primary mb-3">
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
+              width="20"
+              height="20"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="white"
-              strokeWidth="2.5"
+              stroke="currentColor"
+              strokeWidth="2.2"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
@@ -60,11 +49,11 @@ export default function AuthLayout({
               <path d="m14 21 7-7" />
             </svg>
           </div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
+          <h1 className="text-lg font-semibold text-foreground tracking-tight">
             ClubLab
           </h1>
-          <p className="text-[oklch(57%_0.03_265)] text-xs font-medium tracking-widest uppercase mt-0.5">
-            Sports Management Platform
+          <p className="text-muted-foreground text-[11px] font-mono tracking-[0.18em] uppercase mt-0.5">
+            Sports Analytics Platform
           </p>
         </div>
 

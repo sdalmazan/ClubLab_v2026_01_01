@@ -1,25 +1,29 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import {
   HeartPulse,
   Activity,
-  CheckCircle2,
   ChevronRight,
   Scale,
   AlertTriangle,
   Search,
-  Filter,
   X,
   History,
   Lock,
   Clock,
-  Sparkles,
-  Calendar,
 } from "lucide-react";
-import { PlayerDailyCheckDetailModal } from "@/components/dashboard/PlayerDailyCheckDetailModal";
-import { TeamCheckinHistoryModal } from "@/components/dashboard/TeamCheckinHistoryModal";
 import { getSessionCheckinCheckoutWindow } from "@/services/playerTemporalStateService";
+
+const PlayerDailyCheckDetailModal = dynamic(
+  () => import("@/components/dashboard/PlayerDailyCheckDetailModal").then((m) => m.PlayerDailyCheckDetailModal),
+  { ssr: false }
+);
+const TeamCheckinHistoryModal = dynamic(
+  () => import("@/components/dashboard/TeamCheckinHistoryModal").then((m) => m.TeamCheckinHistoryModal),
+  { ssr: false }
+);
 
 interface InteractiveCheckinListProps {
   players: any[];
@@ -164,57 +168,57 @@ export function InteractiveCheckinList({
 
   // Build the label for the pending / non-completed tab
   const pendingTabLabel = isAnyWindowOpen
-    ? `⏳ Pendientes (${currentPendingCount})`
+    ? `Pendientes (${currentPendingCount})`
     : windowInfo.checkinStatus === "not_open"
-    ? `🔒 No Abiertos (${currentPendingCount})`
+    ? `No Abiertos (${currentPendingCount})`
     : windowInfo.checkinStatus === "no_session"
-    ? `🔒 Sin Sesión (${currentPendingCount})`
-    : `🔒 Cerrados (${currentPendingCount})`;
+    ? `Sin Sesión (${currentPendingCount})`
+    : `Cerrados (${currentPendingCount})`;
 
   return (
     <>
-      <div className="bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+      <div className="bg-card border border-border rounded-lg overflow-hidden">
         {/* Widget Header & Session Selector */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between px-4 py-3 border-b border-white/10 bg-white/[0.02] gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between px-4 py-3 border-b border-border gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-200 flex items-center gap-2">
-                <HeartPulse className="size-4 text-emerald-400" />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-foreground flex items-center gap-2">
+                <HeartPulse className="size-3.5 text-primary" />
                 Detalle Check-in y Check-out por Sesión
               </span>
 
               {/* Status Pill Indicator */}
               {windowInfo.checkinStatus === "open" ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                  <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-md border border-primary/25">
+                  <span className="size-1.5 rounded-full bg-primary" />
                   Check-in Abierto
                 </span>
               ) : windowInfo.checkinStatus === "not_open" ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full border border-white/10">
-                  <Lock className="size-2.5 text-slate-400" />
-                  Check-in Abre {windowInfo.checkinOpensAtLabel}
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-secondary px-2 py-0.5 rounded-md border border-border">
+                  <Lock className="size-2.5" />
+                  Abre {windowInfo.checkinOpensAtLabel}
                 </span>
               ) : windowInfo.checkinStatus === "no_session" ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-950 px-2 py-0.5 rounded-full border border-white/10">
-                  <Lock className="size-2.5 text-slate-500" />
-                  Sin Sesión Abierta Hoy
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-secondary px-2 py-0.5 rounded-md border border-border">
+                  <Lock className="size-2.5" />
+                  Sin Sesión Hoy
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-950 px-2 py-0.5 rounded-full border border-white/5">
-                  <Lock className="size-2.5 text-slate-500" />
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-secondary px-2 py-0.5 rounded-md border border-border">
+                  <Lock className="size-2.5" />
                   Check-in Cerrado
                 </span>
               )}
 
               {/* Check-out Pill Indicator */}
               {windowInfo.checkoutStatus === "open" && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded-full border border-sky-500/30">
-                  <span className="size-1.5 rounded-full bg-sky-400 animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-foreground bg-secondary px-2 py-0.5 rounded-md border border-border">
+                  <span className="size-1.5 rounded-full bg-foreground" />
                   Check-out Abierto
                 </span>
               )}
             </div>
-            <span className="text-[10px] text-slate-400 block mt-0.5">
+            <span className="text-[11px] text-muted-foreground block mt-0.5">
               Haz clic en cualquier futbolista para ver su ficha o accede al histórico completo
             </span>
           </div>
@@ -223,7 +227,7 @@ export function InteractiveCheckinList({
             {/* Historical Access Button */}
             <button
               onClick={() => setIsTeamHistoryOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary hover:bg-secondary/80 text-foreground border border-border rounded-md text-xs font-medium transition-colors cursor-pointer"
               title="Abrir historial de check-ins y check-outs de la plantilla"
             >
               <History className="size-3.5" />
@@ -235,7 +239,7 @@ export function InteractiveCheckinList({
               <select
                 value={activeSessionId}
                 onChange={(e) => handleSessionSelect(e.target.value)}
-                className="bg-slate-950 border border-white/15 text-white text-xs font-bold px-3 py-1.5 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+                className="bg-background border border-border text-foreground text-xs font-medium px-3 py-1.5 rounded-md focus:outline-none focus:border-primary cursor-pointer"
               >
                 <option value="all">Todas las Sesiones</option>
                 {validSessions.map((s: any) => (
@@ -246,27 +250,27 @@ export function InteractiveCheckinList({
               </select>
             )}
 
-            <span className="text-[10px] font-bold text-slate-300 bg-white/5 px-2.5 py-1 rounded-full border border-white/10 shrink-0">
-              {currentCheckinsCount} / {totalPlayers} Check-in ✓
+            <span className="text-[11px] font-mono tabular-nums text-muted-foreground bg-secondary px-2.5 py-1 rounded-md border border-border shrink-0">
+              {currentCheckinsCount}/{totalPlayers} Check-in
             </span>
           </div>
         </div>
 
         {/* Buscador por Nombre y Filtros de Estado */}
-        <div className="p-3 border-b border-white/10 bg-slate-950/40 flex flex-col sm:flex-row gap-2.5 items-center justify-between">
+        <div className="p-3 border-b border-border bg-background/40 flex flex-col sm:flex-row gap-2.5 items-center justify-between">
           <div className="relative w-full sm:w-64">
-            <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar por jugador o dorsal..."
-              className="w-full bg-slate-900 border border-white/10 rounded-xl pl-9 pr-8 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-background border border-border rounded-md pl-9 pr-8 py-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 text-xs font-bold"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs font-medium cursor-pointer"
               >
                 <X className="size-3.5" />
               </button>
@@ -277,17 +281,17 @@ export function InteractiveCheckinList({
           <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
             {[
               { key: "all", label: `Todos (${totalPlayers})` },
-              { key: "checkin_done", label: `📋 Check-in (${currentCheckinsCount})` },
-              { key: "checkout_done", label: `🏁 Check-out (${currentCheckoutsCount})` },
+              { key: "checkin_done", label: `Check-in (${currentCheckinsCount})` },
+              { key: "checkout_done", label: `Check-out (${currentCheckoutsCount})` },
               { key: "pending", label: pendingTabLabel },
             ].map((tab) => (
               <button
                 key={tab.key}
                 onClick={() => setStatusFilter(tab.key as any)}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium font-mono tabular-nums transition-colors whitespace-nowrap cursor-pointer border ${
                   statusFilter === tab.key
-                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                    : "bg-white/5 text-slate-400 hover:bg-white/10 border border-white/5"
+                    ? "bg-primary/10 text-primary border-primary/30"
+                    : "bg-background text-muted-foreground hover:text-foreground hover:bg-white/[0.03] border-border"
                 }`}
               >
                 {tab.label}
@@ -297,12 +301,12 @@ export function InteractiveCheckinList({
         </div>
 
         {/* Player List */}
-        <div className="divide-y divide-white/5 max-h-80 overflow-y-auto">
+        <div className="divide-y divide-border max-h-80 overflow-y-auto">
           {filteredPlayers.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-400 space-y-1">
+            <div className="p-6 text-center text-xs text-muted-foreground space-y-1">
               <AlertTriangle className="size-5 text-amber-400 mx-auto" />
-              <p className="font-bold text-slate-300">No se encontraron futbolistas</p>
-              <p className="text-[11px] text-slate-500">Intenta cambiando el filtro de búsqueda o el estado seleccionado.</p>
+              <p className="font-medium text-foreground">No se encontraron futbolistas</p>
+              <p className="text-[11px]">Intenta cambiando el filtro de búsqueda o el estado seleccionado.</p>
             </div>
           ) : (
             filteredPlayers.map((player: any) => {
@@ -344,38 +348,36 @@ export function InteractiveCheckinList({
                       sessions: playerSessions,
                     });
                   }}
-                  className={`px-4 py-3 flex items-center justify-between gap-3 text-xs cursor-pointer transition-all hover:bg-slate-800/80 active:scale-[0.99] border-b border-white/[0.04] ${
-                    hasCheckin ? "" : "bg-white/[0.01]"
-                  }`}
+                  className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors hover:bg-white/[0.03]"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {jersey != null && (
-                      <span className="text-[10px] font-mono font-medium text-slate-500 w-6 shrink-0 text-right">#{jersey}</span>
+                      <span className="text-[11px] font-mono tabular-nums text-muted-foreground w-7 shrink-0 text-right">#{jersey}</span>
                     )}
-                    <span className={`font-bold truncate ${hasCheckin ? "text-slate-200" : "text-slate-400"}`}>
+                    <span className={`font-medium truncate ${hasCheckin ? "text-foreground" : "text-muted-foreground"}`}>
                       {playerName}
                     </span>
 
                     {/* Accurate Check-in State Badge */}
                     {!hasCheckin && (
                       checkinState === "pending" ? (
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-amber-400/90 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0 flex items-center gap-1">
+                        <span className="text-[10px] font-medium text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 shrink-0 flex items-center gap-1">
                           <Clock className="size-2.5" />
-                          Check-in Pendiente
+                          Pendiente
                         </span>
                       ) : checkinState === "not_open" ? (
-                        <span className="text-[9px] font-semibold text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded border border-white/10 shrink-0 flex items-center gap-1">
-                          <Lock className="size-2.5 text-slate-400" />
-                          Check-in No Abierto {windowInfo.checkinOpensAtLabel ? `(${windowInfo.checkinOpensAtLabel})` : ""}
+                        <span className="text-[10px] font-medium text-muted-foreground bg-secondary px-2 py-0.5 rounded-md border border-border shrink-0 flex items-center gap-1">
+                          <Lock className="size-2.5" />
+                          No abierto {windowInfo.checkinOpensAtLabel ? `(${windowInfo.checkinOpensAtLabel})` : ""}
                         </span>
                       ) : checkinState === "closed" ? (
-                        <span className="text-[9px] font-medium text-slate-500 bg-slate-950 px-2 py-0.5 rounded border border-white/5 shrink-0 flex items-center gap-1">
-                          <Lock className="size-2.5 text-slate-600" />
-                          Cerrado (Sin registro)
+                        <span className="text-[10px] font-medium text-muted-foreground bg-background px-2 py-0.5 rounded-md border border-border shrink-0 flex items-center gap-1">
+                          <Lock className="size-2.5" />
+                          Cerrado
                         </span>
                       ) : (
-                        <span className="text-[9px] font-medium text-slate-500 bg-slate-950 px-2 py-0.5 rounded border border-white/5 shrink-0">
-                          Sin sesión activa
+                        <span className="text-[10px] font-medium text-muted-foreground bg-background px-2 py-0.5 rounded-md border border-border shrink-0">
+                          Sin sesión
                         </span>
                       )
                     )}
@@ -384,8 +386,8 @@ export function InteractiveCheckinList({
                   <div className="flex items-center gap-2 shrink-0">
                     {/* Sleep */}
                     {hasCheckin && (
-                      <span className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400 font-medium" title="Calidad de Sueño">
-                        <Activity className="size-3.5 text-slate-400" />
+                      <span className="hidden sm:flex items-center gap-1 text-[11px] font-mono tabular-nums text-muted-foreground" title="Calidad de Sueño">
+                        <Activity className="size-3" />
                         {w.sleep_quality ?? "–"}/5
                       </span>
                     )}
@@ -393,16 +395,16 @@ export function InteractiveCheckinList({
                     {/* Fatigue */}
                     {hasCheckin && (
                       <span
-                        className={`flex items-center gap-1 text-[11px] font-semibold ${
+                        className={`flex items-center gap-1 text-[11px] font-mono font-medium tabular-nums ${
                           (w.fatigue ?? 0) >= 4
-                            ? "text-rose-400/90"
+                            ? "text-destructive"
                             : (w.fatigue ?? 0) >= 3
-                            ? "text-amber-400/90"
-                            : "text-slate-300"
+                            ? "text-amber-400"
+                            : "text-foreground"
                         }`}
                         title="Nivel de Fatiga"
                       >
-                        <HeartPulse className="size-3.5" />
+                        <HeartPulse className="size-3" />
                         {w.fatigue ?? "–"}/5
                       </span>
                     )}
@@ -410,46 +412,43 @@ export function InteractiveCheckinList({
                     {/* Discomfort */}
                     {hasCheckin && w.has_discomfort && (
                       <span
-                        className="text-[9px] font-bold text-rose-300 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20 truncate max-w-[110px]"
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-destructive bg-destructive/10 px-2 py-0.5 rounded-md border border-destructive/20 truncate max-w-[120px]"
                         title={w.discomfort_body_part || "Molestia"}
                       >
-                        ⚠ {w.discomfort_body_part || "Molestia"}
+                        <AlertTriangle className="size-2.5 shrink-0" />
+                        <span className="truncate">{w.discomfort_body_part || "Molestia"}</span>
                       </span>
                     )}
 
                     {/* WEIGHT BADGE */}
                     {hasWeight ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-300 bg-slate-800/80 px-2.5 py-0.5 rounded-full border border-white/10" title={`Peso registrado: ${w.weight_kg} kg`}>
-                        <Scale className="size-3 text-emerald-400/90" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono tabular-nums text-foreground bg-secondary px-2 py-0.5 rounded-md border border-border" title={`Peso registrado: ${w.weight_kg} kg`}>
+                        <Scale className="size-3 text-primary" />
                         <span>{w.weight_kg} kg</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[9px] font-medium text-slate-400 bg-slate-950 px-2 py-0.5 rounded-full border border-white/5" title="Sin peso registrado en báscula">
-                        <Scale className="size-3 text-slate-500" />
-                        <span>Sin peso</span>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-background px-2 py-0.5 rounded-md border border-border" title="Sin peso registrado en báscula">
+                        <Scale className="size-3 opacity-50" />
+                        <span>—</span>
                       </span>
                     )}
 
                     {/* Checkout RPE */}
                     {hasCheckout ? (
-                      <span className="text-[9px] font-bold text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded border border-sky-500/30 shrink-0">
+                      <span className="text-[10px] font-mono font-medium tabular-nums text-foreground bg-secondary px-2 py-0.5 rounded-md border border-border shrink-0">
                         RPE {r.rpe}
                       </span>
                     ) : (
                       checkoutState === "pending" ? (
-                        <span className="text-[9px] font-semibold text-amber-400/90 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0">
-                          RPE Pendiente
-                        </span>
-                      ) : checkoutState === "not_open" ? (
-                        <span className="text-[9px] font-mono text-slate-500 shrink-0" title="Check-out aún no abierto">
-                          RPE No abierto
+                        <span className="text-[10px] font-medium text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 shrink-0">
+                          RPE pend.
                         </span>
                       ) : (
-                        <span className="text-[9px] font-mono text-slate-600 shrink-0">RPE —</span>
+                        <span className="text-[10px] font-mono tabular-nums text-muted-foreground/60 shrink-0">RPE —</span>
                       )
                     )}
 
-                    <ChevronRight className="size-3.5 text-slate-500 shrink-0" />
+                    <ChevronRight className="size-3.5 text-muted-foreground shrink-0" />
                   </div>
                 </div>
               );

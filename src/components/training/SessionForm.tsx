@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   CalendarDays,
@@ -36,13 +37,21 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { PitchGridSelector } from "./PitchGridSelector";
 import { EquipmentSelector } from "./EquipmentSelector";
 import { GroupPlanner } from "./GroupPlanner";
-import { MatchGamePlan } from "./MatchGamePlan";
 import { FieldMap } from "@/components/players/FieldMap";
 import { SessionPrintReport } from "./SessionPrintReport";
 import { TestSessionGrid } from "./TestSessionGrid";
 import { TacticalSvgRenderer, hasWhiteboardData } from "./print/TacticalSvgRenderer";
 import { prepareAndPrintDocument } from "@/lib/printUtils";
-import { TaskWhiteboard, type WhiteboardData } from "./TaskWhiteboard";
+import type { WhiteboardData } from "./TaskWhiteboard";
+
+const MatchGamePlan = dynamic(
+  () => import("./MatchGamePlan").then((m) => m.MatchGamePlan),
+  { ssr: false, loading: () => <div className="p-6 text-xs text-muted-foreground">Cargando plan de partido...</div> }
+);
+const TaskWhiteboard = dynamic(
+  () => import("./TaskWhiteboard").then((m) => m.TaskWhiteboard),
+  { ssr: false, loading: () => <div className="p-6 text-xs text-muted-foreground">Cargando pizarra táctica...</div> }
+);
 import { TacticalConceptsSelector } from "./TacticalConceptsSelector";
 import { MuscleGroupsSelector } from "./MuscleGroupsSelector";
 import { TACTICAL_CONCEPTS, MUSCLE_GROUPS } from "@/lib/exercise-taxonomy";

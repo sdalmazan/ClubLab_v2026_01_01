@@ -1,11 +1,25 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { PerformanceSubNav } from "@/components/performance/PerformanceSubNav";
-import { ExportDataModal } from "@/components/performance/ExportDataModal";
-import { PlayerDailyCheckDetailModal } from "@/components/dashboard/PlayerDailyCheckDetailModal";
-import { WimuGpsImportModal } from "@/components/performance/WimuGpsImportModal";
-import { GpsAnalysisDashboard } from "@/components/performance/GpsAnalysisDashboard";
+
+const ExportDataModal = dynamic(
+  () => import("@/components/performance/ExportDataModal").then((m) => m.ExportDataModal),
+  { ssr: false }
+);
+const PlayerDailyCheckDetailModal = dynamic(
+  () => import("@/components/dashboard/PlayerDailyCheckDetailModal").then((m) => m.PlayerDailyCheckDetailModal),
+  { ssr: false }
+);
+const WimuGpsImportModal = dynamic(
+  () => import("@/components/performance/WimuGpsImportModal").then((m) => m.WimuGpsImportModal),
+  { ssr: false }
+);
+const GpsAnalysisDashboard = dynamic(
+  () => import("@/components/performance/GpsAnalysisDashboard").then((m) => m.GpsAnalysisDashboard),
+  { ssr: false, loading: () => <div className="p-6 text-xs text-muted-foreground">Cargando análisis GPS...</div> }
+);
 import { 
   Activity, 
   Flame, 

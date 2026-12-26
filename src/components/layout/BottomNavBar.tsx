@@ -179,21 +179,21 @@ function SubMenuSheet({ tab, user, isOpen, onClose, t, isActive }: SubMenuSheetP
         ref={sheetRef}
         className={cn(
           "fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-2 right-2 z-50",
-          "rounded-2xl border border-white/10 bg-[oklch(13%_0.03_265/0.95)] backdrop-blur-xl",
-          "shadow-2xl shadow-black/80 p-3 md:hidden",
+          "rounded-xl border border-border bg-card/98 backdrop-blur-md",
+          "shadow-lg shadow-black/50 p-3 md:hidden",
           "animate-in fade-in slide-in-from-bottom-2 duration-200"
         )}
         role="dialog"
         aria-label={`Menú ${t(tab.labelKey as any)}`}
       >
         {/* Sheet header */}
-        <div className="flex items-center justify-between px-1 pb-2 mb-1 border-b border-white/[0.06]">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+        <div className="flex items-center justify-between px-1 pb-2 mb-1 border-b border-border">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
             {t(tab.labelKey as any)}
           </span>
           <button
             onClick={onClose}
-            className="h-6 w-6 flex items-center justify-center rounded-lg text-slate-500 hover:text-white hover:bg-white/5 transition-colors"
+            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-white/[0.04] transition-colors"
             aria-label="Cerrar menú"
           >
             <X className="h-3.5 w-3.5" />
@@ -210,10 +210,10 @@ function SubMenuSheet({ tab, user, isOpen, onClose, t, isActive }: SubMenuSheetP
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all",
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
                   active
-                    ? "bg-primary/10 text-primary border border-primary/20"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    ? "bg-white/[0.05] text-foreground border border-primary/30"
+                    : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -279,20 +279,20 @@ function MoreSheet({ user, isOpen, onClose, t, isActive }: MoreSheetProps) {
         ref={sheetRef}
         className={cn(
           "fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-2 right-2 z-50",
-          "rounded-2xl border border-white/10 bg-[oklch(13%_0.03_265/0.95)] backdrop-blur-xl",
-          "shadow-2xl shadow-black/80 p-3 md:hidden",
+          "rounded-xl border border-border bg-card/98 backdrop-blur-md",
+          "shadow-lg shadow-black/50 p-3 md:hidden",
           "animate-in fade-in slide-in-from-bottom-2 duration-200"
         )}
         role="dialog"
         aria-label="Más opciones"
       >
-        <div className="flex items-center justify-between px-1 pb-2 mb-1 border-b border-white/[0.06]">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+        <div className="flex items-center justify-between px-1 pb-2 mb-1 border-b border-border">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
             Más opciones
           </span>
           <button
             onClick={onClose}
-            className="h-6 w-6 flex items-center justify-center rounded-lg text-slate-500 hover:text-white hover:bg-white/5 transition-colors"
+            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-white/[0.04] transition-colors"
             aria-label="Cerrar menú"
           >
             <X className="h-3.5 w-3.5" />
@@ -307,10 +307,10 @@ function MoreSheet({ user, isOpen, onClose, t, isActive }: MoreSheetProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all",
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
                   active
-                    ? "bg-primary/10 text-primary border border-primary/20"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    ? "bg-white/[0.05] text-foreground border border-primary/30"
+                    : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -399,8 +399,8 @@ export function BottomNavBar({ user }: BottomNavBarProps) {
       <nav
         className={cn(
           "fixed bottom-0 left-0 right-0 z-50 md:hidden",
-          "h-16 border-t border-white/[0.06]",
-          "bg-[oklch(10%_0.02_265/0.92)] backdrop-blur-xl",
+          "h-16 border-t border-border",
+          "bg-background/95 backdrop-blur-md",
           "pb-[env(safe-area-inset-bottom)]",
           "flex items-center"
         )}
@@ -417,12 +417,12 @@ export function BottomNavBar({ user }: BottomNavBarProps) {
               <div className="flex flex-col items-center gap-0.5 min-w-0">
                 <div
                   className={cn(
-                    "relative flex h-8 w-8 items-center justify-center rounded-xl transition-all duration-200",
+                    "relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
                     groupActive
-                      ? "bg-primary/15"
+                      ? "bg-white/[0.06]"
                       : isOpen
-                      ? "bg-white/10"
-                      : "hover:bg-white/5"
+                      ? "bg-white/[0.06]"
+                      : "hover:bg-white/[0.04]"
                   )}
                 >
                   <Icon
@@ -494,8 +494,8 @@ export function BottomNavBar({ user }: BottomNavBarProps) {
             <div className="flex flex-col items-center gap-0.5">
               <div
                 className={cn(
-                  "flex h-8 w-8 items-center justify-center rounded-xl transition-all duration-200",
-                  moreOpen ? "bg-white/10" : "hover:bg-white/5"
+                  "flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                  moreOpen ? "bg-white/[0.06]" : "hover:bg-white/[0.04]"
                 )}
               >
                 {moreOpen ? (

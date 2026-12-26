@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -14,22 +15,19 @@ import {
   Clock,
   Send,
   UserCheck,
-  UserX,
-  Sparkles,
-  ShieldAlert,
-  ClipboardList,
-  Filter,
-  Check,
-  Search,
-  MessageSquare,
   History,
-  Lock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-import { PlayerDailyCheckDetailModal } from "@/components/dashboard/PlayerDailyCheckDetailModal";
-import { TeamCheckinHistoryModal } from "@/components/dashboard/TeamCheckinHistoryModal";
 import { getSessionCheckinCheckoutWindow } from "@/services/playerTemporalStateService";
+
+const PlayerDailyCheckDetailModal = dynamic(
+  () => import("@/components/dashboard/PlayerDailyCheckDetailModal").then((m) => m.PlayerDailyCheckDetailModal),
+  { ssr: false }
+);
+const TeamCheckinHistoryModal = dynamic(
+  () => import("@/components/dashboard/TeamCheckinHistoryModal").then((m) => m.TeamCheckinHistoryModal),
+  { ssr: false }
+);
 
 interface CoachMobileViewProps {
   clubName: string;
@@ -106,79 +104,76 @@ export function CoachMobileView({
     const title = todaySession.title || "Sesión de Entrenamiento";
     const notes = todaySession.notes ? `\n📌 Indicaciones: ${todaySession.notes}` : "";
     return encodeURIComponent(
-      `⚽ *${clubName.toUpperCase()} — CONVOCATORIA DE HOY*\n` +
-      `📅 Fecha: ${new Date().toLocaleDateString("es-ES")}\n` +
-      `📋 Plan: ${title}${notes}\n\n` +
-      `💪 ¡Puntualidad y máxima concentración equipo!`
+      `${clubName.toUpperCase()} — CONVOCATORIA DE HOY\n` +
+      `Fecha: ${new Date().toLocaleDateString("es-ES")}\n` +
+      `Plan: ${title}${todaySession.notes ? `\nIndicaciones: ${todaySession.notes}` : ""}`
     );
   };
 
   return (
     <div className="md:hidden space-y-4 pb-20 animate-fade-in font-sans">
       {/* ── MOBILE HEADER BANNER ── */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950/40 p-4 border border-emerald-500/20 shadow-2xl">
-        <div className="absolute top-0 right-0 -mr-6 -mt-6 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-        
-        <div className="flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                Hub Móvil de Entrenador
+      <div className="rounded-lg bg-card border border-border overflow-hidden">
+        <div className="p-4 flex items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+              <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                Hub Entrenador
               </span>
             </div>
-            <h1 className="text-xl font-black text-white tracking-tight">{clubName}</h1>
-            <p className="text-xs text-slate-400 font-medium flex items-center gap-1.5">
-              <span>{roleLabel}</span>
-              <span>•</span>
-              <span className="text-emerald-400 font-semibold">{availabilityRate}% plantilla lista</span>
+            <h1 className="text-lg font-semibold text-foreground tracking-tight truncate">{clubName}</h1>
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+              <span className="truncate">{roleLabel}</span>
+              <span>·</span>
+              <span className="text-primary font-mono tabular-nums">{availabilityRate}% lista</span>
             </p>
           </div>
 
-          <div className="flex flex-col items-end gap-1.5">
+          <div className="flex flex-col items-end gap-1 shrink-0">
             <Link
               href="/training/new"
-              className="flex items-center gap-1 bg-emerald-500 text-slate-950 px-3 py-1.5 rounded-xl font-bold text-xs shadow-lg shadow-emerald-500/20 active:scale-95 transition-all"
+              className="flex items-center gap-1 bg-primary text-primary-foreground px-3 py-1.5 rounded-md font-medium text-xs transition-opacity hover:opacity-90"
             >
               <Plus className="size-3.5" />
               <span>Sesión</span>
             </Link>
-            <span className="text-[10px] text-slate-400 font-medium">
-              {totalPlayers} futbolistas
+            <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
+              {totalPlayers} jugadores
             </span>
           </div>
         </div>
 
         {/* Quick KPI Strip */}
-        <div className="grid grid-cols-4 gap-2 mt-4 pt-3 border-t border-white/10 text-center">
-          <div className="bg-white/5 rounded-xl p-2 border border-white/5">
-            <span className="block text-xs font-black text-white">{availableCount}</span>
-            <span className="text-[9px] font-bold uppercase text-emerald-400">Listos</span>
+        <div className="grid grid-cols-4 border-t border-border divide-x divide-border text-center bg-background/40">
+          <div className="py-2.5 px-1">
+            <span className="block text-sm font-mono font-semibold tabular-nums text-foreground">{availableCount}</span>
+            <span className="text-[9px] font-medium uppercase tracking-wider text-primary">Listos</span>
           </div>
-          <div className="bg-white/5 rounded-xl p-2 border border-white/5">
-            <span className="block text-xs font-black text-white">{injuredCount + readaptCount}</span>
-            <span className="text-[9px] font-bold uppercase text-amber-400">Bajas</span>
+          <div className="py-2.5 px-1">
+            <span className="block text-sm font-mono font-semibold tabular-nums text-foreground">{injuredCount + readaptCount}</span>
+            <span className="text-[9px] font-medium uppercase tracking-wider text-amber-400">Bajas</span>
           </div>
-          <div className="bg-white/5 rounded-xl p-2 border border-white/5">
-            <span className="block text-xs font-black text-white">{fatiguedCount}</span>
-            <span className="text-[9px] font-bold uppercase text-yellow-400">Fatiga</span>
+          <div className="py-2.5 px-1">
+            <span className="block text-sm font-mono font-semibold tabular-nums text-foreground">{fatiguedCount}</span>
+            <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">Fatiga</span>
           </div>
-          <div className="bg-white/5 rounded-xl p-2 border border-white/5">
-            <span className="block text-xs font-black text-white">{completedCheckinsCount}/{totalPlayers}</span>
-            <span className="text-[9px] font-bold uppercase text-sky-400">Check-in</span>
+          <div className="py-2.5 px-1">
+            <span className="block text-sm font-mono font-semibold tabular-nums text-foreground">{completedCheckinsCount}/{totalPlayers}</span>
+            <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">Check-in</span>
           </div>
         </div>
       </div>
 
       {/* ── MOBILE NAVIGATION SEGMENT TABS ── */}
-      <div className="flex items-center justify-between p-1 bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-xl">
+      <div className="grid grid-cols-4 gap-1 p-1 bg-muted border border-border rounded-lg">
         <button
           onClick={() => setActiveTab("today")}
           className={cn(
-            "flex-1 py-2 rounded-lg text-xs font-extrabold transition-all text-center flex items-center justify-center gap-1.5",
+            "py-2 rounded-md text-[11px] font-medium transition-colors text-center flex items-center justify-center gap-1 cursor-pointer",
             activeTab === "today"
-              ? "bg-emerald-500 text-slate-950 shadow-lg"
-              : "text-slate-400 hover:text-white"
+              ? "bg-card text-foreground border border-border"
+              : "text-muted-foreground hover:text-foreground border border-transparent"
           )}
         >
           <CalendarDays className="size-3.5" />
@@ -188,16 +183,16 @@ export function CoachMobileView({
         <button
           onClick={() => setActiveTab("checkin")}
           className={cn(
-            "flex-1 py-2 rounded-lg text-xs font-extrabold transition-all text-center flex items-center justify-center gap-1.5 relative",
+            "py-2 rounded-md text-[11px] font-medium transition-colors text-center flex items-center justify-center gap-1 cursor-pointer",
             activeTab === "checkin"
-              ? "bg-emerald-500 text-slate-950 shadow-lg"
-              : "text-slate-400 hover:text-white"
+              ? "bg-card text-foreground border border-border"
+              : "text-muted-foreground hover:text-foreground border border-transparent"
           )}
         >
           <Activity className="size-3.5" />
           <span>Control</span>
           {pendingCheckinCount > 0 && (
-            <span className="ml-0.5 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950">
+            <span className="text-[9px] font-mono tabular-nums px-1 rounded bg-amber-500/20 text-amber-400">
               {pendingCheckinCount}
             </span>
           )}
@@ -206,10 +201,10 @@ export function CoachMobileView({
         <button
           onClick={() => setActiveTab("squad")}
           className={cn(
-            "flex-1 py-2 rounded-lg text-xs font-extrabold transition-all text-center flex items-center justify-center gap-1.5",
+            "py-2 rounded-md text-[11px] font-medium transition-colors text-center flex items-center justify-center gap-1 cursor-pointer",
             activeTab === "squad"
-              ? "bg-emerald-500 text-slate-950 shadow-lg"
-              : "text-slate-400 hover:text-white"
+              ? "bg-card text-foreground border border-border"
+              : "text-muted-foreground hover:text-foreground border border-transparent"
           )}
         >
           <Users className="size-3.5" />
@@ -219,16 +214,16 @@ export function CoachMobileView({
         <button
           onClick={() => setActiveTab("medical")}
           className={cn(
-            "flex-1 py-2 rounded-lg text-xs font-extrabold transition-all text-center flex items-center justify-center gap-1.5 relative",
+            "py-2 rounded-md text-[11px] font-medium transition-colors text-center flex items-center justify-center gap-1 cursor-pointer",
             activeTab === "medical"
-              ? "bg-emerald-500 text-slate-950 shadow-lg"
-              : "text-slate-400 hover:text-white"
+              ? "bg-card text-foreground border border-border"
+              : "text-muted-foreground hover:text-foreground border border-transparent"
           )}
         >
           <HeartPulse className="size-3.5" />
           <span>Médico</span>
           {injuredCount > 0 && (
-            <span className="ml-0.5 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-destructive text-white">
+            <span className="text-[9px] font-mono tabular-nums px-1 rounded bg-destructive/20 text-destructive">
               {injuredCount}
             </span>
           )}
@@ -237,12 +232,12 @@ export function CoachMobileView({
 
       {/* ── TAB CONTENT 1: HOY (TODAY) ── */}
       {activeTab === "today" && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Today's Main Card */}
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 space-y-3 shadow-xl">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <div className="flex items-center gap-1.5 font-bold">
-                <Clock className="size-4 text-emerald-400" />
+          <div className="bg-card border border-border rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center gap-1.5 font-medium">
+                <Clock className="size-3.5 text-primary" />
                 <span>
                   {new Date().toLocaleDateString("es-ES", {
                     weekday: "long",
@@ -251,34 +246,34 @@ export function CoachMobileView({
                   })}
                 </span>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {todaySession ? todaySession.session_type : "Descanso / Preparación"}
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wider bg-secondary text-foreground border border-border">
+                {todaySession ? todaySession.session_type : "Descanso"}
               </span>
             </div>
 
             {todaySession ? (
               <div className="space-y-3 pt-1">
                 <div>
-                  <h3 className="text-base font-black text-white">{todaySession.title || "Sesión de Hoy"}</h3>
+                  <h3 className="text-sm font-semibold text-foreground">{todaySession.title || "Sesión de Hoy"}</h3>
                   {todaySession.notes && (
-                    <p className="text-xs text-slate-300 mt-1 line-clamp-2">{todaySession.notes}</p>
+                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{todaySession.notes}</p>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+                <div className="flex items-center gap-2 pt-2 border-t border-border">
                   <button
                     onClick={() => setAttendanceModalOpen(true)}
-                    className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 py-2.5 rounded-xl font-black text-xs shadow-lg active:scale-95 transition-all"
+                    className="flex-1 flex items-center justify-center gap-1.5 bg-primary hover:opacity-90 text-primary-foreground py-2 rounded-md font-medium text-xs transition-opacity cursor-pointer"
                   >
-                    <UserCheck className="size-4" />
-                    <span>Pasar Lista Rápidamente</span>
+                    <UserCheck className="size-3.5" />
+                    <span>Pasar Lista</span>
                   </button>
 
                   <a
                     href={`https://wa.me/?text=${getShareWhatsAppText()}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-center p-2.5 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-400 rounded-xl border border-emerald-500/40 active:scale-95 transition-all"
+                    className="flex items-center justify-center p-2 bg-secondary hover:bg-secondary/80 text-foreground rounded-md border border-border transition-colors"
                     title="Compartir Convocatoria por WhatsApp"
                   >
                     <Send className="size-4" />
@@ -287,10 +282,10 @@ export function CoachMobileView({
               </div>
             ) : (
               <div className="py-4 text-center space-y-3">
-                <p className="text-xs text-slate-400">Sin sesión agendada para el día de hoy.</p>
+                <p className="text-xs text-muted-foreground">Sin sesión agendada para el día de hoy.</p>
                 <Link
                   href="/training/new"
-                  className="inline-flex items-center gap-1.5 bg-white/10 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-white/20 transition-all"
+                  className="inline-flex items-center gap-1.5 bg-secondary text-foreground border border-border px-4 py-2 rounded-md text-xs font-medium hover:bg-secondary/80 transition-colors"
                 >
                   <Plus className="size-3.5" />
                   <span>Crear Sesión para Hoy</span>
@@ -300,72 +295,72 @@ export function CoachMobileView({
           </div>
 
           {/* Quick Actions Grid */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Link
               href="/training"
-              className="bg-slate-900/80 border border-white/10 hover:border-emerald-500/40 rounded-xl p-3 flex items-center gap-3 transition-all"
+              className="bg-card border border-border hover:border-foreground/20 rounded-lg p-3 flex items-center gap-2.5 transition-colors"
             >
-              <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 shrink-0">
-                <CalendarDays className="size-5" />
+              <div className="p-2 rounded-md bg-secondary text-primary shrink-0">
+                <CalendarDays className="size-4" />
               </div>
               <div className="overflow-hidden">
-                <span className="block text-xs font-extrabold text-white truncate">Calendario</span>
-                <span className="text-[10px] text-slate-400 block truncate">Microciclo semanal</span>
+                <span className="block text-xs font-medium text-foreground truncate">Calendario</span>
+                <span className="text-[10px] text-muted-foreground block truncate">Microciclo semanal</span>
               </div>
             </Link>
 
             <Link
               href="/performance/monitoring"
-              className="bg-slate-900/80 border border-white/10 hover:border-emerald-500/40 rounded-xl p-3 flex items-center gap-3 transition-all"
+              className="bg-card border border-border hover:border-foreground/20 rounded-lg p-3 flex items-center gap-2.5 transition-colors"
             >
-              <div className="p-2 rounded-lg bg-sky-500/20 text-sky-400 shrink-0">
-                <Activity className="size-5" />
+              <div className="p-2 rounded-md bg-secondary text-foreground shrink-0">
+                <Activity className="size-4" />
               </div>
               <div className="overflow-hidden">
-                <span className="block text-xs font-extrabold text-white truncate">Cargas & RPE</span>
-                <span className="text-[10px] text-slate-400 block truncate">Monitorización RPE</span>
+                <span className="block text-xs font-medium text-foreground truncate">Cargas & RPE</span>
+                <span className="text-[10px] text-muted-foreground block truncate">Monitorización RPE</span>
               </div>
             </Link>
 
             <Link
               href="/players"
-              className="bg-slate-900/80 border border-white/10 hover:border-emerald-500/40 rounded-xl p-3 flex items-center gap-3 transition-all"
+              className="bg-card border border-border hover:border-foreground/20 rounded-lg p-3 flex items-center gap-2.5 transition-colors"
             >
-              <div className="p-2 rounded-lg bg-purple-500/20 text-purple-400 shrink-0">
-                <Users className="size-5" />
+              <div className="p-2 rounded-md bg-secondary text-foreground shrink-0">
+                <Users className="size-4" />
               </div>
               <div className="overflow-hidden">
-                <span className="block text-xs font-extrabold text-white truncate">Plantilla</span>
-                <span className="text-[10px] text-slate-400 block truncate">Fichas de futbolistas</span>
+                <span className="block text-xs font-medium text-foreground truncate">Plantilla</span>
+                <span className="text-[10px] text-muted-foreground block truncate">Fichas de futbolistas</span>
               </div>
             </Link>
 
             <Link
               href="/injuries"
-              className="bg-slate-900/80 border border-white/10 hover:border-emerald-500/40 rounded-xl p-3 flex items-center gap-3 transition-all"
+              className="bg-card border border-border hover:border-foreground/20 rounded-lg p-3 flex items-center gap-2.5 transition-colors"
             >
-              <div className="p-2 rounded-lg bg-amber-500/20 text-amber-400 shrink-0">
-                <HeartPulse className="size-5" />
+              <div className="p-2 rounded-md bg-secondary text-amber-400 shrink-0">
+                <HeartPulse className="size-4" />
               </div>
               <div className="overflow-hidden">
-                <span className="block text-xs font-extrabold text-white truncate">Enfermería</span>
-                <span className="text-[10px] text-slate-400 block truncate">Bajas y readaptación</span>
+                <span className="block text-xs font-medium text-foreground truncate">Enfermería</span>
+                <span className="text-[10px] text-muted-foreground block truncate">Bajas y readaptación</span>
               </div>
             </Link>
           </div>
 
           {/* Active Alerts */}
           {alertsList.length > 0 && (
-            <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4 space-y-2">
-              <div className="flex items-center gap-2 text-amber-400 text-xs font-black uppercase tracking-wider">
-                <AlertTriangle className="size-4 shrink-0" />
+            <div className="bg-card border border-amber-500/25 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-amber-400 text-[11px] font-semibold uppercase tracking-wider">
+                <AlertTriangle className="size-3.5 shrink-0" />
                 <span>Novedades del Día</span>
               </div>
-              <div className="space-y-2">
+              <div className="divide-y divide-border">
                 {alertsList.slice(0, 3).map((a) => (
-                  <div key={a.id} className="text-xs text-slate-300 flex items-center justify-between gap-2 border-b border-white/5 pb-2 last:border-0 last:pb-0">
+                  <div key={a.id} className="text-xs text-foreground flex items-center justify-between gap-2 py-2 first:pt-1 last:pb-0">
                     <span>{a.message}</span>
-                    <ChevronRight className="size-3 text-slate-500 shrink-0" />
+                    <ChevronRight className="size-3 text-muted-foreground shrink-0" />
                   </div>
                 ))}
               </div>
@@ -373,19 +368,19 @@ export function CoachMobileView({
           )}
 
           {/* Week sessions schedule */}
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+          <div className="bg-card border border-border rounded-lg overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Planificación Semanal
               </span>
-              <Link href="/training" className="text-[11px] text-emerald-400 font-bold hover:underline">
+              <Link href="/training" className="text-[11px] text-primary font-medium hover:underline">
                 Ver todo
               </Link>
             </div>
 
-            <div className="space-y-2">
+            <div className="divide-y divide-border">
               {weekSessions.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-2">Sin entrenamientos planificados esta semana.</p>
+                <p className="text-xs text-muted-foreground text-center py-4">Sin entrenamientos planificados esta semana.</p>
               ) : (
                 weekSessions.map((s) => {
                   const sDate = new Date(s.date + "T00:00:00");
@@ -398,20 +393,20 @@ export function CoachMobileView({
                       key={s.id}
                       href={`/training/${s.id}`}
                       className={cn(
-                        "flex items-center justify-between p-2.5 rounded-xl border text-xs transition-all",
+                        "flex items-center justify-between px-4 py-2.5 text-xs transition-colors",
                         isToday
-                          ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-300"
-                          : "bg-slate-950/40 border-white/5 text-slate-300 hover:bg-white/5"
+                          ? "bg-primary/5 text-foreground"
+                          : "text-foreground hover:bg-white/[0.03]"
                       )}
                     >
                       <div className="flex items-center gap-3">
                         <div className="w-8 text-center shrink-0">
-                          <span className="block text-[9px] uppercase font-bold text-slate-400">{dayName}</span>
-                          <span className="text-xs font-black">{dayNum}</span>
+                          <span className="block text-[9px] uppercase font-medium text-muted-foreground">{dayName}</span>
+                          <span className={cn("text-xs font-mono font-semibold tabular-nums", isToday ? "text-primary" : "text-foreground")}>{dayNum}</span>
                         </div>
-                        <span className="font-semibold line-clamp-1">{s.title || "Sesión"}</span>
+                        <span className="font-medium line-clamp-1">{s.title || "Sesión"}</span>
                       </div>
-                      <ChevronRight className="size-3.5 text-slate-500 shrink-0" />
+                      <ChevronRight className="size-3.5 text-muted-foreground shrink-0" />
                     </Link>
                   );
                 })
@@ -423,16 +418,16 @@ export function CoachMobileView({
 
       {/* ── TAB CONTENT 2: CHECKIN (CONTROL DE ASISTENCIA & SALUD) ── */}
       {activeTab === "checkin" && (
-        <div className="space-y-4">
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <div className="space-y-3">
+          <div className="bg-card border border-border rounded-lg p-4 space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h3 className="text-sm font-black text-white">Monitoreo Diario de Plantilla</h3>
-                <p className="text-[11px] text-slate-400">Estado de cuestionarios Pre-entreno (Wellness) y Post-entreno (RPE)</p>
+                <h3 className="text-sm font-semibold text-foreground">Monitoreo Diario</h3>
+                <p className="text-[11px] text-muted-foreground">Pre-entreno (Wellness) y Post-entreno (RPE)</p>
               </div>
               <button
                 onClick={() => setIsTeamHistoryOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-purple-500/20 text-purple-300 border border-purple-500/30 rounded-xl text-xs font-bold shrink-0 cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-secondary text-foreground border border-border rounded-md text-xs font-medium shrink-0 cursor-pointer hover:bg-secondary/80"
               >
                 <History className="size-3.5" />
                 <span>Histórico</span>
@@ -440,63 +435,63 @@ export function CoachMobileView({
             </div>
 
             {/* Check-in Wellness Status */}
-            <div className="bg-slate-950/80 border border-white/5 rounded-xl p-3.5 space-y-2">
+            <div className="space-y-2 pb-3 border-b border-border">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Check-in Pre-Entreno
                 </span>
-                <span className="text-xs font-black px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                  {completedCheckinsCount} / {totalPlayers} ({checkinPct}%)
+                <span className="text-xs font-mono tabular-nums text-foreground">
+                  {completedCheckinsCount}/{totalPlayers} ({checkinPct}%)
                 </span>
               </div>
-              <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden">
-                <div className="bg-emerald-400 h-full transition-all duration-500" style={{ width: `${checkinPct}%` }} />
+              <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
+                <div className="bg-primary h-full transition-all duration-300" style={{ width: `${checkinPct}%` }} />
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-muted-foreground">
                 {windowInfo.checkinStatus === "open"
                   ? (pendingCheckinCount === 0
-                    ? "✅ Todos los jugadores al día con su estado físico."
-                    : `⚠️ ${pendingCheckinCount} futbolistas pendientes de enviar el cuestionario.`)
+                    ? "Todos los jugadores al día con su estado físico."
+                    : `${pendingCheckinCount} futbolistas pendientes de enviar el cuestionario.`)
                   : windowInfo.checkinStatus === "not_open"
-                  ? `🔒 Check-in no abierto aún (Apertura a las ${windowInfo.checkinOpensAtLabel}).`
+                  ? `Check-in no abierto aún (Apertura a las ${windowInfo.checkinOpensAtLabel}).`
                   : windowInfo.checkinStatus === "closed"
-                  ? `🔒 Check-in cerrado para esta sesión (${completedCheckinsCount} registros completados).`
+                  ? `Check-in cerrado (${completedCheckinsCount} registros completados).`
                   : "Sin sesión activa hoy."}
               </p>
             </div>
 
             {/* Check-out RPE Status */}
-            <div className="bg-slate-950/80 border border-white/5 rounded-xl p-3.5 space-y-2">
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Check-out Post-Entreno (RPE)
                 </span>
-                <span className="text-xs font-black px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">
-                  {completedCheckoutsCount} / {totalPlayers} ({checkoutPct}%)
+                <span className="text-xs font-mono tabular-nums text-foreground">
+                  {completedCheckoutsCount}/{totalPlayers} ({checkoutPct}%)
                 </span>
               </div>
-              <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden">
-                <div className="bg-sky-400 h-full transition-all duration-500" style={{ width: `${checkoutPct}%` }} />
+              <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
+                <div className="bg-foreground/70 h-full transition-all duration-300" style={{ width: `${checkoutPct}%` }} />
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-muted-foreground">
                 {windowInfo.checkoutStatus === "open"
                   ? (pendingCheckoutCount === 0
-                    ? "✅ Valoración de RPE registrada por toda la plantilla."
-                    : `⏳ ${pendingCheckoutCount} futbolistas faltan por enviar la percepción de esfuerzo (RPE).`)
+                    ? "Valoración de RPE registrada por toda la plantilla."
+                    : `${pendingCheckoutCount} futbolistas faltan por enviar el RPE.`)
                   : windowInfo.checkoutStatus === "not_open"
-                  ? "🔒 Check-out no disponible aún (Se habilitará tras el entrenamiento)."
+                  ? "Check-out no disponible aún (se habilitará tras el entrenamiento)."
                   : windowInfo.checkoutStatus === "closed"
-                  ? `🔒 Check-out cerrado (${completedCheckoutsCount} valoraciones registradas).`
+                  ? `Check-out cerrado (${completedCheckoutsCount} valoraciones registradas).`
                   : "Sin sesión activa hoy."}
               </p>
             </div>
 
             {/* Per-player breakdown list */}
             <div className="space-y-2 pt-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300 block px-1">
-                Respuestas de la Plantilla Hoy (Clic para ver detalle)
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                Respuestas de hoy
               </span>
-              <div className="divide-y divide-white/5 bg-slate-950/60 rounded-xl border border-white/5 overflow-hidden">
+              <div className="divide-y divide-border bg-background/50 rounded-md border border-border overflow-hidden">
                 {players.map((p: any) => {
                   const w = p.latest_wellness;
                   const r = p.latest_rpe;
@@ -539,28 +534,26 @@ export function CoachMobileView({
                             sessions: playerSessions,
                           });
                         }}
-                        className={`px-3 py-2.5 flex items-center justify-between gap-2 text-xs cursor-pointer hover:bg-white/5 transition-colors ${
-                          hasCheckin ? "" : "bg-white/[0.02]"
-                        }`}
+                        className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs cursor-pointer hover:bg-white/[0.03] transition-colors"
                       >
                       <div className="flex items-center gap-2 min-w-0">
                         {jersey != null && (
-                          <span className="text-[10px] font-black text-slate-500 w-5 shrink-0 text-right">#{jersey}</span>
+                          <span className="text-[10px] font-mono tabular-nums text-muted-foreground w-5 shrink-0 text-right">#{jersey}</span>
                         )}
-                        <span className={`font-semibold truncate ${hasCheckin ? "text-slate-200" : "text-slate-400"}`}>
+                        <span className={`font-medium truncate ${hasCheckin ? "text-foreground" : "text-muted-foreground"}`}>
                           {pName}
                         </span>
                         {!hasCheckin && (
                           windowInfo.checkinStatus === "open" ? (
-                            <span className="text-[9px] font-bold uppercase text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0">
-                              Pendiente
+                            <span className="text-[9px] font-medium text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 shrink-0">
+                              Pend.
                             </span>
                           ) : windowInfo.checkinStatus === "not_open" ? (
-                            <span className="text-[9px] font-medium text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded border border-white/10 shrink-0">
+                            <span className="text-[9px] font-medium text-muted-foreground bg-secondary px-1.5 py-0.5 rounded border border-border shrink-0">
                               No abierto
                             </span>
                           ) : (
-                            <span className="text-[9px] font-medium text-slate-500 bg-slate-950 px-1.5 py-0.5 rounded border border-white/5 shrink-0">
+                            <span className="text-[9px] font-medium text-muted-foreground bg-background px-1.5 py-0.5 rounded border border-border shrink-0">
                               Cerrado
                             </span>
                           )
@@ -569,26 +562,27 @@ export function CoachMobileView({
 
                       {hasCheckin ? (
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className={`text-[10px] ${(w?.fatigue ?? 0) >= 4 ? "text-rose-400 font-bold" : "text-emerald-400"}`}>
-                            Fatiga: {w?.fatigue ?? "–"}/5
+                          <span className={`text-[10px] font-mono tabular-nums ${(w?.fatigue ?? 0) >= 4 ? "text-destructive font-medium" : "text-primary"}`}>
+                            F:{w?.fatigue ?? "–"}/5
                           </span>
                           {w?.has_discomfort && (
-                            <span className="text-[9px] font-bold text-rose-300 bg-rose-500/10 px-1.5 py-0.5 rounded">
-                              ⚠ {w.discomfort_body_part}
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                              <AlertTriangle className="size-2.5" />
+                              {w.discomfort_body_part}
                             </span>
                           )}
                           {hasCheckout ? (
-                            <span className="text-[9px] font-bold text-sky-300 bg-sky-500/10 px-1.5 py-0.5 rounded">
+                            <span className="text-[9px] font-mono tabular-nums text-foreground bg-secondary px-1.5 py-0.5 rounded border border-border">
                               RPE {r.rpe}
                             </span>
                           ) : (
-                            <span className="text-[9px] text-slate-600">RPE —</span>
+                            <span className="text-[9px] font-mono text-muted-foreground/60">RPE —</span>
                           )}
-                          <ChevronRight className="size-3.5 text-slate-500" />
+                          <ChevronRight className="size-3.5 text-muted-foreground" />
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1 shrink-0 text-[10px] text-slate-500">
-                          <span>Ver Ficha</span>
+                        <div className="flex items-center gap-1 shrink-0 text-[10px] text-muted-foreground">
+                          <span>Ver</span>
                           <ChevronRight className="size-3.5" />
                         </div>
                       )}
@@ -600,9 +594,9 @@ export function CoachMobileView({
 
             <Link
               href="/performance/monitoring"
-              className="w-full flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 py-2.5 rounded-xl text-xs font-black shadow-lg hover:bg-emerald-400 transition-all"
+              className="w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground py-2 rounded-md text-xs font-medium hover:opacity-90 transition-opacity"
             >
-              <Activity className="size-4" />
+              <Activity className="size-3.5" />
               <span>Ver Gráficas y Cargas Individuales</span>
             </Link>
           </div>
@@ -611,16 +605,16 @@ export function CoachMobileView({
 
       {/* ── TAB CONTENT 3: SQUAD (PLANTILLA) ── */}
       {activeTab === "squad" && (
-        <div className="space-y-4">
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 space-y-3">
+        <div className="space-y-3">
+          <div className="bg-card border border-border rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-white">Estado de Disponibilidad</h3>
-              <span className="text-xs font-bold text-slate-400">{players.length} jugadores</span>
+              <h3 className="text-sm font-semibold text-foreground">Estado de Disponibilidad</h3>
+              <span className="text-xs font-mono tabular-nums text-muted-foreground">{players.length} jugadores</span>
             </div>
 
-            <div className="divide-y divide-white/5">
+            <div className="divide-y divide-border">
               {players.length === 0 ? (
-                <p className="text-xs text-slate-400 py-3 text-center">Cargando futbolistas...</p>
+                <p className="text-xs text-muted-foreground py-3 text-center">Cargando futbolistas...</p>
               ) : (
                 players.slice(0, 15).map((p: any) => {
                   const isInjured = p.active_injury?.status === "active";
@@ -630,29 +624,29 @@ export function CoachMobileView({
                   return (
                     <div key={p.id} className="py-2.5 flex items-center justify-between text-xs">
                       <div className="space-y-0.5">
-                        <span className="font-bold text-white block">
+                        <span className="font-medium text-foreground block">
                           {p.first_name} {p.last_name}
                         </span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-muted-foreground font-mono">
                           {p.position || "Jugador"} {p.number ? `(#${p.number})` : ""}
                         </span>
                       </div>
 
                       <div>
                         {isInjured ? (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-destructive/20 text-red-400 border border-red-500/30">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-destructive/10 text-destructive border border-destructive/20">
                             Baja Médica
                           </span>
                         ) : isReadapt ? (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
                             Readaptación
                           </span>
                         ) : isFatigued ? (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-yellow-500/20 text-yellow-300 border border-yellow-500/30">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
                             Carga Alta
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-primary/10 text-primary border border-primary/25">
                             Disponible
                           </span>
                         )}
@@ -665,7 +659,7 @@ export function CoachMobileView({
 
             <Link
               href="/players"
-              className="w-full flex items-center justify-center gap-1.5 bg-white/10 text-white py-2 rounded-xl text-xs font-bold hover:bg-white/20 transition-all mt-2"
+              className="w-full flex items-center justify-center gap-1.5 bg-secondary text-foreground border border-border py-2 rounded-md text-xs font-medium hover:bg-secondary/80 transition-colors mt-2"
             >
               <span>Ver Plantilla Completa</span>
               <ChevronRight className="size-3.5" />
@@ -676,49 +670,49 @@ export function CoachMobileView({
 
       {/* ── TAB CONTENT 4: MEDICAL (ENFERMERÍA & BAJAS) ── */}
       {activeTab === "medical" && (
-        <div className="space-y-4">
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 space-y-3">
+        <div className="space-y-3">
+          <div className="bg-card border border-border rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-red-400 font-black text-xs uppercase tracking-wider">
+              <div className="flex items-center gap-2 text-destructive font-semibold text-xs uppercase tracking-wider">
                 <HeartPulse className="size-4" />
                 <span>Parte Médico Activo</span>
               </div>
-              <span className="text-xs font-bold text-slate-400">{injuredList.length} lesionados</span>
+              <span className="text-xs font-mono tabular-nums text-muted-foreground">{injuredList.length} lesionados</span>
             </div>
 
             {injuredList.length === 0 ? (
               <div className="py-6 text-center space-y-2">
-                <CheckCircle2 className="size-8 text-emerald-400 mx-auto" />
-                <p className="text-xs font-bold text-white">¡Plantilla 100% disponible!</p>
-                <p className="text-[11px] text-slate-400">No hay partes de baja ni readaptaciones en curso.</p>
+                <CheckCircle2 className="size-7 text-primary mx-auto" />
+                <p className="text-xs font-medium text-foreground">Plantilla 100% disponible</p>
+                <p className="text-[11px] text-muted-foreground">No hay partes de baja ni readaptaciones en curso.</p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-border border border-border rounded-md overflow-hidden bg-background/40">
                 {injuredList.map((p: any) => (
                   <div
                     key={p.id}
-                    className="p-3 bg-slate-950/80 border border-white/5 rounded-xl space-y-1.5"
+                    className="p-3 space-y-1"
                   >
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-white">
+                      <span className="font-medium text-foreground">
                         {p.first_name} {p.last_name}
                       </span>
                       <span
                         className={cn(
-                          "px-2 py-0.5 rounded text-[10px] font-bold",
+                          "px-2 py-0.5 rounded-md text-[10px] font-medium border",
                           p.active_injury?.status === "readaptation"
-                            ? "bg-amber-500/20 text-amber-300"
-                            : "bg-destructive/20 text-red-400"
+                            ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                            : "bg-destructive/10 text-destructive border-destructive/20"
                         )}
                       >
                         {p.active_injury?.status === "readaptation" ? "Readaptación" : "Baja Médica"}
                       </span>
                     </div>
 
-                    <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                    <div className="text-[11px] text-muted-foreground flex items-center justify-between">
                       <span>{p.active_injury?.body_part || "Enfermería"}</span>
                       {p.active_injury?.expected_return && (
-                        <span>Alta est.: {p.active_injury.expected_return}</span>
+                        <span className="font-mono tabular-nums">Alta est.: {p.active_injury.expected_return}</span>
                       )}
                     </div>
                   </div>
@@ -728,9 +722,9 @@ export function CoachMobileView({
 
             <Link
               href="/injuries"
-              className="w-full flex items-center justify-center gap-1.5 bg-emerald-500 text-slate-950 py-2.5 rounded-xl text-xs font-black shadow-lg hover:bg-emerald-400 transition-all"
+              className="w-full flex items-center justify-center gap-1.5 bg-primary text-primary-foreground py-2 rounded-md text-xs font-medium hover:opacity-90 transition-opacity"
             >
-              <span>Gestión de Enfermería y Readaptación</span>
+              <span>Gestión de Enfermería</span>
             </Link>
           </div>
         </div>
@@ -738,28 +732,28 @@ export function CoachMobileView({
 
       {/* ── QUICK ATTENDANCE MODAL (PASAR LISTA MÓVIL) ── */}
       {attendanceModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-slate-900 border border-white/10 w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 space-y-4 max-h-[85vh] flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-200">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-card border border-border w-full max-w-lg rounded-t-xl sm:rounded-lg p-4 space-y-4 max-h-[85vh] flex flex-col animate-in slide-in-from-bottom duration-200">
+            <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h3 className="text-sm font-black text-white">Control de Asistencia Móvil</h3>
-                <p className="text-[11px] text-slate-400">Marca la presencia del equipo en 1 toque</p>
+                <h3 className="text-sm font-semibold text-foreground">Control de Asistencia</h3>
+                <p className="text-[11px] text-muted-foreground">Marca la presencia del equipo en 1 toque</p>
               </div>
               <button
                 onClick={() => setAttendanceModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10"
+                className="text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-white/[0.04] cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1 divide-y divide-white/5">
+            <div className="flex-1 overflow-y-auto pr-1 divide-y divide-border">
               {players.map((p: any) => {
                 const currentStatus = attendanceState[p.id] || "present";
 
                 return (
-                  <div key={p.id} className="pt-2 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-white truncate max-w-[140px]">
+                  <div key={p.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground truncate max-w-[140px]">
                       {p.first_name} {p.last_name}
                     </span>
 
@@ -767,10 +761,10 @@ export function CoachMobileView({
                       <button
                         onClick={() => handleToggleAttendance(p.id, "present")}
                         className={cn(
-                          "px-2.5 py-1 rounded-lg text-[10px] font-black transition-all",
+                          "px-2.5 py-1 rounded-md text-[10px] font-medium transition-colors cursor-pointer",
                           currentStatus === "present"
-                            ? "bg-emerald-500 text-slate-950 shadow"
-                            : "bg-white/5 text-slate-400 hover:text-white"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-secondary text-muted-foreground hover:text-foreground"
                         )}
                       >
                         Presente
@@ -779,10 +773,10 @@ export function CoachMobileView({
                       <button
                         onClick={() => handleToggleAttendance(p.id, "absent")}
                         className={cn(
-                          "px-2.5 py-1 rounded-lg text-[10px] font-black transition-all",
+                          "px-2.5 py-1 rounded-md text-[10px] font-medium transition-colors cursor-pointer",
                           currentStatus === "absent"
-                            ? "bg-destructive text-white shadow"
-                            : "bg-white/5 text-slate-400 hover:text-white"
+                            ? "bg-destructive text-destructive-foreground"
+                            : "bg-secondary text-muted-foreground hover:text-foreground"
                         )}
                       >
                         Falta
@@ -791,10 +785,10 @@ export function CoachMobileView({
                       <button
                         onClick={() => handleToggleAttendance(p.id, "late")}
                         className={cn(
-                          "px-2.5 py-1 rounded-lg text-[10px] font-black transition-all",
+                          "px-2.5 py-1 rounded-md text-[10px] font-medium transition-colors cursor-pointer",
                           currentStatus === "late"
-                            ? "bg-amber-400 text-slate-950 shadow"
-                            : "bg-white/5 text-slate-400 hover:text-white"
+                            ? "bg-amber-500 text-zinc-950"
+                            : "bg-secondary text-muted-foreground hover:text-foreground"
                         )}
                       >
                         Retraso
@@ -805,10 +799,10 @@ export function CoachMobileView({
               })}
             </div>
 
-            <div className="pt-2 border-t border-white/10 flex items-center gap-2">
+            <div className="pt-2 border-t border-border flex items-center gap-2">
               <button
                 onClick={() => setAttendanceModalOpen(false)}
-                className="w-full bg-emerald-500 text-slate-950 py-2.5 rounded-xl font-black text-xs shadow-lg hover:bg-emerald-400 active:scale-95 transition-all"
+                className="w-full bg-primary text-primary-foreground py-2 rounded-md font-medium text-xs hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Guardar Registro de Asistencia
               </button>

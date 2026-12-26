@@ -121,30 +121,30 @@ function RegisterFormContent() {
   // Verification Pending View
   if (submittedEmail) {
     return (
-      <div className="bg-card rounded-lg border border-border p-8 animate-fade-in text-center space-y-5">
-        <div className="mx-auto w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-          <MailCheck className="h-7 w-7" />
+      <div className="bg-card rounded-lg border border-border p-6 sm:p-8 animate-fade-in text-center space-y-5">
+        <div className="mx-auto w-12 h-12 rounded-lg bg-primary/10 border border-primary/25 flex items-center justify-center text-primary">
+          <MailCheck className="h-6 w-6" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-white">¡Verifica tu correo electrónico!</h2>
-          <p className="text-sm text-slate-300 mt-2 max-w-md mx-auto leading-relaxed">
+          <h2 className="text-lg font-semibold text-foreground tracking-tight">Verifica tu correo electrónico</h2>
+          <p className="text-xs text-muted-foreground mt-2 max-w-md mx-auto leading-relaxed">
             Hemos enviado un correo de verificación a:
             <br />
-            <strong className="text-emerald-400 font-semibold text-base">{submittedEmail}</strong>
+            <strong className="text-foreground font-mono text-sm">{submittedEmail}</strong>
           </p>
         </div>
-        <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-400 text-left space-y-2">
-          <p className="font-semibold text-slate-300">Pasos para activar tu cuenta:</p>
-          <ol className="list-decimal list-inside space-y-1 text-slate-400">
+        <div className="p-4 rounded-md bg-background border border-border text-xs text-muted-foreground text-left space-y-2">
+          <p className="font-medium text-foreground">Pasos para activar tu cuenta:</p>
+          <ol className="list-decimal list-inside space-y-1">
             <li>Revisa tu bandeja de entrada (y la carpeta de SPAM).</li>
             <li>Haz clic en el enlace de confirmación en el email.</li>
             <li>Accederás directamente a tu perfil sin errores.</li>
           </ol>
         </div>
-        <div className="pt-2 flex justify-center">
+        <div className="pt-1 flex justify-center">
           <Link
             href="/login"
-            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold text-sm transition-all shadow-lg shadow-emerald-950/50"
+            className="w-full sm:w-auto px-6 py-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm transition-colors"
           >
             Ir al inicio de sesión
           </Link>
@@ -154,44 +154,44 @@ function RegisterFormContent() {
   }
 
   return (
-    <div className="bg-card rounded-2xl border border-border p-6 sm:p-8 animate-fade-in relative shadow-2xl">
+    <div className="bg-card rounded-lg border border-border p-6 sm:p-8 animate-fade-in relative">
       {tokenParam ? (
         <div className="space-y-4 mb-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-wider">
-            <MailCheck className="h-4 w-4" />
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-primary/10 border border-primary/25 text-primary text-[11px] font-medium uppercase tracking-wider">
+            <MailCheck className="h-3.5 w-3.5" />
             <span>Invitación Oficial de Club</span>
           </div>
           <div>
-            <h2 className="text-2xl font-black text-white tracking-tight">
-              Te han invitado a unirte a {invitationOrg || "SD Almazán"}
+            <h2 className="text-lg font-semibold text-foreground tracking-tight">
+              Te han invitado a unirte a {invitationOrg || "tu club"}
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              Crea tu contraseña y selecciona tu canal de notificaciones preferido para activar tu perfil.
+            <p className="text-xs text-muted-foreground mt-1">
+              Crea tu contraseña para activar tu perfil en la plataforma.
             </p>
           </div>
 
           {/* Tarjeta de Resumen de Invitación */}
-          <div className="p-4 rounded-2xl bg-slate-950/80 border border-emerald-500/30 space-y-3">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Club / Entidad</span>
-              <span className="text-xs font-extrabold text-white">{invitationOrg || "SD Almazán"}</span>
+          <div className="p-3.5 rounded-md bg-background border border-border space-y-2.5">
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Club / Entidad</span>
+              <span className="text-xs font-semibold text-foreground">{invitationOrg || "tu club"}</span>
             </div>
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rol Asignado</span>
-              <span className="text-xs font-black text-emerald-400 uppercase tracking-wider bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                {role === "player" ? "⚽ Jugador / Futbolista" : role === "head_coach" ? "🧢 Entrenador" : "📋 Staff"}
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Rol Asignado</span>
+              <span className="text-[11px] font-medium text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded-md border border-primary/25">
+                {role === "player" ? "Jugador" : role === "head_coach" ? "Entrenador" : "Staff"}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Correo de Alta</span>
-              <span className="text-xs font-medium text-slate-200">{email}</span>
+              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Correo de Alta</span>
+              <span className="text-xs font-mono text-foreground">{email}</span>
             </div>
           </div>
         </div>
       ) : (
         <div className="mb-6">
-          <h2 className="text-xl font-bold text-white">Crea tu cuenta</h2>
-          <p className="text-sm text-slate-400 mt-1">
+          <h2 className="text-lg font-semibold text-foreground tracking-tight">Crea tu cuenta</h2>
+          <p className="text-xs text-muted-foreground mt-1">
             Empieza a gestionar tu club con ClubLab
           </p>
         </div>
@@ -202,7 +202,7 @@ function RegisterFormContent() {
         <div className="space-y-1.5">
           <label
             htmlFor="register-name"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
             Nombre completo
           </label>
@@ -213,7 +213,7 @@ function RegisterFormContent() {
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
+            className="w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-colors"
             placeholder="Nombre Apellido"
           />
         </div>
@@ -221,71 +221,67 @@ function RegisterFormContent() {
         {/* Role Selection — Hidden if invited via token */}
         {!tokenParam && (
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
               ¿Cómo usarás ClubLab?
             </label>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => setRole("club_admin")}
-                className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center ${
+                className={`flex flex-col items-center justify-center p-3 rounded-md border transition-colors text-center cursor-pointer ${
                   role === "club_admin"
-                    ? "border-emerald-500 bg-emerald-500/10 text-white shadow-lg shadow-emerald-950/20"
-                    : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20 hover:text-slate-200"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                 }`}
               >
-                <Shield className="h-5 w-5 mb-1.5 text-emerald-500" />
-                <span className="text-xs font-bold block">Club / Academia</span>
-                <span className="text-[10px] text-slate-500 mt-0.5 leading-tight">Admin corporativo</span>
+                <Shield className="h-4 w-4 mb-1.5 text-primary" />
+                <span className="text-xs font-medium block">Club / Academia</span>
+                <span className="text-[10px] text-muted-foreground mt-0.5 leading-tight">Admin corporativo</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setRole("head_coach")}
-                className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center ${
+                className={`flex flex-col items-center justify-center p-3 rounded-md border transition-colors text-center cursor-pointer ${
                   role === "head_coach"
-                    ? "border-emerald-500 bg-emerald-500/10 text-white shadow-lg shadow-emerald-950/20"
-                    : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20 hover:text-slate-200"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                 }`}
               >
-                <UserCheck className="h-5 w-5 mb-1.5 text-emerald-500" />
-                <span className="text-xs font-bold block">Entrenador</span>
-                <span className="text-[10px] text-slate-500 mt-0.5 leading-tight">Uso individual</span>
+                <UserCheck className="h-4 w-4 mb-1.5 text-primary" />
+                <span className="text-xs font-medium block">Entrenador</span>
+                <span className="text-[10px] text-muted-foreground mt-0.5 leading-tight">Uso individual</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setRole("player")}
-                className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center ${
+                className={`flex flex-col items-center justify-center p-3 rounded-md border transition-colors text-center cursor-pointer ${
                   role === "player"
-                    ? "border-emerald-500 bg-emerald-500/10 text-white shadow-lg shadow-emerald-950/20"
-                    : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20 hover:text-slate-200"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                 }`}
               >
-                <User className="h-5 w-5 mb-1.5 text-emerald-500" />
-                <span className="text-xs font-bold block">Jugador</span>
-                <span className="text-[10px] text-slate-500 mt-0.5 leading-tight">Perfil personal</span>
+                <User className="h-4 w-4 mb-1.5 text-primary" />
+                <span className="text-xs font-medium block">Jugador</span>
+                <span className="text-[10px] text-muted-foreground mt-0.5 leading-tight">Perfil personal</span>
               </button>
             </div>
           </div>
         )}
 
         {/* Notification Channel Info (Email only) */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10">
+        <div className="space-y-1.5 p-3 rounded-md bg-background border border-border">
           <div className="flex items-center justify-between gap-2">
-            <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
+            <label className="text-[11px] font-medium text-foreground uppercase tracking-wider block">
               Verificación y Notificaciones
             </label>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              Correo Electrónico
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-secondary text-foreground border border-border">
+              Correo electrónico
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            La verificación de tu cuenta y las notificaciones del club se enviarán al correo electrónico que indiques abajo.
-          </p>
-          <p className="text-[10px] text-slate-500 flex items-center gap-1 pt-0.5">
-            <span>🛡️</span>
-            <span>Solo recibirás avisos indispensables de tu plantilla (convocatorias y alertas). Cero spam.</span>
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            La verificación de tu cuenta y las notificaciones del club se enviarán al correo electrónico indicado abajo. Solo recibirás avisos indispensables.
           </p>
         </div>
 
@@ -293,7 +289,7 @@ function RegisterFormContent() {
         <div className="space-y-1.5">
           <label
             htmlFor="register-email"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
             Correo electrónico
           </label>
@@ -304,7 +300,7 @@ function RegisterFormContent() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
+            className="w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-colors"
             placeholder="tu@email.com"
           />
         </div>
@@ -313,7 +309,7 @@ function RegisterFormContent() {
         <div className="space-y-1.5">
           <label
             htmlFor="register-password"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
             Contraseña
           </label>
@@ -325,33 +321,33 @@ function RegisterFormContent() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
+            className="w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-colors"
             placeholder="Mínimo 8 caracteres"
           />
 
           {/* Password Validation Checklist */}
           {password.length > 0 && (
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-white/10 text-[11px] space-y-1.5 text-slate-400 animate-fade-in mt-2">
-              <p className="font-semibold text-slate-300 text-[11px] mb-1">Requisitos de contraseña:</p>
+            <div className="p-3 rounded-md bg-background border border-border text-[11px] space-y-1.5 text-muted-foreground animate-fade-in mt-2">
+              <p className="font-medium text-foreground text-[11px] mb-1">Requisitos de contraseña:</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                <div className={`flex items-center gap-1.5 ${hasMinLength ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasMinLength ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
+                <div className={`flex items-center gap-1.5 ${hasMinLength ? "text-primary" : "text-muted-foreground"}`}>
+                  {hasMinLength ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                   <span>Mínimo 8 caracteres</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${hasUpper ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasUpper ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
+                <div className={`flex items-center gap-1.5 ${hasUpper ? "text-primary" : "text-muted-foreground"}`}>
+                  {hasUpper ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                   <span>Una mayúscula (A-Z)</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${hasLower ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasLower ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
+                <div className={`flex items-center gap-1.5 ${hasLower ? "text-primary" : "text-muted-foreground"}`}>
+                  {hasLower ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                   <span>Una minúscula (a-z)</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${hasNumber ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasNumber ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
+                <div className={`flex items-center gap-1.5 ${hasNumber ? "text-primary" : "text-muted-foreground"}`}>
+                  {hasNumber ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                   <span>Un número (0-9)</span>
                 </div>
-                <div className={`flex items-center gap-1.5 col-span-1 sm:col-span-2 ${hasSpecial ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasSpecial ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
+                <div className={`flex items-center gap-1.5 col-span-1 sm:col-span-2 ${hasSpecial ? "text-primary" : "text-muted-foreground"}`}>
+                  {hasSpecial ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                   <span>Un carácter especial (@, #, $, %, !, etc.)</span>
                 </div>
               </div>
@@ -363,7 +359,7 @@ function RegisterFormContent() {
         <div className="space-y-1.5">
           <label
             htmlFor="register-confirm-password"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
             Repetir Contraseña
           </label>
@@ -374,17 +370,17 @@ function RegisterFormContent() {
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className={`w-full rounded-xl bg-white/5 border px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 transition-all ${
+            className={`w-full rounded-md bg-background border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 transition-colors ${
               confirmPassword.length > 0
                 ? passwordsMatch
-                  ? "border-emerald-500/50 focus:ring-emerald-500/50"
-                  : "border-red-500/50 focus:ring-red-500/50"
-                : "border-white/10 focus:ring-emerald-500/50 focus:border-emerald-500/50"
+                  ? "border-primary/60 focus:ring-primary/40"
+                  : "border-destructive/60 focus:ring-destructive/40"
+                : "border-border focus:border-primary focus:ring-primary/40"
             }`}
             placeholder="Repite tu contraseña"
           />
           {confirmPassword.length > 0 && (
-            <p className={`text-[11px] font-medium flex items-center gap-1 pt-0.5 ${passwordsMatch ? "text-emerald-400" : "text-red-400"}`}>
+            <p className={`text-[11px] font-medium flex items-center gap-1 pt-0.5 ${passwordsMatch ? "text-primary" : "text-destructive"}`}>
               {passwordsMatch ? (
                 <>
                   <Check className="h-3.5 w-3.5" /> Las contraseñas coinciden
@@ -399,21 +395,21 @@ function RegisterFormContent() {
         </div>
 
         {/* RGPD Privacy Policy Acceptance Checkbox */}
-        <div className="pt-2">
+        <div className="pt-1">
           <label className="flex items-start gap-2.5 cursor-pointer group">
             <input
               type="checkbox"
               id="privacy-consent-checkbox"
               checked={privacyAccepted}
               onChange={(e) => setPrivacyAccepted(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-0 cursor-pointer accent-emerald-500"
+              className="mt-0.5 h-4 w-4 rounded border-border bg-background text-primary focus:ring-primary cursor-pointer accent-primary"
             />
-            <span className="text-xs text-slate-400 group-hover:text-slate-300 leading-tight">
+            <span className="text-xs text-muted-foreground group-hover:text-foreground leading-tight transition-colors">
               Acepto la{" "}
               <button
                 type="button"
                 onClick={() => setShowPrivacyModal(true)}
-                className="text-emerald-400 hover:underline font-medium focus:outline-none"
+                className="text-primary hover:underline font-medium focus:outline-none cursor-pointer"
               >
                 Política de Privacidad y Protección de Datos
               </button>{" "}
@@ -424,7 +420,7 @@ function RegisterFormContent() {
 
         {/* Error */}
         {error && (
-          <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
+          <div className="rounded-md bg-destructive/10 border border-destructive/25 px-3.5 py-2.5 text-xs text-destructive">
             {error}
           </div>
         )}
@@ -434,21 +430,21 @@ function RegisterFormContent() {
           id="register-submit"
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-sm py-3 transition-all shadow-lg shadow-emerald-950/50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm py-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {loading
             ? "Activando cuenta..."
             : tokenParam
-            ? `Completar Registro en ${invitationOrg || "SD Almazán"} →`
+            ? `Completar Registro en ${invitationOrg || "tu club"}`
             : "Crear cuenta"}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-500">
+      <p className="mt-6 text-center text-xs text-muted-foreground">
         ¿Ya tienes cuenta?{" "}
         <Link
           href="/login"
-          className="text-emerald-500 hover:text-emerald-400 font-medium transition-colors"
+          className="text-primary hover:underline font-medium transition-colors"
         >
           Inicia sesión
         </Link>

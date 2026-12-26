@@ -18,9 +18,9 @@ export function SectionHeader({ title, description, children, className }: Secti
   return (
     <div className={cn("flex items-center justify-between gap-4", className)}>
       <div>
-        <h2 className="text-base font-medium">{title}</h2>
+        <h2 className="text-sm font-semibold tracking-tight text-foreground">{title}</h2>
         {description && (
-          <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
         )}
       </div>
       {children && (

@@ -193,7 +193,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
   const homeHref = user.role === "player" ? "/player" : user.role === "physio" ? "/injuries" : "/dashboard";
 
   return (
-    <Sidebar variant="sidebar" collapsible="icon" className="hidden md:flex border-r border-border/40">
+    <Sidebar variant="sidebar" collapsible="icon" className="hidden md:flex border-r border-[var(--sidebar-border)] bg-[var(--sidebar-background)]">
       {/* ── HEADER — Club Identity ── */}
       <SidebarHeader className="px-4 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:items-center py-4 transition-all duration-200">
         <Link href={homeHref} className="flex items-center gap-3 group">
@@ -237,8 +237,8 @@ export function AppSidebar({ user }: AppSidebarProps) {
                           className={cn(
                             "flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md transition-colors",
                             active 
-                              ? "bg-primary/10 text-primary font-semibold border-l-2 border-primary rounded-l-none" 
-                              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                              ? "bg-white/[0.04] text-foreground font-medium border-l-2 border-primary rounded-l-none" 
+                              : "text-muted-foreground hover:text-foreground hover:bg-white/[0.03]"
                           )}
                         >
                           <item.icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
@@ -278,8 +278,8 @@ export function AppSidebar({ user }: AppSidebarProps) {
                           className={cn(
                             "flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md transition-colors",
                             active 
-                              ? "bg-primary/10 text-primary font-semibold border-l-2 border-primary rounded-l-none" 
-                              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                              ? "bg-white/[0.04] text-foreground font-medium border-l-2 border-primary rounded-l-none" 
+                              : "text-muted-foreground hover:text-foreground hover:bg-white/[0.03]"
                           )}
                         >
                           <item.icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
@@ -301,26 +301,26 @@ export function AppSidebar({ user }: AppSidebarProps) {
       <SidebarFooter className="px-4 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center py-4 transition-all duration-200">
         <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center w-full">
           <div className="flex items-center gap-3 overflow-hidden">
-            <Avatar className="h-8 w-8 shrink-0 ring-2 ring-primary/20">
-              <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
+            <Avatar className="h-8 w-8 shrink-0 border border-border">
+              <AvatarFallback className="bg-secondary text-foreground text-xs font-medium font-mono">
                 {initials}
               </AvatarFallback>
             </Avatar>
             <div className="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
-              <span className="text-xs font-semibold text-white truncate">
+              <span className="text-xs font-medium text-foreground truncate">
                 {user.email}
               </span>
-              <span className="text-[10px] text-slate-500 truncate">
+              <span className="text-[10px] text-muted-foreground truncate">
                 {user.organization_slug}
               </span>
-              <span className="text-[9px] text-slate-600 truncate mt-0.5">
+              <span className="text-[10px] font-mono text-muted-foreground/70 truncate mt-0.5 tabular-nums">
                 v2026.01.02
               </span>
             </div>
           </div>
           <button
             onClick={handleSignOut}
-            className="text-slate-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-white/5 transition-colors group-data-[collapsible=icon]:hidden"
+            className="text-muted-foreground hover:text-destructive p-1.5 rounded-md hover:bg-white/[0.04] transition-colors group-data-[collapsible=icon]:hidden"
             title="Cerrar sesión"
           >
             <LogOut className="h-4 w-4" />
@@ -329,7 +329,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
         {/* Collapsed logout icon */}
         <button
           onClick={handleSignOut}
-          className="hidden group-data-[collapsible=icon]:flex h-8 w-8 mt-2 items-center justify-center text-slate-400 hover:text-red-400 rounded-lg hover:bg-white/5 transition-colors"
+          className="hidden group-data-[collapsible=icon]:flex h-8 w-8 mt-2 items-center justify-center text-muted-foreground hover:text-destructive rounded-md hover:bg-white/[0.04] transition-colors"
           title="Cerrar sesión"
         >
           <LogOut className="h-4 w-4" />

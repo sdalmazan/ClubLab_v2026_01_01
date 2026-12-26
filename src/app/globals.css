@@ -14,29 +14,29 @@ html, body {
 
 /* ============================================================
    ClubLab v2026.01.02 — Design System
-   Premium dark-mode SaaS theme (Tailwind v4 compatible)
+   Editorial dark-mode sports analytics theme (Carbon / Telemetry)
    ============================================================ */
 
 @theme {
-  /* Brand palette — ClubLab emerald */
-  --color-brand-50: oklch(97% 0.05 162);
-  --color-brand-400: oklch(80% 0.16 162);
-  --color-brand-500: oklch(70% 0.18 162);
-  --color-brand-600: oklch(60% 0.18 162);
-  --color-brand-700: oklch(50% 0.16 162);
-  --color-brand-900: oklch(35% 0.12 162);
+  /* Brand palette — muted sports turf green */
+  --color-brand-50: #effaf5;
+  --color-brand-400: #36b37e;
+  --color-brand-500: #22a06b;
+  --color-brand-600: #1c8559;
+  --color-brand-700: #166b47;
+  --color-brand-900: #0f3d2a;
 
-  /* Accent — Electric indigo */
-  --color-accent-400: oklch(72% 0.15 265);
-  --color-accent-500: oklch(62% 0.17 265);
-  --color-accent-600: oklch(52% 0.18 265);
+  /* Accent — neutral slate */
+  --color-accent-400: #9ca3af;
+  --color-accent-500: #6b7280;
+  --color-accent-600: #4b5563;
 
-  /* Surface — Dark navy */
-  --color-surface-950: oklch(10% 0.02 265);
-  --color-surface-900: oklch(13% 0.03 265);
-  --color-surface-800: oklch(17% 0.03 265);
-  --color-surface-700: oklch(21% 0.04 265);
-  --color-surface-600: oklch(26% 0.05 265);
+  /* Surface — neutral carbon / graphite */
+  --color-surface-950: #090a0c;
+  --color-surface-900: #0e1013;
+  --color-surface-800: #14171c;
+  --color-surface-700: #1b1f26;
+  --color-surface-600: #262b34;
 
   /* Semantic tokens mapping for Tailwind v4 */
   --color-background: var(--background);
@@ -60,11 +60,12 @@ html, body {
   --color-ring: var(--ring);
 
   /* Fonts */
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Border radius */
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
+  /* Border radius — crisp engineered scale */
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
 }
 
 /* ============================================================
@@ -72,51 +73,51 @@ html, body {
    ============================================================ */
 
 :root {
-  --background: oklch(10% 0.02 265);
-  --foreground: oklch(97% 0.005 265);
-  --card: oklch(13% 0.03 265);
-  --card-foreground: oklch(97% 0.005 265);
-  --popover: oklch(13% 0.03 265);
-  --popover-foreground: oklch(97% 0.005 265);
-  --primary: oklch(70% 0.18 162);
-  --primary-foreground: oklch(35% 0.12 162);
-  --secondary: oklch(21% 0.04 265);
-  --secondary-foreground: oklch(82% 0.02 265);
-  --muted: oklch(17% 0.03 265);
-  --muted-foreground: oklch(57% 0.03 265);
-  --accent: oklch(21% 0.04 265);
-  --accent-foreground: oklch(82% 0.02 265);
-  --destructive: oklch(62% 0.22 27);
-  --destructive-foreground: oklch(97% 0.005 265);
-  --border: oklch(26% 0.05 265);
-  --input: oklch(21% 0.04 265);
-  --ring: oklch(70% 0.18 162);
-  --radius: 0.75rem;
+  --background: #0b0c0e;
+  --foreground: #f2f4f7;
+  --card: #121417;
+  --card-foreground: #f2f4f7;
+  --popover: #14171b;
+  --popover-foreground: #f2f4f7;
+  --primary: #22a06b;
+  --primary-foreground: #f8fafc;
+  --secondary: #1b1e24;
+  --secondary-foreground: #d1d5db;
+  --muted: #171a1f;
+  --muted-foreground: #8b949e;
+  --accent: #1e2229;
+  --accent-foreground: #f2f4f7;
+  --destructive: #dc4c4c;
+  --destructive-foreground: #f8fafc;
+  --border: rgba(255, 255, 255, 0.085);
+  --input: rgba(255, 255, 255, 0.10);
+  --ring: #22a06b;
+  --radius: 0.5rem;
 
   /* Radius scale */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
 
   /* Shadow scale */
-  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.15);
-  --shadow-md: 0 4px 12px oklch(0% 0 0 / 0.25);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
 
   /* Semantic status colors */
-  --success: oklch(75% 0.16 162);
-  --success-foreground: oklch(97% 0.005 265);
-  --warning: oklch(80% 0.15 85);
-  --warning-foreground: oklch(25% 0.05 85);
+  --success: #2fa36e;
+  --success-foreground: #f8fafc;
+  --warning: #d49b2d;
+  --warning-foreground: #1c1917;
 
   /* Sidebar */
-  --sidebar-background: oklch(13% 0.03 265);
-  --sidebar-foreground: oklch(82% 0.02 265);
-  --sidebar-primary: oklch(70% 0.18 162);
-  --sidebar-primary-foreground: oklch(35% 0.12 162);
-  --sidebar-accent: oklch(21% 0.04 265);
-  --sidebar-accent-foreground: oklch(97% 0.005 265);
-  --sidebar-border: oklch(21% 0.04 265);
-  --sidebar-ring: oklch(70% 0.18 162);
+  --sidebar-background: #0e1013;
+  --sidebar-foreground: #9ca3af;
+  --sidebar-primary: #22a06b;
+  --sidebar-primary-foreground: #f8fafc;
+  --sidebar-accent: #181b20;
+  --sidebar-accent-foreground: #f2f4f7;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-ring: #22a06b;
 }
 
 /* ============================================================
@@ -141,11 +142,11 @@ html, body {
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Premium scrollbar */
+  /* Neutral graphite scrollbar */
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: oklch(40% 0.03 265 / 0.5); border-radius: 3px; }
-  ::-webkit-scrollbar-thumb:hover { background: oklch(50% 0.03 265 / 0.7); }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.26); }
 
   /* Hide scrollbar utility */
   .scrollbar-none::-webkit-scrollbar {
@@ -155,6 +156,16 @@ html, body {
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+}
+
+/* Telemetry / numeric alignment helpers */
+.font-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ============================================================
@@ -201,54 +212,54 @@ html, body {
 /* ============================================================
    Corporate Brand Utilities
    Usan --primary (inyectado por el layout del equipo).
-   Fallback: esmeralda ClubLab para auth/onboarding.
+   Fallback: verde editorial ClubLab para auth/onboarding.
    ============================================================ */
 
 /* Texto con acento corporativo */
 .corp-text {
-  color: var(--primary, #10b981);
+  color: var(--primary, #22a06b);
 }
 .corp-text-muted {
-  color: color-mix(in srgb, var(--primary, #10b981) 70%, #94a3b8);
+  color: color-mix(in srgb, var(--primary, #22a06b) 70%, #8b949e);
 }
 
 /* Focus ring corporativo para inputs */
 .corp-input-focus:focus {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #10b981) 45%, transparent);
-  border-color: color-mix(in srgb, var(--primary, #10b981) 55%, transparent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #22a06b) 45%, transparent);
+  border-color: color-mix(in srgb, var(--primary, #22a06b) 55%, transparent) !important;
 }
 
 /* Spinner de carga corporativo */
 .corp-spinner {
-  border-bottom-color: var(--primary, #10b981) !important;
+  border-bottom-color: var(--primary, #22a06b) !important;
 }
 
 /* Barra de progreso corporativa */
 .corp-progress {
-  background-color: var(--primary, #10b981);
+  background-color: var(--primary, #22a06b);
   border-radius: 9999px;
 }
 
 /* Hover border corporativo (cards) */
 .corp-card-hover:hover {
-  border-color: color-mix(in srgb, var(--primary, #10b981) 30%, transparent);
+  border-color: color-mix(in srgb, var(--primary, #22a06b) 35%, transparent);
 }
 
 /* Ícono corporativo */
 .corp-icon {
-  color: var(--primary, #10b981);
+  color: var(--primary, #22a06b);
 }
 
 /* Ítem activo de navegación */
 .corp-nav-active {
-  background: color-mix(in srgb, var(--primary, #10b981) 12%, transparent);
-  color: var(--primary, #10b981);
+  background: color-mix(in srgb, var(--primary, #22a06b) 10%, transparent);
+  color: var(--primary, #22a06b);
 }
 
 /* accent-color para inputs range/checkbox */
 .corp-accent {
-  accent-color: var(--primary, #10b981);
+  accent-color: var(--primary, #22a06b);
 }
 
 /* ============================================================
@@ -259,13 +270,13 @@ html, body {
 
 .btn-corporate,
 .btn-corporate-solid {
-  background-color: var(--primary, #10b981);
-  color: var(--primary-foreground, #ffffff);
+  background-color: var(--primary, #22a06b);
+  color: var(--primary-foreground, #f8fafc);
   transition: opacity 0.15s ease;
 }
 .btn-corporate:hover:not(:disabled),
 .btn-corporate-solid:hover:not(:disabled) {
-  opacity: 0.85;
+  opacity: 0.88;
 }
 .btn-corporate:disabled,
 .btn-corporate-solid:disabled {
@@ -275,15 +286,15 @@ html, body {
 }
 
 .corp-badge {
-  background: color-mix(in srgb, var(--primary, #10b981) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--primary, #10b981) 25%, transparent);
-  color: var(--primary, #10b981);
+  background: color-mix(in srgb, var(--primary, #22a06b) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary, #22a06b) 25%, transparent);
+  color: var(--primary, #22a06b);
 }
 
-/* Premium scrollbar utility */
+/* Neutral scrollbar utility */
 .premium-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: oklch(40% 0.03 265 / 0.5) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 .premium-scrollbar::-webkit-scrollbar {
   width: 6px;
@@ -293,11 +304,11 @@ html, body {
   background: transparent;
 }
 .premium-scrollbar::-webkit-scrollbar-thumb {
-  background: oklch(40% 0.03 265 / 0.5);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 3px;
 }
 .premium-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: oklch(50% 0.03 265 / 0.7);
+  background: rgba(255, 255, 255, 0.26);
 }
 
 /* ============================================================

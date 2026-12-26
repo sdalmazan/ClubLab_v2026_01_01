@@ -179,17 +179,51 @@ export async function getSquadPlayers(
     } catch (e) {}
   }
 
-  // Fetch active injuries from organization settings fallback to ensure complete sync
+  const playerIds = (data ?? []).map((p: any) => p.id).filter(Boolean);
   const firstOrgId = data?.[0]?.organization_id;
-  let settingsInjuries: any[] = [];
-  if (firstOrgId) {
-    const { data: org } = await supabase
-      .from("organizations")
-      .select("settings")
-      .eq("id", firstOrgId)
-      .single();
-    settingsInjuries = org?.settings?.active_injuries || [];
-  }
+  // Use local date (sv-SE locale gives YYYY-MM-DD in local timezone, not UTC)
+  const todayStr = new Date().toLocaleDateString("sv-SE");
+
+  const rpeQuery = async (): Promise<any[]> => {
+    if (playerIds.length === 0) return [];
+    try {
+      const { createAdminClient } = await import("@/lib/supabase/admin");
+      const adminSb = createAdminClient();
+      const { data: rpeList } = await adminSb
+        .from("rpe_entries")
+        .select("*, training_sessions(date, title)")
+        .in("player_id", playerIds)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      return rpeList || [];
+    } catch (e) {
+      const { data: fallbackRpe } = await supabase
+        .from("rpe_entries")
+        .select("*")
+        .in("player_id", playerIds)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      return fallbackRpe || [];
+    }
+  };
+
+  // Run org settings fallback, wellness, checkins, and RPE in parallel
+  const [orgRes, wellnessRes, checkinsRes, todayRpe] = await Promise.all([
+    firstOrgId
+      ? supabase.from("organizations").select("settings").eq("id", firstOrgId).single()
+      : Promise.resolve({ data: null }),
+    playerIds.length > 0
+      ? supabase.from("wellness_entries").select("*").eq("date", todayStr).in("player_id", playerIds)
+      : Promise.resolve({ data: [] }),
+    playerIds.length > 0
+      ? supabase.from("player_wellness_checkins").select("*").eq("date", todayStr).in("player_id", playerIds)
+      : Promise.resolve({ data: [] }),
+    rpeQuery(),
+  ]);
+
+  const settingsInjuries: any[] = (orgRes as any)?.data?.settings?.active_injuries || [];
+  const todayWellness = (wellnessRes as any)?.data ?? [];
+  const todayCheckins = (checkinsRes as any)?.data ?? [];
 
   const mappedPlayers = (data ?? [])
     .filter((p: any) => {
@@ -227,40 +261,6 @@ export async function getSquadPlayers(
         availability_notes: availNotes,
       };
     });
-
-  // Use local date (sv-SE locale gives YYYY-MM-DD in local timezone, not UTC)
-  const todayStr = new Date().toLocaleDateString("sv-SE");
-
-  const { data: todayWellness } = await supabase
-    .from("wellness_entries")
-    .select("*")
-    .eq("date", todayStr);
-
-  const { data: todayCheckins } = await supabase
-    .from("player_wellness_checkins")
-    .select("*")
-    .eq("date", todayStr);
-
-  // Fetch RPE with admin client to guarantee all entries are loaded regardless of RLS or role overrides
-  let todayRpe: any[] = [];
-  try {
-    const { createAdminClient } = await import("@/lib/supabase/admin");
-    const adminSb = createAdminClient();
-    const { data: rpeList } = await adminSb
-      .from("rpe_entries")
-      .select("*, training_sessions(date, title)")
-      .order("created_at", { ascending: false })
-      .limit(200);
-
-    todayRpe = rpeList || [];
-  } catch (e) {
-    const { data: fallbackRpe } = await supabase
-      .from("rpe_entries")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(100);
-    todayRpe = fallbackRpe || [];
-  }
 
   const wellnessMap = new Map<string, any>();
   (todayWellness ?? []).forEach((w: any) => wellnessMap.set(w.player_id, w));
@@ -418,11 +418,6 @@ export async function getOrgTeams() {
   const supabase = await createClient();
   const { createAdminClient } = await import("@/lib/supabase/admin");
   const adminSb = createAdminClient();
-
-  // Auto-update Senior A -> Primera Plantilla in DB
-  try {
-    await adminSb.from("teams").update({ name: "Primera Plantilla" }).eq("name", "Senior A");
-  } catch (e) {}
 
   let { data } = await supabase
     .from("teams")

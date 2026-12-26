@@ -177,9 +177,23 @@ export default async function DashboardLayout({
         teamsQuery = teamsQuery.eq("organization_id", orgRole.organization_id);
       }
 
-      const { data: teamsData } = await teamsQuery;
-      const rawTeams = teamsData ?? [];
+      let seasonsQuery = sb
+        .from("seasons")
+        .select("id, name, is_active")
+        .order("name", { ascending: false });
 
+      if (clubIds.length > 0) {
+        seasonsQuery = seasonsQuery.or(`organization_id.eq.${orgRole.organization_id},club_id.in.(${clubIds.join(",")})`);
+      } else if (orgRole.organization_id) {
+        seasonsQuery = seasonsQuery.eq("organization_id", orgRole.organization_id);
+      }
+
+      const [{ data: teamsData }, { data: seasonsData }] = await Promise.all([
+        teamsQuery,
+        seasonsQuery,
+      ]);
+
+      const rawTeams = teamsData ?? [];
       const seenTeamNames = new Set<string>();
       teams = rawTeams
         .map((t: any) => ({
@@ -193,18 +207,6 @@ export default async function DashboardLayout({
           return true;
         });
 
-      let seasonsQuery = sb
-        .from("seasons")
-        .select("id, name, is_active")
-        .order("name", { ascending: false });
-
-      if (clubIds.length > 0) {
-        seasonsQuery = seasonsQuery.or(`organization_id.eq.${orgRole.organization_id},club_id.in.(${clubIds.join(",")})`);
-      } else if (orgRole.organization_id) {
-        seasonsQuery = seasonsQuery.eq("organization_id", orgRole.organization_id);
-      }
-
-      const { data: seasonsData } = await seasonsQuery;
       seasons = seasonsData ?? [];
 
       return { orgRole, teams, seasons };
@@ -271,7 +273,7 @@ export default async function DashboardLayout({
    * 3. Else fall back to ClubLab emerald green.
    * This ensures UI elements are always visible regardless of the club's color choice.
    */
-  const CLUBLAB_FALLBACK = "#10b981";
+  const CLUBLAB_FALLBACK = "#22a06b";
   let effectivePrimary = clubPrimaryColor || CLUBLAB_FALLBACK;
   if (isExtreme(effectivePrimary)) {
     if (clubSecondaryColor && !isExtreme(clubSecondaryColor)) {
@@ -369,10 +371,10 @@ export default async function DashboardLayout({
       <AppSidebar user={authUser} />
       <SidebarInset>
         {/* Top header */}
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-white/[0.06] bg-[rgb(6_8_20)] px-4 sticky top-0 z-40">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 backdrop-blur-sm px-4 sticky top-0 z-40">
           {/* Sidebar trigger — hidden on mobile (BottomNavBar handles mobile nav) */}
-          <SidebarTrigger className="hidden md:flex text-slate-400 hover:text-white transition-colors" />
-          <div className="hidden md:block h-4 w-px bg-white/10" />
+          <SidebarTrigger className="hidden md:flex text-muted-foreground hover:text-foreground transition-colors" />
+          <div className="hidden md:block h-4 w-px bg-border" />
 
           <HeaderContextSelector
             teams={teamList}

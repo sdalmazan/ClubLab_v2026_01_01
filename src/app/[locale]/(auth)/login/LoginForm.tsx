@@ -60,11 +60,11 @@ export function LoginForm() {
   }
 
   return (
-    <div className="bg-card rounded-lg border border-border p-8 animate-fade-in">
+    <div className="bg-card rounded-lg border border-border p-6 sm:p-8 animate-fade-in">
       <div className="mb-6">
-        <h2 className="text-xl font-bold text-white">Bienvenido de vuelta</h2>
-        <p className="text-sm text-slate-400 mt-1">
-          Accede a tu plataforma de gestión deportiva
+        <h2 className="text-lg font-semibold text-foreground tracking-tight">Iniciar sesión</h2>
+        <p className="text-xs text-muted-foreground mt-1">
+          Accede al entorno de gestión y análisis de tu club
         </p>
       </div>
 
@@ -73,7 +73,7 @@ export function LoginForm() {
         <div className="space-y-1.5">
           <label
             htmlFor="login-email"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+            className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
           >
             Correo electrónico
           </label>
@@ -84,7 +84,7 @@ export function LoginForm() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
+            className="w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-colors"
             placeholder="tu@email.com"
           />
         </div>
@@ -94,13 +94,13 @@ export function LoginForm() {
           <div className="flex items-center justify-between">
             <label
               htmlFor="login-password"
-              className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
+              className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider"
             >
               Contraseña
             </label>
             <Link
               href="/forgot-password"
-              className="text-xs text-emerald-500 hover:text-emerald-400 transition-colors"
+              className="text-xs text-primary hover:underline transition-colors"
             >
               ¿Olvidaste tu contraseña?
             </Link>
@@ -112,14 +112,14 @@ export function LoginForm() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
+            className="w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-colors"
             placeholder="••••••••"
           />
         </div>
 
         {/* Error message */}
         {error && (
-          <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
+          <div className="rounded-md bg-destructive/10 border border-destructive/25 px-3.5 py-2.5 text-xs text-destructive">
             {error}
           </div>
         )}
@@ -129,17 +129,17 @@ export function LoginForm() {
           id="login-submit"
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold text-sm py-2.5 transition-all shadow-lg shadow-emerald-950/50 disabled:opacity-60 disabled:cursor-not-allowed"
+          className="w-full rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm py-2.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
         >
           {loading ? "Accediendo..." : "Iniciar sesión"}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-500">
+      <p className="mt-6 text-center text-xs text-muted-foreground">
         ¿No tienes cuenta?{" "}
         <Link
           href="/register"
-          className="text-emerald-500 hover:text-emerald-400 font-medium transition-colors"
+          className="text-primary hover:underline font-medium transition-colors"
         >
           Regístrate
         </Link>

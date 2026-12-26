@@ -25,6 +25,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CoachMobileView } from "@/components/dashboard/CoachMobileView";
 import { InteractiveCheckinList } from "@/components/dashboard/InteractiveCheckinList";
 import { getSessionCheckinCheckoutWindow } from "@/services/playerTemporalStateService";
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
 
 export const metadata: Metadata = {
   title: "Inicio — ClubLab",
@@ -92,7 +93,7 @@ export default async function DashboardPage({
     }
   }
 
-  const isRealSuperAdmin = user.email === "diecilo7@gmail.com" || orgRole?.role === "super_admin";
+  const isRealSuperAdmin = isSuperAdminUser(orgRole?.role, user.email);
   const userRole = (isRealSuperAdmin && roleOverrideCookie) ? roleOverrideCookie : (orgRole?.role || "player");
 
   if (userRole === "player") {
@@ -145,8 +146,6 @@ export default async function DashboardPage({
     }
   }
 
-  const players = await getSquadPlayers(resolvedTeamId || undefined);
-
   // Get Monday and Sunday of this week
   const today = new Date();
   const todayStr = today.toISOString().split("T")[0];
@@ -168,67 +167,103 @@ export default async function DashboardPage({
   const mondayStr = currentMonday.toISOString().split("T")[0];
   const sundayStr = currentSunday.toISOString().split("T")[0];
 
+  // Fetch independent dashboard data in parallel
+  const [players, sessionsRes, matchesRes, alertsRes] = await Promise.all([
+    getSquadPlayers(resolvedTeamId || undefined),
+    resolvedTeamId
+      ? supabase
+          .from("training_sessions")
+          .select(`
+            id,
+            title,
+            date,
+            start_time,
+            end_time,
+            duration_min,
+            status,
+            session_type,
+            notes,
+            session_attendance (
+              player_id,
+              status,
+              rpe,
+              notes,
+              rpe_recorded_at
+            ),
+            session_exercises (
+              duration_min,
+              exercise:exercises (
+                title
+              )
+            )
+          `)
+          .eq("team_id", resolvedTeamId)
+          .neq("session_type", "rest")
+          .order("date", { ascending: false })
+          .limit(30)
+      : Promise.resolve({ data: [] }),
+    resolvedTeamId
+      ? supabase
+          .from("matches")
+          .select("id, opponent, date, home_score, away_score, competition, session_id")
+          .or(`team_id.eq.${resolvedTeamId},organization_id.eq.${orgRole?.organization_id || ""}`)
+          .order("date", { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [] }),
+    supabase
+      .from("alerts")
+      .select("*")
+      .eq("status", "active")
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const data = (sessionsRes as any)?.data || [];
+  const dbMatches = (matchesRes as any)?.data || [];
+  const dbAlerts = (alertsRes as any)?.data || [];
+
   let dbSessions: any[] = [];
   if (resolvedTeamId) {
-    const { data } = await supabase
-      .from("training_sessions")
-      .select(`
-        id,
-        title,
-        date,
-        start_time,
-        end_time,
-        duration_min,
-        status,
-        session_type,
-        notes,
-        session_attendance (
-          player_id,
-          status,
-          rpe,
-          notes,
-          rpe_recorded_at
-        ),
-        session_exercises (
-          duration_min,
-          exercise:exercises (
-            title
-          )
-        )
-      `)
-      .eq("team_id", resolvedTeamId)
-      .neq("session_type", "rest")
-      .order("date", { ascending: false })
-      .limit(30);
-
-    const { data: dbMatches } = await supabase
-      .from("matches")
-      .select("id, opponent, date, home_score, away_score, competition, session_id")
-      .or(`team_id.eq.${resolvedTeamId},organization_id.eq.${orgRole?.organization_id || ""}`)
-      .order("date", { ascending: false })
-      .limit(20);
-
+    const playerIds = players.map((p: any) => p.id).filter(Boolean);
     let wellnessCheckins: any[] = [];
     let rpeEntries: any[] = [];
 
-    try {
-      const { createAdminClient } = await import("@/lib/supabase/admin");
-      const adminSb = createAdminClient();
+    if (playerIds.length > 0) {
+      try {
+        const [wRes, rRes] = await Promise.all([
+          adminSb
+            .from("player_wellness_checkins")
+            .select("*")
+            .in("player_id", playerIds)
+            .order("date", { ascending: false })
+            .limit(200),
+          adminSb
+            .from("rpe_entries")
+            .select("*, training_sessions(date, title)")
+            .in("player_id", playerIds)
+            .order("created_at", { ascending: false })
+            .limit(200),
+        ]);
 
-      const [wRes, rRes] = await Promise.all([
-        adminSb.from("player_wellness_checkins").select("*").order("date", { ascending: false }).limit(200),
-        adminSb.from("rpe_entries").select("*, training_sessions(date, title)").order("created_at", { ascending: false }).limit(200),
-      ]);
-
-      wellnessCheckins = wRes.data || [];
-      rpeEntries = rRes.data || [];
-    } catch (e) {
-      const [wRes, rRes] = await Promise.all([
-        supabase.from("player_wellness_checkins").select("*").order("date", { ascending: false }).limit(100),
-        supabase.from("rpe_entries").select("*").order("created_at", { ascending: false }).limit(100),
-      ]);
-      wellnessCheckins = wRes.data || [];
-      rpeEntries = rRes.data || [];
+        wellnessCheckins = wRes.data || [];
+        rpeEntries = rRes.data || [];
+      } catch (e) {
+        const [wRes, rRes] = await Promise.all([
+          supabase
+            .from("player_wellness_checkins")
+            .select("*")
+            .in("player_id", playerIds)
+            .order("date", { ascending: false })
+            .limit(100),
+          supabase
+            .from("rpe_entries")
+            .select("*")
+            .in("player_id", playerIds)
+            .order("created_at", { ascending: false })
+            .limit(100),
+        ]);
+        wellnessCheckins = wRes.data || [];
+        rpeEntries = rRes.data || [];
+      }
     }
 
     const sessionDates = new Set((data || []).map((s: any) => s.date));
@@ -269,13 +304,6 @@ export default async function DashboardPage({
   const availabilityRate = totalPlayers > 0 ? Math.round((availableCount / totalPlayers) * 100) : 100;
   const fatiguedCount = players.filter((p) => p.physical_status === "yellow").length;
   const injuredList = players.filter((p) => p.active_injury?.status === "active" || p.active_injury?.status === "readaptation");
-
-  // Fetch active alerts
-  const { data: dbAlerts } = await supabase
-    .from("alerts")
-    .select("*")
-    .eq("status", "active")
-    .order("created_at", { ascending: false });
 
   const alertsList = [];
   if (injuredCount > 0) {
@@ -360,103 +388,106 @@ export default async function DashboardPage({
           Nueva Sesión
         </Link>
       </PageHeader>
-      {/* ── CHECK-IN / CHECK-OUT STATUS WIDGET (MONITORIZACIÓN DUAL EN TIEMPO REAL) ── */}
-      <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-4 md:p-5 space-y-4 text-white shadow-lg backdrop-blur-md">
-        <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+      {/* ── CHECK-IN / CHECK-OUT STATUS PANEL ── */}
+      <div className="bg-card border border-border rounded-lg overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${windowInfo.isCheckinOpen || windowInfo.isCheckoutOpen ? "bg-emerald-400 animate-pulse" : "bg-slate-500"}`} />
-            <span className="text-xs font-black uppercase tracking-wider text-slate-200">
+            <span className={`h-1.5 w-1.5 rounded-full ${windowInfo.isCheckinOpen || windowInfo.isCheckoutOpen ? "bg-primary" : "bg-muted-foreground/50"}`} />
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Control de Asistencia & Cuestionarios Diarios
             </span>
           </div>
           <Link
             href="/performance/monitoring"
-            className="text-[11px] font-medium text-slate-400 hover:text-white transition-colors flex items-center gap-1 cursor-pointer"
+            className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer"
           >
             <span>Ver Monitorización Completa</span>
             <ChevronRight className="size-3" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border">
           {/* 1. CHECK-IN MATUTINO */}
-          <div className="bg-slate-950/60 border border-white/[0.06] rounded-xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Check-in Matutino
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/5 text-slate-300 border border-white/10">
-                {completedCheckinsCount} / {totalPlayers} ({checkinPct}%)
+              <span className="text-xs font-mono tabular-nums text-foreground">
+                {completedCheckinsCount}/{totalPlayers}
+                <span className="text-muted-foreground ml-1">({checkinPct}%)</span>
               </span>
             </div>
-            <div className="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
-              <div className="bg-slate-300 h-full transition-all duration-500" style={{ width: `${checkinPct}%` }} />
+            <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
+              <div className="bg-primary h-full transition-all duration-300" style={{ width: `${checkinPct}%` }} />
             </div>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">Estado:</span>
+              <span className="text-muted-foreground">Estado</span>
               <span className={`font-medium ${
                 windowInfo.checkinStatus === "open"
-                  ? pendingCheckinCount === 0 ? "text-emerald-400" : "text-amber-400/90"
-                  : "text-slate-400"
+                  ? pendingCheckinCount === 0 ? "text-primary" : "text-amber-400"
+                  : "text-muted-foreground"
               }`}>
                 {windowInfo.checkinStatus === "open"
-                  ? (pendingCheckinCount === 0 ? "Al día (Completado)" : `${pendingCheckinCount} pendientes`)
+                  ? (pendingCheckinCount === 0 ? "Completado" : `${pendingCheckinCount} pendientes`)
                   : windowInfo.checkinStatus === "not_open"
-                  ? `No abierto (Abre ${windowInfo.checkinOpensAtLabel})`
+                  ? `Abre ${windowInfo.checkinOpensAtLabel}`
                   : windowInfo.checkinStatus === "closed"
-                  ? `Cerrado (${completedCheckinsCount} completados)`
+                  ? `Cerrado (${completedCheckinsCount})`
                   : "Sin sesión activa"}
               </span>
             </div>
           </div>
 
           {/* 2. PRESENCIA & BÁSCULA */}
-          <div className="bg-slate-950/60 border border-white/[0.06] rounded-xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Presencia & Báscula
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/5 text-slate-300 border border-white/10">
-                {completedWeightsCount} / {totalPlayers} ({totalPlayers > 0 ? Math.round((completedWeightsCount / totalPlayers) * 100) : 0}%)
+              <span className="text-xs font-mono tabular-nums text-foreground">
+                {completedWeightsCount}/{totalPlayers}
+                <span className="text-muted-foreground ml-1">({totalPlayers > 0 ? Math.round((completedWeightsCount / totalPlayers) * 100) : 0}%)</span>
               </span>
             </div>
-            <div className="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
-              <div className="bg-slate-400 h-full transition-all duration-500" style={{ width: `${totalPlayers > 0 ? Math.round((completedWeightsCount / totalPlayers) * 100) : 0}%` }} />
+            <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
+              <div className="bg-foreground/70 h-full transition-all duration-300" style={{ width: `${totalPlayers > 0 ? Math.round((completedWeightsCount / totalPlayers) * 100) : 0}%` }} />
             </div>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">Sin registrar:</span>
-              <span className={`font-medium ${totalPlayers - completedWeightsCount === 0 ? "text-emerald-400" : "text-slate-300"}`}>
+              <span className="text-muted-foreground">Sin registrar</span>
+              <span className={`font-medium ${totalPlayers - completedWeightsCount === 0 ? "text-primary" : "text-foreground"}`}>
                 {totalPlayers - completedWeightsCount === 0 ? "Todos pesados" : `${totalPlayers - completedWeightsCount} sin peso`}
               </span>
             </div>
           </div>
 
           {/* 3. CHECK-OUT (RPE) */}
-          <div className="bg-slate-950/60 border border-white/[0.06] rounded-xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+          <div className="p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Check-out (RPE)
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/5 text-slate-300 border border-white/10">
-                {completedCheckoutsCount} / {totalPlayers} ({checkoutPct}%)
+              <span className="text-xs font-mono tabular-nums text-foreground">
+                {completedCheckoutsCount}/{totalPlayers}
+                <span className="text-muted-foreground ml-1">({checkoutPct}%)</span>
               </span>
             </div>
-            <div className="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
-              <div className="bg-slate-400 h-full transition-all duration-500" style={{ width: `${checkoutPct}%` }} />
+            <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
+              <div className="bg-foreground/70 h-full transition-all duration-300" style={{ width: `${checkoutPct}%` }} />
             </div>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">Estado:</span>
+              <span className="text-muted-foreground">Estado</span>
               <span className={`font-medium ${
                 windowInfo.checkoutStatus === "open"
-                  ? pendingCheckoutCount === 0 ? "text-emerald-400" : "text-amber-400/90"
-                  : "text-slate-400"
+                  ? pendingCheckoutCount === 0 ? "text-primary" : "text-amber-400"
+                  : "text-muted-foreground"
               }`}>
                 {windowInfo.checkoutStatus === "open"
-                  ? (pendingCheckoutCount === 0 ? "Al día (Completado)" : `${pendingCheckoutCount} pendientes`)
+                  ? (pendingCheckoutCount === 0 ? "Completado" : `${pendingCheckoutCount} pendientes`)
                   : windowInfo.checkoutStatus === "not_open"
-                  ? "No abierto (Post-sesión)"
+                  ? "Post-sesión"
                   : windowInfo.checkoutStatus === "closed"
-                  ? `Cerrado (${completedCheckoutsCount} completados)`
+                  ? `Cerrado (${completedCheckoutsCount})`
                   : "Sin sesión activa"}
               </span>
             </div>
@@ -613,24 +644,24 @@ export default async function DashboardPage({
             <div className="bg-card border border-border rounded-lg p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-muted-foreground">Disponibilidad General</span>
-                <span className="text-sm font-semibold text-foreground">{availabilityRate}%</span>
+                <span className="text-sm font-mono font-semibold tabular-nums text-foreground">{availabilityRate}%</span>
               </div>
-              <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${availabilityRate}%` }} />
+              <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
+                <div className="h-full bg-primary rounded-full" style={{ width: `${availabilityRate}%` }} />
               </div>
               
-              <div className="pt-2 divide-y divide-border/30 text-xs">
+              <div className="pt-2 divide-y divide-border text-xs">
                 <div className="py-2 flex justify-between">
                   <span className="text-muted-foreground">Total Jugadores</span>
-                  <span className="font-medium text-foreground">{totalPlayers}</span>
+                  <span className="font-mono font-medium tabular-nums text-foreground">{totalPlayers}</span>
                 </div>
                 <div className="py-2 flex justify-between">
                   <span className="text-muted-foreground">Disponibles</span>
-                  <span className="font-medium text-emerald-400">{availableCount}</span>
+                  <span className="font-mono font-medium tabular-nums text-primary">{availableCount}</span>
                 </div>
                 <div className="py-2 flex justify-between">
                   <span className="text-muted-foreground">Bajas / Readaptación</span>
-                  <span className="font-medium text-destructive">{injuredCount + readaptCount}</span>
+                  <span className="font-mono font-medium tabular-nums text-destructive">{injuredCount + readaptCount}</span>
                 </div>
               </div>
 
