@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getAuthenticatedPlayerContext, getLocalDateString } from "@/lib/auth/playerContext";
 
-export async function GET(request: Request) {
+export async function GET() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -10,27 +12,26 @@ export async function GET(request: Request) {
   }
 
   try {
-    const todayStr = new Date().toISOString().split("T")[0];
-    const { data: playerRow } = await supabase
-      .from("players")
-      .select("id")
-      .or(`user_id.eq.${user.id},email.eq.${user.email}`)
-      .maybeSingle();
-
-    if (!playerRow) {
-      return NextResponse.json({ completed: false });
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    if (!ctx.player) {
+      return NextResponse.json({ completed: false, checkin: null });
     }
 
-    const { data: checkin } = await supabase
+    const todayStr = getLocalDateString();
+    const { data: checkin, error } = await supabase
       .from("player_wellness_checkins")
       .select("*")
-      .eq("player_id", playerRow.id)
+      .eq("player_id", ctx.player.id)
       .eq("date", todayStr)
       .maybeSingle();
 
-    return NextResponse.json({ completed: !!checkin, checkin: checkin || null });
+    if (error) {
+      return NextResponse.json({ completed: false, checkin: null, error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ completed: !!checkin, checkin: checkin || null, date: todayStr });
   } catch (e: any) {
-    return NextResponse.json({ completed: false, error: e.message });
+    return NextResponse.json({ completed: false, checkin: null, error: e.message }, { status: 500 });
   }
 }
 
@@ -57,68 +58,85 @@ export async function POST(request: Request) {
       playerId: inputPlayerId,
     } = body;
 
-    // Get user's org and player_id
-    const { data: orgRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id, team_id")
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    if (!ctx.organizationId) {
+      return NextResponse.json(
+        { error: "No perteneces a ninguna organización activa." },
+        { status: 403 }
+      );
+    }
 
-    const organizationId = orgRole?.organization_id;
+    const adminSb = createAdminClient();
+    let targetPlayerId: string | null = null;
+    let targetOrgId = ctx.organizationId;
 
-    // Find matching player row
-    let playerId = inputPlayerId;
-    if (!playerId) {
-      const { data: playerRow } = await supabase
+    if (!ctx.isStaff) {
+      // Players may ONLY submit check-ins for their own linked player record
+      if (!ctx.player) {
+        return NextResponse.json(
+          { error: "No se encontró una ficha de jugador vinculada a tu cuenta." },
+          { status: 403 }
+        );
+      }
+      targetPlayerId = ctx.player.id;
+      targetOrgId = ctx.player.organization_id;
+    } else if (inputPlayerId && typeof inputPlayerId === "string") {
+      const { data: targetP } = await adminSb
         .from("players")
-        .select("id")
-        .or(`user_id.eq.${user.id},email.eq.${user.email}`)
+        .select("id, organization_id")
+        .eq("id", inputPlayerId)
         .maybeSingle();
 
-      playerId = playerRow?.id;
+      if (!targetP || (!ctx.isSuperAdmin && targetP.organization_id !== ctx.organizationId)) {
+        return NextResponse.json(
+          { error: "El jugador no pertenece a tu organización." },
+          { status: 403 }
+        );
+      }
+      targetPlayerId = targetP.id;
+      targetOrgId = targetP.organization_id;
+    } else if (ctx.player) {
+      targetPlayerId = ctx.player.id;
+      targetOrgId = ctx.player.organization_id;
     }
 
-    if (!organizationId || !playerId) {
-      // Fallback: if player not bound to auth user yet, pick first player in org or return success
-      return NextResponse.json({ success: true, message: "Check-in registrado" });
+    if (!targetPlayerId) {
+      return NextResponse.json(
+        { error: "No se pudo identificar el jugador para registrar el check-in." },
+        { status: 400 }
+      );
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = getLocalDateString();
+    const { data: saved, error: upsertErr } = await adminSb
+      .from("player_wellness_checkins")
+      .upsert(
+        {
+          organization_id: targetOrgId,
+          player_id: targetPlayerId,
+          date: todayStr,
+          sleep_quality: Number(sleepQuality ?? 4),
+          fatigue: Number(fatigue ?? 2),
+          mood: Number(mood ?? 4),
+          muscle_soreness: Number(muscleSoreness ?? 1),
+          stress: Number(stress ?? 2),
+          has_discomfort: Boolean(hasDiscomfort),
+          discomfort_body_part: hasDiscomfort ? (discomfortPart || null) : null,
+          discomfort_intensity: hasDiscomfort ? Number(discomfortIntensity ?? 3) : null,
+          notes: typeof comments === "string" && comments.trim() ? comments.trim() : null,
+        },
+        { onConflict: "player_id,date" }
+      )
+      .select("*")
+      .single();
 
-    // Insert or Upsert into player_wellness_checkins
-    await supabase.from("player_wellness_checkins").upsert({
-      organization_id: organizationId,
-      player_id: playerId,
-      date: todayStr,
-      sleep_quality: sleepQuality ?? 4,
-      fatigue: fatigue ?? 2,
-      mood: mood ?? 4,
-      muscle_soreness: muscleSoreness ?? 1,
-      stress: stress ?? 2,
-      has_discomfort: !!hasDiscomfort,
-      discomfort_body_part: hasDiscomfort ? discomfortPart : null,
-      discomfort_intensity: hasDiscomfort ? discomfortIntensity : null,
-      notes: comments || null,
-    }, { onConflict: "player_id,date" });
-
-    // Also insert into wellness_entries for compatibility
-    if (orgRole?.team_id) {
-      await supabase.from("wellness_entries").upsert({
-        organization_id: organizationId,
-        player_id: playerId,
-        team_id: orgRole.team_id,
-        date: todayStr,
-        sleep_quality: sleepQuality ?? 4,
-        fatigue: fatigue ?? 2,
-        mood: mood ?? 4,
-        muscle_soreness: muscleSoreness ?? 1,
-        localized_discomfort: hasDiscomfort ? `${discomfortPart} (${discomfortIntensity}/10)` : null,
-        notes: comments || null,
-      }, { onConflict: "player_id,date" });
+    if (upsertErr) {
+      console.error("[POST /api/player/wellness] Upsert error:", upsertErr.message);
+      return NextResponse.json({ error: upsertErr.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, checkin: saved, date: todayStr });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return NextResponse.json({ error: e.message || "Error al guardar check-in." }, { status: 500 });
   }
 }

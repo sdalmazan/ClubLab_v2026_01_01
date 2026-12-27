@@ -2,13 +2,31 @@
 
 import React, { useState, useEffect } from "react";
 import { PlayerBottomNav } from "@/components/player/PlayerBottomNav";
-import { createClient } from "@/lib/supabase/client";
-import { Trophy, Calendar, Shield, Activity, CalendarDays } from "lucide-react";
+import { Trophy, Calendar, Shield, CalendarDays } from "lucide-react";
+
+interface PlayerMatchItem {
+  id: string;
+  date: string;
+  opponent: string;
+  competition: string;
+  isHome: boolean;
+  homeScore: number | null;
+  awayScore: number | null;
+  clubName: string;
+  myStat: {
+    minutesPlayed: number;
+    isStarter: boolean;
+    goals: number;
+    assists: number;
+    yellowCards: number;
+    redCards: number;
+  } | null;
+}
 
 export default function PlayerMatchesPage() {
-  const [selectedSeason, setSelectedSeason] = useState("2026/27");
-  const [availableSeasons, setAvailableSeasons] = useState<string[]>(["2026/27", "2025/26"]);
-  const [matches, setMatches] = useState<any[]>([]);
+  const [selectedSeason, setSelectedSeason] = useState("");
+  const [availableSeasons, setAvailableSeasons] = useState<Array<{ id: string; name: string; isActive: boolean }>>([]);
+  const [matches, setMatches] = useState<PlayerMatchItem[]>([]);
   const [seasonStats, setSeasonStats] = useState({
     matchesPlayed: 0,
     starts: 0,
@@ -18,265 +36,206 @@ export default function PlayerMatchesPage() {
     yellowCards: 0,
     redCards: 0,
   });
-  const [activeTab, setActiveTab] = useState<"my_matches" | "standings">("my_matches");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadMatchesData() {
+    let active = true;
+    async function loadMatches() {
       setLoading(true);
+      setError(null);
       try {
-        const supabase = createClient();
-        const { data: { user } } = await supabase.auth.getUser();
-
-        if (user) {
-          // Resolve player row with valid columns (team_id lives in player_team_memberships)
-          const { data: player } = await supabase
-            .from("players")
-            .select("id, organization_id, player_team_memberships(team_id, season_id, status)")
-            .eq("user_id", user.id)
-            .limit(1)
-            .maybeSingle();
-
-          const orgId = player?.organization_id;
-
-          // Fetch seasons in org
-          const { data: dbSeasons } = await supabase
-            .from("seasons")
-            .select("name")
-            .order("start_date", { ascending: false });
-
-          if (dbSeasons && dbSeasons.length > 0) {
-            const seasonNames = Array.from(new Set(dbSeasons.map((s: any) => s.name === "2026/27" ? "2026/27" : s.name)));
-            if (!seasonNames.includes("2025/26")) seasonNames.push("2025/26");
-            setAvailableSeasons(seasonNames);
-          }
-
-          if (orgId) {
-            // Fetch real matches for selected season
-            const { data: dbMatches } = await supabase
-              .from("matches")
-              .select("*, match_player_stats(*)")
-              .eq("organization_id", orgId)
-              .order("date", { ascending: false });
-
-            if (dbMatches && dbMatches.length > 0) {
-              setMatches(dbMatches);
-
-              if (player?.id) {
-                // Compute real stats for player
-                let minutes = 0;
-                let goals = 0;
-                let assists = 0;
-                let yellow = 0;
-                let red = 0;
-                let starts = 0;
-
-                dbMatches.forEach((m: any) => {
-                  const pStat = (m.match_player_stats || []).find((st: any) => st.player_id === player.id);
-                  if (pStat) {
-                    minutes += pStat.minutes_played || 0;
-                    goals += pStat.goals || 0;
-                    assists += pStat.assists || 0;
-                    yellow += pStat.yellow_cards || 0;
-                    red += pStat.red_cards || 0;
-                    if (pStat.is_starter) starts++;
-                  }
-                });
-
-                setSeasonStats({
-                  matchesPlayed: dbMatches.length,
-                  starts,
-                  totalMinutes: minutes,
-                  totalGoals: goals,
-                  totalAssists: assists,
-                  yellowCards: yellow,
-                  redCards: red,
-                });
-              }
-            } else {
-              setMatches([]);
-              setSeasonStats({
-                matchesPlayed: 0,
-                starts: 0,
-                totalMinutes: 0,
-                totalGoals: 0,
-                totalAssists: 0,
-                yellowCards: 0,
-                redCards: 0,
-              });
-            }
-          }
+        const qs = selectedSeason ? `?season=${encodeURIComponent(selectedSeason)}` : "";
+        const res = await fetch(`/api/player/matches${qs}`);
+        const data = await res.json();
+        if (!active) return;
+        if (!res.ok || !data.success) {
+          setError(data.error || "No se pudieron cargar tus partidos.");
+          setMatches([]);
+          return;
         }
-      } catch (err) {
-        console.error("Error loading player matches:", err);
+        setAvailableSeasons(data.availableSeasons || []);
+        if (!selectedSeason && data.activeSeason) {
+          setSelectedSeason(data.activeSeason);
+        }
+        setMatches(data.matches || []);
+        setSeasonStats(data.seasonStats || {
+          matchesPlayed: 0,
+          starts: 0,
+          totalMinutes: 0,
+          totalGoals: 0,
+          totalAssists: 0,
+          yellowCards: 0,
+          redCards: 0,
+        });
+      } catch {
+        if (active) setError("Error de conexión al cargar partidos.");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
-
-    loadMatchesData();
+    loadMatches();
+    return () => {
+      active = false;
+    };
   }, [selectedSeason]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground pb-24 px-4 py-6 max-w-lg mx-auto space-y-5">
+    <div className="min-h-screen bg-background text-foreground pb-24 px-4 py-6 max-w-lg mx-auto space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <span className="text-[11px] font-bold text-blue-500 uppercase tracking-wider">
-            Competición & Estadísticas Reales
+          <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
+            Competición y Estadísticas
           </span>
-          <h1 className="text-2xl font-black text-foreground tracking-tight">
-            Partidos
+          <h1 className="text-xl font-semibold text-foreground tracking-tight">
+            Mis Partidos
           </h1>
         </div>
-        <div className="p-3 bg-blue-500/10 text-blue-500 rounded-2xl">
-          <Trophy className="w-6 h-6" />
+        <div className="p-2.5 bg-card border border-border text-primary rounded-lg">
+          <Trophy className="w-5 h-5" />
         </div>
       </div>
 
-      {/* Season Totals Cards */}
-      <div className="rounded-3xl border border-blue-500/30 bg-gradient-to-br from-blue-500/10 via-card to-card p-5 shadow-xl space-y-3">
-        <div className="flex items-center justify-between">
+      {/* Resumen de temporada */}
+      <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <select
             value={selectedSeason}
             onChange={(e) => setSelectedSeason(e.target.value)}
-            className="text-xs font-bold text-blue-400 bg-blue-500/10 border border-blue-500/30 px-3 py-1 rounded-xl focus:outline-none cursor-pointer"
+            className="text-xs font-medium text-foreground bg-background border border-border px-2.5 py-1.5 rounded-md focus:outline-none focus:border-primary cursor-pointer"
           >
-            {availableSeasons.map((s) => (
-              <option key={s} value={s} className="bg-slate-900 text-white">
-                Temporada {s}
-              </option>
-            ))}
+            {availableSeasons.length === 0 ? (
+              <option value="">Temporada actual</option>
+            ) : (
+              availableSeasons.map((s) => (
+                <option key={s.id} value={s.name}>
+                  Temporada {s.name}
+                </option>
+              ))
+            )}
           </select>
-          <span className="text-xs font-bold text-foreground bg-accent px-2.5 py-0.5 rounded-full border border-border/40">
-            {seasonStats.matchesPlayed} Partidos
+          <span className="text-[11px] font-mono tabular-nums text-muted-foreground bg-background px-2.5 py-1 rounded-md border border-border">
+            {seasonStats.matchesPlayed} jugados · {seasonStats.starts} tit.
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-2 text-center">
-          <div className="p-3 rounded-2xl bg-accent/40 border border-border/40">
-            <span className="text-lg font-black text-blue-500 block">{seasonStats.totalMinutes}'</span>
-            <span className="text-[10px] text-muted-foreground font-semibold uppercase">Minutos</span>
+        <div className="grid grid-cols-4 border border-border rounded-md divide-x divide-border text-center bg-background">
+          <div className="py-2.5 px-1">
+            <span className="text-base font-mono font-semibold tabular-nums text-foreground block">{seasonStats.totalMinutes}&apos;</span>
+            <span className="text-[9px] text-muted-foreground font-medium uppercase tracking-wider">Minutos</span>
           </div>
-
-          <div className="p-3 rounded-2xl bg-accent/40 border border-border/40">
-            <span className="text-lg font-black text-emerald-500 block">{seasonStats.totalGoals}</span>
-            <span className="text-[10px] text-muted-foreground font-semibold uppercase">Goles</span>
+          <div className="py-2.5 px-1">
+            <span className="text-base font-mono font-semibold tabular-nums text-primary block">{seasonStats.totalGoals}</span>
+            <span className="text-[9px] text-muted-foreground font-medium uppercase tracking-wider">Goles</span>
           </div>
-
-          <div className="p-3 rounded-2xl bg-accent/40 border border-border/40">
-            <span className="text-lg font-black text-purple-500 block">{seasonStats.totalAssists}</span>
-            <span className="text-[10px] text-muted-foreground font-semibold uppercase">Asist.</span>
+          <div className="py-2.5 px-1">
+            <span className="text-base font-mono font-semibold tabular-nums text-foreground block">{seasonStats.totalAssists}</span>
+            <span className="text-[9px] text-muted-foreground font-medium uppercase tracking-wider">Asist.</span>
           </div>
-
-          <div className="p-3 rounded-2xl bg-accent/40 border border-border/40">
-            <span className="text-lg font-black text-amber-500 block">{seasonStats.yellowCards}</span>
-            <span className="text-[10px] text-muted-foreground font-semibold uppercase">Tarjetas</span>
+          <div className="py-2.5 px-1">
+            <span className="text-base font-mono font-semibold tabular-nums text-amber-400 block">
+              {seasonStats.yellowCards + seasonStats.redCards}
+            </span>
+            <span className="text-[9px] text-muted-foreground font-medium uppercase tracking-wider">Tarj.</span>
           </div>
         </div>
       </div>
 
-      {/* Tab Switcher */}
-      <div className="flex bg-accent/40 p-1 rounded-2xl border border-border/50">
-        <button
-          onClick={() => setActiveTab("my_matches")}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${
-            activeTab === "my_matches"
-              ? "bg-blue-600 text-white shadow-md"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Mis Partidos
-        </button>
-        <button
-          onClick={() => setActiveTab("standings")}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${
-            activeTab === "standings"
-              ? "bg-blue-600 text-white shadow-md"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Clasificación
-        </button>
+      {error && (
+        <div className="p-3 rounded-md bg-destructive/10 border border-destructive/25 text-destructive text-xs">
+          {error}
+        </div>
+      )}
+
+      {/* Lista de partidos reales */}
+      <div className="space-y-2.5">
+        {loading ? (
+          <div className="p-6 text-center text-xs text-muted-foreground">
+            Cargando partidos de la temporada...
+          </div>
+        ) : matches.length === 0 ? (
+          <div className="p-6 rounded-lg border border-border bg-card text-center space-y-2">
+            <CalendarDays className="w-6 h-6 text-muted-foreground mx-auto" />
+            <h4 className="text-xs font-medium text-foreground">Sin partidos registrados en {selectedSeason || "esta temporada"}</h4>
+            <p className="text-[11px] text-muted-foreground">
+              Cuando el cuerpo técnico registre actas oficiales o amistosos, tus minutos y estadísticas aparecerán aquí.
+            </p>
+          </div>
+        ) : (
+          matches.map((m) => {
+            const homeName = m.isHome ? m.clubName : m.opponent;
+            const awayName = m.isHome ? m.opponent : m.clubName;
+            const hasScore = m.homeScore != null && m.awayScore != null && m.homeScore >= 0 && m.awayScore >= 0;
+            const statusLabel = !m.myStat
+              ? "Sin ficha"
+              : m.myStat.isStarter
+                ? `Titular · ${m.myStat.minutesPlayed}'`
+                : m.myStat.minutesPlayed > 0
+                  ? `Suplente · ${m.myStat.minutesPlayed}'`
+                  : "Convocado · 0'";
+
+            return (
+              <div key={m.id} className="rounded-lg border border-border bg-card p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                  <span className="text-[11px] text-muted-foreground flex items-center gap-1.5 font-mono tabular-nums truncate">
+                    <Calendar className="w-3 h-3 text-primary shrink-0" />
+                    {m.date} · {m.competition}
+                  </span>
+                  <span className="text-[10px] font-mono font-medium text-foreground bg-secondary px-2 py-0.5 rounded-md border border-border shrink-0">
+                    {statusLabel}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Shield className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    <span className={`truncate ${m.isHome ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+                      {homeName}
+                    </span>
+                  </div>
+
+                  <div className="font-mono font-semibold tabular-nums px-2.5 py-1 bg-background rounded-md border border-border text-foreground">
+                    {hasScore ? `${m.homeScore} - ${m.awayScore}` : "—"}
+                  </div>
+
+                  <div className="text-right min-w-0">
+                    <span className={`truncate block ${!m.isHome ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+                      {awayName}
+                    </span>
+                  </div>
+                </div>
+
+                {m.myStat && (m.myStat.goals > 0 || m.myStat.assists > 0 || m.myStat.yellowCards > 0 || m.myStat.redCards > 0) && (
+                  <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] font-mono tabular-nums">
+                    {m.myStat.goals > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/25">
+                        {m.myStat.goals} gol(es)
+                      </span>
+                    )}
+                    {m.myStat.assists > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-secondary text-foreground border border-border">
+                        {m.myStat.assists} asist.
+                      </span>
+                    )}
+                    {m.myStat.yellowCards > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        {m.myStat.yellowCards} amarilla
+                      </span>
+                    )}
+                    {m.myStat.redCards > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-destructive/10 text-destructive border border-destructive/20">
+                        {m.myStat.redCards} roja
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </div>
 
-      {/* Tab 1: Mis Partidos */}
-      {activeTab === "my_matches" && (
-        <div className="space-y-3 animate-in fade-in duration-200">
-          {loading ? (
-            <div className="p-8 text-center text-xs text-muted-foreground animate-pulse">
-              Cargando partidos de la temporada...
-            </div>
-          ) : matches.length === 0 ? (
-            <div className="p-8 rounded-3xl border border-border/50 bg-card text-center space-y-3 shadow-sm">
-              <CalendarDays className="w-8 h-8 text-muted-foreground mx-auto" />
-              <div>
-                <h4 className="text-xs font-bold text-foreground">Sin partidos disputados en {selectedSeason}</h4>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {selectedSeason === "2026/27"
-                    ? "Estamos en fase de pretemporada 2026/27. Las estadísticas se actualizarán automáticamente conforme el cuerpo técnico registre las actas oficiales de los partidos."
-                    : "No hay actas registradas para esta temporada previa."}
-                </p>
-              </div>
-            </div>
-          ) : (
-            matches.map((m) => (
-              <div
-                key={m.id}
-                className="rounded-3xl border border-border/60 bg-card p-5 shadow-lg space-y-3"
-              >
-                <div className="flex items-center justify-between border-b border-border/40 pb-2.5">
-                  <span className="text-[11px] font-bold text-muted-foreground uppercase flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-blue-500" />
-                    {m.date} • {m.competition || "Oficial / Amistoso"}
-                  </span>
-                  <span className="text-[11px] font-bold text-blue-500 bg-blue-500/10 px-2.5 py-0.5 rounded-full border border-blue-500/20">
-                    {m.is_starter ? "Titular" : "Convocado"}
-                  </span>
-                </div>
-
-                {/* Scoreboard */}
-                <div className="flex items-center justify-between py-1">
-                  <div className="flex items-center gap-2">
-                    <Shield className="w-5 h-5 text-blue-500" />
-                    <span className="text-sm font-extrabold text-foreground">SD Almazán</span>
-                  </div>
-
-                  <div className="text-base font-black px-3 py-1 bg-accent rounded-xl border border-border/50">
-                    {m.home_score ?? 0} - {m.away_score ?? 0}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold text-foreground">{m.opponent_name || "Rival"}</span>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
-      {/* Tab 2: Clasificación */}
-      {activeTab === "standings" && (
-        <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-lg space-y-3 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between pb-2 border-b border-border/40">
-            <span className="text-xs font-bold text-foreground uppercase tracking-wider">
-              Clasificación Oficial ({selectedSeason})
-            </span>
-            <span className="text-[11px] text-muted-foreground font-semibold">
-              Tercera RFEF
-            </span>
-          </div>
-
-          <div className="p-6 text-center text-xs text-muted-foreground space-y-2">
-            <Trophy className="w-6 h-6 text-amber-400 mx-auto" />
-            <p className="font-bold text-foreground">Fase Pretemporada {selectedSeason}</p>
-            <p>La tabla de clasificación oficial se activará con el inicio del campeonato de liga regular.</p>
-          </div>
-        </div>
-      )}
-
-      {/* Mobile Navigation */}
       <PlayerBottomNav />
     </div>
   );

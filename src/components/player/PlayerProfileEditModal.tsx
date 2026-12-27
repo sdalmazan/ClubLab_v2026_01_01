@@ -44,38 +44,27 @@ export function PlayerProfileEditModal({
 
     async function loadPlayerData() {
       setLoading(true);
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-
-      if (user) {
-        const { data: player } = await supabase
-          .from("players")
-          .select("*")
-          .or(`user_id.eq.${user.id},email.eq.${user.email}`)
-          .maybeSingle();
-
-        if (player) {
+      try {
+        const res = await fetch("/api/player/me");
+        const data = await res.json();
+        if (res.ok && data?.player) {
+          const player = data.player;
           setFirstName(player.first_name || "");
           setLastName(player.last_name || "");
           setSportingName(player.sporting_name || "");
           if (player.dominant_foot) setDominantFoot(player.dominant_foot);
-          if (player.height_cm) setHeightCm(player.height_cm);
-          if (player.weight_kg) setWeightKg(player.weight_kg);
-          if (player.date_of_birth) setDateOfBirth(player.date_of_birth);
+          setHeightCm(player.height_cm ?? "");
+          setWeightKg(player.weight_kg ?? "");
+          setDateOfBirth(player.date_of_birth || "");
           if (player.nationality) setNationality(player.nationality);
-          if (player.jersey_number) setJerseyNumber(player.jersey_number);
-
-          // Fetch player's injuries
-          const { data: injData } = await supabase
-            .from("injuries")
-            .select("*")
-            .eq("player_id", player.id)
-            .order("occurred_date", { ascending: false });
-
-          if (injData) setInjuries(injData);
+          setJerseyNumber(player.jersey_number ?? "");
+          setInjuries(Array.isArray(data.injuries) ? data.injuries : []);
         }
+      } catch (err) {
+        console.error("Error loading player profile:", err);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     }
 
     loadPlayerData();

@@ -43,16 +43,17 @@ export function WellnessCheckinModal({
   // Optional Comments State (disabled/collapsed by default)
   const [showComments, setShowComments] = useState<boolean>(false);
   const [comments, setComments] = useState<string>("");
-
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
     setIsSubmitting(true);
     try {
-      await fetch("/api/player/wellness", {
+      const res = await fetch("/api/player/wellness", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -67,10 +68,12 @@ export function WellnessCheckinModal({
           comments: showComments ? comments : undefined,
         }),
       });
-    } catch (err) {
-      console.error("Error submitting wellness checkin:", err);
-    } finally {
-      setIsSubmitting(false);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setSubmitError(data.error || "No se pudo guardar el check-in. Inténtalo de nuevo.");
+        return;
+      }
+
       onSubmitSuccess({
         sleepQuality,
         fatigue,
@@ -82,6 +85,10 @@ export function WellnessCheckinModal({
         discomfortIntensity: hasDiscomfort ? discomfortIntensity : null,
         comments: showComments ? comments || null : null,
       });
+    } catch {
+      setSubmitError("Error de conexión al guardar el check-in.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -95,14 +102,14 @@ export function WellnessCheckinModal({
   ) => {
     const Icon = icon;
     return (
-      <div className="bg-accent/30 rounded-2xl p-3.5 border border-border/40">
+      <div className="bg-background rounded-lg p-3.5 border border-border">
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-2">
-            <Icon className="w-4 h-4 text-blue-500" />
-            <span className="text-xs font-semibold text-foreground">{label}</span>
+            <Icon className="w-4 h-4 text-primary" />
+            <span className="text-xs font-medium text-foreground">{label}</span>
           </div>
-          <span className="text-xs font-bold text-blue-500 bg-blue-500/10 px-2.5 py-0.5 rounded-full border border-blue-500/20">
-            {value} / 5
+          <span className="text-[11px] font-mono tabular-nums text-foreground bg-secondary px-2 py-0.5 rounded-md border border-border">
+            {value}/5
           </span>
         </div>
         <div className="grid grid-cols-5 gap-1.5">
@@ -111,10 +118,10 @@ export function WellnessCheckinModal({
               key={rating}
               type="button"
               onClick={() => onChange(rating)}
-              className={`h-11 rounded-xl font-bold text-sm transition-all active:scale-95 flex items-center justify-center ${
+              className={`h-10 rounded-md font-mono font-medium text-sm transition-colors flex items-center justify-center cursor-pointer border ${
                 value === rating
-                  ? "bg-blue-600 text-white shadow-md scale-[1.02]"
-                  : "bg-card hover:bg-card/80 text-foreground border border-border/50"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card hover:bg-secondary text-foreground border-border"
               }`}
             >
               {rating}
@@ -143,21 +150,21 @@ export function WellnessCheckinModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-card w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-border shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in slide-in-from-bottom duration-300">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-card w-full max-w-lg rounded-t-xl sm:rounded-lg border border-border overflow-hidden max-h-[90vh] flex flex-col animate-in slide-in-from-bottom duration-200">
         {/* Header */}
-        <div className="p-4 border-b border-border/50 flex items-center justify-between bg-blue-500/5">
+        <div className="p-4 border-b border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-bold text-blue-500 uppercase tracking-wider block">
-              Check-in Pre-Entrenamiento • {sessionTitle}
+            <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider block">
+              Check-in Pre-Entreno · {sessionTitle}
             </span>
-            <h2 className="text-lg font-bold text-foreground">¿Cómo te sientes hoy?</h2>
+            <h2 className="text-base font-semibold text-foreground mt-0.5">¿Cómo te sientes hoy?</h2>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+            className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -306,20 +313,25 @@ export function WellnessCheckinModal({
 
           {/* Sticky Footer Button ("Enviar") */}
           <div
-            className="p-4 border-t border-border/50 bg-card shrink-0 shadow-lg"
+            className="p-4 border-t border-border bg-card shrink-0 space-y-2.5"
             style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
           >
+            {submitError && (
+              <div className="p-2.5 rounded-md bg-destructive/10 border border-destructive/25 text-destructive text-xs">
+                {submitError}
+              </div>
+            )}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm rounded-2xl flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+              className="w-full py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm rounded-md flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
-                <span>Enviando...</span>
+                <span>Guardando...</span>
               ) : (
                 <>
-                  <Check className="w-5 h-5" />
-                  <span>Enviar</span>
+                  <Check className="w-4 h-4" />
+                  <span>Enviar check-in</span>
                 </>
               )}
             </button>

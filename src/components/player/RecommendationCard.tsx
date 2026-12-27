@@ -1,81 +1,97 @@
 "use client";
 
 import React, { useState } from "react";
-import { ShieldCheck, Dumbbell, Zap, RefreshCw, Activity, ArrowRight, Check } from "lucide-react";
+import { ShieldCheck, Dumbbell, Zap, RefreshCw, Activity, ArrowRight, Check, Clock } from "lucide-react";
 import { PlayerRecommendation } from "@/types";
 
 interface RecommendationCardProps {
   recommendation: PlayerRecommendation;
-  onComplete?: () => void;
+  onComplete?: () => Promise<void> | void;
 }
 
 export function RecommendationCard({
   recommendation,
   onComplete,
 }: RecommendationCardProps) {
-  const [completed, setCompleted] = useState(recommendation.is_completed);
+  const [completed, setCompleted] = useState(Boolean(recommendation.is_completed));
+  const [saving, setSaving] = useState(false);
 
   const categoryConfig = {
-    fuerza: { label: "Fuerza", icon: Dumbbell, color: "text-blue-500 bg-blue-500/10 border-blue-500/20" },
-    prevencion: { label: "Prevención", icon: ShieldCheck, color: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20" },
-    activacion: { label: "Activación", icon: Zap, color: "text-amber-500 bg-amber-500/10 border-amber-500/20" },
-    movilidad: { label: "Movilidad", icon: Activity, color: "text-purple-500 bg-purple-500/10 border-purple-500/20" },
-    recuperacion: { label: "Recuperación", icon: RefreshCw, color: "text-indigo-500 bg-indigo-500/10 border-indigo-500/20" },
+    fuerza: { label: "Fuerza", icon: Dumbbell, color: "text-foreground bg-secondary border-border" },
+    prevencion: { label: "Prevención", icon: ShieldCheck, color: "text-primary bg-primary/10 border-primary/25" },
+    activacion: { label: "Activación", icon: Zap, color: "text-amber-400 bg-amber-500/10 border-amber-500/20" },
+    movilidad: { label: "Movilidad", icon: Activity, color: "text-foreground bg-secondary border-border" },
+    recuperacion: { label: "Recuperación", icon: RefreshCw, color: "text-foreground bg-secondary border-border" },
   };
 
   const cat = categoryConfig[recommendation.category] || categoryConfig.prevencion;
   const Icon = cat.icon;
 
-  const handleStart = () => {
-    setCompleted(true);
-    if (onComplete) onComplete();
+  const handleStart = async () => {
+    setSaving(true);
+    try {
+      if (onComplete) {
+        await onComplete();
+      } else {
+        await fetch("/api/player/recommendations", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "recommendation", id: recommendation.id, completed: true }),
+        });
+      }
+      setCompleted(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-lg relative overflow-hidden flex flex-col justify-between transition-all hover:border-primary/40">
+    <div className="rounded-lg border border-border bg-card p-4 relative overflow-hidden flex flex-col justify-between transition-colors hover:border-foreground/20">
       <div>
         <div className="flex items-center justify-between gap-2 mb-3">
-          <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${cat.color}`}>
-            <Icon className="w-3.5 h-3.5" />
+          <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[11px] font-medium ${cat.color}`}>
+            <Icon className="w-3 h-3" />
             <span>{cat.label}</span>
           </div>
 
           {recommendation.estimated_minutes && (
-            <span className="text-xs text-muted-foreground font-medium bg-accent px-2.5 py-1 rounded-full border border-border/40">
-              ⏱️ {recommendation.estimated_minutes} min
+            <span className="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-muted-foreground bg-background px-2 py-0.5 rounded-md border border-border">
+              <Clock className="w-3 h-3" />
+              {recommendation.estimated_minutes} min
             </span>
           )}
         </div>
 
-        <h3 className="text-base font-bold text-foreground leading-snug">
+        <h3 className="text-sm font-semibold text-foreground leading-snug">
           {recommendation.title}
         </h3>
 
-        <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
           {recommendation.description}
         </p>
 
         {recommendation.reason_context && (
-          <div className="mt-3.5 p-3 rounded-2xl bg-accent/40 border border-border/40 text-xs text-foreground/90">
-            <span className="font-bold text-primary block mb-0.5">¿Por qué ves esto?</span>
-            <span>"{recommendation.reason_context}"</span>
+          <div className="mt-3 p-3 rounded-md bg-background border border-border text-xs text-muted-foreground">
+            <span className="font-medium text-foreground block mb-0.5">Contexto</span>
+            <span>{recommendation.reason_context}</span>
           </div>
         )}
       </div>
 
-      <div className="mt-4 pt-3 border-t border-border/40">
+      <div className="mt-4 pt-3 border-t border-border">
         {completed ? (
-          <div className="py-2.5 px-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs rounded-2xl flex items-center justify-center gap-2 border border-emerald-500/20">
-            <Check className="w-4 h-4" />
-            <span>Rutina Completada</span>
+          <div className="py-2 px-3 bg-primary/10 text-primary font-medium text-xs rounded-md flex items-center justify-center gap-1.5 border border-primary/25">
+            <Check className="w-3.5 h-3.5" />
+            <span>Rutina completada</span>
           </div>
         ) : (
           <button
             onClick={handleStart}
-            className="w-full py-3 px-4 bg-primary text-primary-foreground font-bold text-xs rounded-2xl flex items-center justify-center gap-2 shadow-md hover:bg-primary/95 active:scale-[0.98] transition-all"
+            disabled={saving}
+            className="w-full py-2 px-3 bg-primary text-primary-foreground font-medium text-xs rounded-md flex items-center justify-center gap-1.5 hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-50"
           >
-            <span>Comenzar Rutina</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>{saving ? "Guardando..." : "Marcar completada"}</span>
+            {!saving && <ArrowRight className="w-3.5 h-3.5" />}
           </button>
         )}
       </div>

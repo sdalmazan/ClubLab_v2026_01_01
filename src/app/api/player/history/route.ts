@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getAuthenticatedPlayerContext } from "@/lib/auth/playerContext";
+
+function toMadridDate(isoString: string | null | undefined): string | null {
+  if (!isoString) return null;
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(d);
+}
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -19,70 +27,51 @@ export async function GET(request: Request) {
     }
 
     const adminSupabase = createAdminClient();
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
 
-    // Verify caller authorization against target playerProfile
-    const [{ data: callerRole }, { data: playerProfile }] = await Promise.all([
-      adminSupabase
-        .from("user_organization_roles")
-        .select("organization_id, role")
-        .eq("user_id", user.id)
-        .limit(1)
-        .maybeSingle(),
-      adminSupabase
-        .from("players")
-        .select("id, organization_id, user_id, email, weight_kg")
-        .eq("id", playerId)
-        .maybeSingle(),
-    ]);
+    const { data: playerProfile } = await adminSupabase
+      .from("players")
+      .select("id, organization_id, user_id")
+      .eq("id", playerId)
+      .maybeSingle();
 
     if (!playerProfile) {
       return NextResponse.json({ error: "Player not found" }, { status: 404 });
     }
 
-    const userEmail = (user.email || "").trim().toLowerCase();
-    const isOwnPlayer =
-      playerProfile.user_id === user.id ||
-      (Boolean(playerProfile.email) && playerProfile.email!.trim().toLowerCase() === userEmail);
+    const isOwnPlayer = ctx.player?.id === playerId || playerProfile.user_id === user.id;
+    const isSameOrgStaff = ctx.isStaff && ctx.organizationId === playerProfile.organization_id;
 
-    const isSuperAdmin = callerRole?.role === "super_admin";
-    const isSameOrgStaff =
-      Boolean(callerRole) &&
-      callerRole!.role !== "player" &&
-      callerRole!.organization_id === playerProfile.organization_id;
-
-    if (!isSuperAdmin && !isSameOrgStaff && !isOwnPlayer) {
+    if (!ctx.isSuperAdmin && !isSameOrgStaff && !isOwnPlayer) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Query past wellness records for player
-    const { data: wellness } = await adminSupabase
-      .from("player_wellness_checkins")
-      .select("*")
-      .eq("player_id", playerId)
-      .order("date", { ascending: false })
-      .limit(60);
+    const [{ data: wellness }, { data: rpe }, { data: attendanceList }] = await Promise.all([
+      adminSupabase
+        .from("player_wellness_checkins")
+        .select("*")
+        .eq("player_id", playerId)
+        .order("date", { ascending: false })
+        .limit(60),
+      adminSupabase
+        .from("rpe_entries")
+        .select("*, training_sessions(date, title)")
+        .eq("player_id", playerId)
+        .order("created_at", { ascending: false })
+        .limit(60),
+      adminSupabase
+        .from("session_attendance")
+        .select("id, session_id, status, notes, created_at, training_sessions(date, title)")
+        .eq("player_id", playerId)
+        .order("created_at", { ascending: false })
+        .limit(60),
+    ]);
 
-    // Query past RPE records for player
-    const { data: rpe } = await adminSupabase
-      .from("rpe_entries")
-      .select("*, training_sessions(title)")
-      .eq("player_id", playerId)
-      .order("created_at", { ascending: false })
-      .limit(60);
-
-    // Query session attendance for attendance/weight/RPE fallback
-    const { data: attendanceList } = await adminSupabase
-      .from("session_attendance")
-      .select("*, training_sessions(date, title)")
-      .eq("player_id", playerId)
-      .order("created_at", { ascending: false })
-      .limit(60);
-
-    // Combine by date
     const historyMap = new Map<string, any>();
 
-    // 1. Process wellness checkins
-    (wellness || []).forEach((w) => {
+    // 1. Real wellness check-ins (NEVER fabricate historical weight from profile)
+    (wellness || []).forEach((w: any) => {
+      if (!w.date) return;
       if (!historyMap.has(w.date)) {
         historyMap.set(w.date, { date: w.date });
       }
@@ -91,18 +80,18 @@ export async function GET(request: Request) {
         sleep_quality: w.sleep_quality,
         fatigue: w.fatigue,
         mood: w.mood,
-        muscle_soreness: w.muscle_soreness ?? w.soreness,
+        muscle_soreness: w.muscle_soreness,
         stress: w.stress,
-        weight_kg: w.weight_kg ?? playerProfile?.weight_kg ?? null,
+        weight_kg: w.weight_kg ?? null,
         has_discomfort: w.has_discomfort,
         discomfort_body_part: w.discomfort_body_part,
-        notes: w.comments || w.notes,
+        notes: w.notes ?? null,
       };
     });
 
-    // 2. Process RPE entries
-    (rpe || []).forEach((r) => {
-      const rDate = r.created_at ? r.created_at.split("T")[0] : null;
+    // 2. Real RPE entries (grouped by Europe/Madrid date; reads actual `comments` column)
+    (rpe || []).forEach((r: any) => {
+      const rDate = toMadridDate(r.created_at) || (r.training_sessions as any)?.date || null;
       if (!rDate) return;
       if (!historyMap.has(rDate)) {
         historyMap.set(rDate, { date: rDate });
@@ -112,54 +101,28 @@ export async function GET(request: Request) {
         rpe: r.rpe,
         session_title: (r.training_sessions as any)?.title || "Sesión",
         post_feeling: r.post_feeling,
-        notes: r.notes,
+        notes: r.comments ?? null,
       };
     });
 
-    // 3. Process session attendance records for fallbacks (weight, RPE, attendance)
-    (attendanceList || []).forEach((att) => {
-      const sessDate = (att.training_sessions as any)?.date || att.created_at?.split("T")[0];
+    // 3. Real session attendance status/notes only
+    (attendanceList || []).forEach((att: any) => {
+      const sessDate = (att.training_sessions as any)?.date || toMadridDate(att.created_at);
       if (!sessDate) return;
-
       if (!historyMap.has(sessDate)) {
         historyMap.set(sessDate, { date: sessDate });
       }
       const item = historyMap.get(sessDate);
-
-      // If checkin weight was recorded on session attendance or player profile
-      const attWeight = att.checkin_weight || att.weight_kg || playerProfile?.weight_kg;
-      if (item.checkin) {
-        if (item.checkin.weight_kg == null && attWeight != null) {
-          item.checkin.weight_kg = attWeight;
-        }
-      } else {
-        item.checkin = {
-          sleep_quality: null,
-          fatigue: null,
-          mood: null,
-          muscle_soreness: null,
-          stress: null,
-          weight_kg: attWeight ?? null,
-          notes: att.notes || null,
-        };
-      }
-
-      // If checkout RPE was recorded on session attendance
-      const attRpe = att.rpe || att.checkout_rpe;
-      if (attRpe != null) {
-        if (!item.checkout) {
-          item.checkout = {
-            rpe: attRpe,
-            session_title: (att.training_sessions as any)?.title || "Sesión",
-            notes: att.notes || null,
-          };
-        } else if (item.checkout.rpe == null) {
-          item.checkout.rpe = attRpe;
-        }
-      }
+      item.attendance = {
+        status: att.status,
+        session_title: (att.training_sessions as any)?.title || "Sesión",
+        notes: att.notes ?? null,
+      };
     });
 
-    const sortedHistory = Array.from(historyMap.values()).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const sortedHistory = Array.from(historyMap.values()).sort((a, b) =>
+      (b.date || "").localeCompare(a.date || "")
+    );
 
     return NextResponse.json({ history: sortedHistory });
   } catch (e: any) {

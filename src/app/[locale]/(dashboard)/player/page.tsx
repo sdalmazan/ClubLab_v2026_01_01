@@ -13,7 +13,6 @@ import { ProfileCompletionBar } from "@/components/player/ProfileCompletionBar";
 import { RecommendationCard } from "@/components/player/RecommendationCard";
 import { PlayerGpsPercentileCard } from "@/components/player/PlayerGpsPercentileCard";
 import { calculatePlayerProfileCompletion } from "@/services/playerExperienceService";
-import { TalksManagerCard } from "@/components/talks/TalksManagerCard";
 import { ConfirmAttendanceWeightModal } from "@/components/player/ConfirmAttendanceWeightModal";
 import { evalPlayerTemporalState, calculateSessionEnd } from "@/services/playerTemporalStateService";
 import Link from "next/link";
@@ -115,256 +114,139 @@ export default function PlayerTodayPage() {
   }, [physioSlots]);
 
   useEffect(() => {
-    // Load authenticated user name & check role from client Supabase session
-    const { createClient } = require("@/lib/supabase/client");
-    const supabase = createClient();
+    const todayStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
+    const isPreview = searchParams.get("preview") === "1";
 
-    const todayStr = new Date().toISOString().split("T")[0];
-    Promise.all([
-      supabase.from("training_sessions").select("*").eq("date", todayStr).maybeSingle(),
-      supabase.from("matches").select("*").eq("date", todayStr).maybeSingle(),
-    ]).then(([{ data: sessData }, { data: matchData }]: any) => {
-      if (sessData) {
-        setTodaySession(sessData);
-      } else if (matchData) {
-        const rivalName = matchData.opponent || matchData.opponent_name || matchData.away_team || matchData.home_team || "Rival";
-        setTodaySession({
-          id: matchData.id,
-          date: matchData.date,
-          title: `Partido vs ${rivalName}`,
-          start_time: matchData.match_time || matchData.start_time || "18:00",
-          duration_min: 120,
-          session_type: "match",
-          is_match: true,
-          match_id: matchData.id,
-        });
-      }
-    });
+    async function loadPlayerHome() {
+      try {
+        const [meRes, slotsRes] = await Promise.all([
+          fetch("/api/player/me"),
+          fetch("/api/physio/slots"),
+        ]);
 
-    // Fetch dynamic organization branding AND real player profile
-    supabase.auth.getUser().then(async ({ data: { user } }: any) => {
-      if (user) {
-        const { data: orgRole } = await supabase
-          .from("user_organization_roles")
-          .select(`
-            role,
-            organization_id,
-            organizations (
-              name,
-              logo_url,
-              settings
-            )
-          `)
-          .eq("user_id", user.id)
-          .maybeSingle();
+        const me = await meRes.json().catch(() => null);
+        if (meRes.ok && me) {
+          const isCoachRole = [
+            "head_coach",
+            "assistant_coach",
+            "coach",
+            "physical_coach",
+            "club_admin",
+            "super_admin",
+            "physio",
+            "sporting_director",
+          ].includes(me.role || "player");
 
-        if (orgRole?.organizations) {
-          const org = orgRole.organizations as any;
-          const logo = org.logo_url || org.settings?.club_logo_url || null;
-          setClubInfo({
-            name: org.name || "Club",
-            logoUrl: logo,
-          });
+          if (isCoachRole && !isPreview) {
+            router.replace("/dashboard");
+            return;
+          }
+
+          if (me.club) {
+            setClubInfo({ name: me.club.name || "ClubLab", logoUrl: me.club.logoUrl || null });
+          }
+
+          if (me.todaySession) {
+            setTodaySession(me.todaySession);
+          }
+
+          const hasCheckin = Boolean(me.todayCheckin);
+          const hasCheckout = Boolean(me.todayCheckout);
+          setHasCompletedCheckin(hasCheckin);
+          setHasCompletedCheckout(hasCheckout);
+
+          if (me.todayCheckin?.weight_kg != null) {
+            setAttendanceWeight(Number(me.todayCheckin.weight_kg));
+          }
+
+          const recs = Array.isArray(me.recommendations) ? me.recommendations : [];
+          const activeRec = recs.find((r: any) => !r.is_completed) || null;
+          setRealRoutine(activeRec);
+
+          const hasInjuryHistoryDone =
+            (Array.isArray(me.injuries) && me.injuries.length > 0) ||
+            Boolean(localStorage.getItem("cl_player_injury_history_done"));
+
+          if (me.player) {
+            const p = me.player;
+            const displayName =
+              p.sporting_name || `${p.first_name || ""} ${p.last_name || ""}`.trim() || "Jugador";
+            const { percentage, missingFields } = calculatePlayerProfileCompletion(p, hasInjuryHistoryDone);
+
+            const c = me.todayCheckin;
+            setSummary((prev: any) => ({
+              ...prev,
+              player: {
+                ...prev.player,
+                ...p,
+                first_name: p.first_name || displayName.split(" ")[0] || "Jugador",
+                sporting_name: displayName,
+              },
+              checkinPending: !hasCheckin,
+              checkoutPending: !hasCheckout,
+              status: c
+                ? (c.fatigue >= 3 || c.muscle_soreness >= 3 ? "FATIGADO" : "PREPARADO")
+                : "PENDING",
+              statusMessage: c
+                ? (c.has_discomfort
+                    ? `Check-in completado. Molestia reportada en ${c.discomfort_body_part || "zona indicada"}.`
+                    : c.fatigue >= 3
+                      ? "Cuestionario completado. Has reportado fatiga acumulada."
+                      : "Check-in completado. Estás preparado para entrenar.")
+                : "Completa el check-in para activar tu panel de salud.",
+              activeRecommendation: activeRec,
+              completionPercentage: percentage,
+              missingFields,
+              metricsSummary: {
+                sleepQuality: c?.sleep_quality ?? 0,
+                fatigue: c?.fatigue ?? 0,
+                weeklyLoadChangePercent: me.loads?.weeklyLoadChangePercent ?? 0,
+                hasDiscomfort: Boolean(c?.has_discomfort),
+                discomfortLocation: c?.discomfort_body_part || null,
+                acwrRatio: me.loads?.latestAcwr ?? 0,
+                gpsDistanceKm: me.gpsSummary?.avgDistanceKm ?? 0,
+              },
+            }));
+          }
         }
 
-        const userRole = orgRole?.role || "player";
-        const isCoachRole = [
-          "head_coach",
-          "assistant_coach",
-          "coach",
-          "physical_coach",
-          "club_admin",
-          "super_admin",
-          "physio",
-          "sporting_director",
-        ].includes(userRole);
-
-        // Redirect coaches to dashboard unless preview query param is present
-        const isPreview = searchParams.get("preview") === "1";
-        if (isCoachRole && !isPreview) {
-          router.replace("/dashboard");
-          return;
+        const slotsData = await slotsRes.json().catch(() => null);
+        if (slotsData?.slots && Array.isArray(slotsData.slots)) {
+          setPhysioSlots(slotsData.slots);
         }
-
-        // Load real player profile data from the players table
-        const { data: playerRow } = await supabase
-          .from("players")
-          .select("id, first_name, last_name, sporting_name, date_of_birth, height_cm, weight_kg, dominant_foot, nationality, avatar_url, organization_id")
-          .or(`user_id.eq.${user.id},email.eq.${user.email}`)
-          .maybeSingle();
-
-        if (playerRow) {
-          const displayName = playerRow.sporting_name ||
-            `${playerRow.first_name || ""} ${playerRow.last_name || ""}`.trim() ||
-            user?.user_metadata?.full_name ||
-            user?.email?.split("@")[0] || "Jugador";
-          const firstName = playerRow.first_name ||
-            (user?.user_metadata?.full_name || "").split(" ")[0] ||
-            user?.email?.split("@")[0] || "Jugador";
-
-          const { percentage, missingFields } = calculatePlayerProfileCompletion(
-            playerRow,
-            !!localStorage.getItem("cl_player_injury_history_done")
-          );
-
-          setSummary((prev: any) => ({
-            ...prev,
-            player: {
-              id: playerRow.id,
-              first_name: firstName,
-              last_name: playerRow.last_name || "",
-              sporting_name: displayName,
-              date_of_birth: playerRow.date_of_birth || null,
-              height_cm: playerRow.height_cm || null,
-              weight_kg: playerRow.weight_kg || null,
-              dominant_foot: playerRow.dominant_foot || null,
-              nationality: playerRow.nationality || null,
-              avatar_url: playerRow.avatar_url || null,
-              physical_status: "green" as const,
-              availability_status: "available" as const,
-            },
-            completionPercentage: percentage,
-            missingFields,
-          }));
-        } else {
-          // Fallback: use auth metadata only
-          const rawName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Jugador";
-          const firstName = rawName.trim().split(" ")[0] || "Jugador";
-          setSummary((prev: any) => ({
-            ...prev,
-            player: { ...prev.player, first_name: firstName, sporting_name: rawName },
-          }));
-        }
-      }
-    });
-
-    // Check if player has already completed checkin today in DB or local session
-    const completedLocal = localStorage.getItem(`cl_player_checkin_done_${todayStr}`);
-    if (completedLocal) {
-      setHasCompletedCheckin(true);
-      setSummary((prev) => ({
-        ...prev,
-        checkinPending: false,
-        status: "GOOD",
-        statusMessage: "Check-in completado. Estás en un estado óptimo para entrenar.",
-      }));
-    }
-
-    // Check if player has already completed checkout today in DB or local session
-    const completedCheckoutLocal = localStorage.getItem(`cl_player_checkout_done_${todayStr}`);
-    if (completedCheckoutLocal) {
-      setHasCompletedCheckout(true);
-      setSummary((prev) => ({
-        ...prev,
-        checkoutPending: false,
-      }));
-    }
-
-    // Verify DB checkin state directly and load real metrics if done
-    fetch("/api/player/wellness")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.completed && data?.checkin) {
-          const c = data.checkin;
-          setHasCompletedCheckin(true);
-          localStorage.setItem(`cl_player_checkin_done_${todayStr}`, "true");
-          setSummary((prev: any) => ({
-            ...prev,
-            checkinPending: false,
-            status: c.fatigue >= 3 || c.muscle_soreness >= 3 ? "FATIGADO" : "PREPARADO",
-            statusMessage: c.has_discomfort
-              ? `Check-in completado. Molestia reportada en ${c.discomfort_body_part || "zona desconocida"}.`
-              : c.fatigue >= 3
-              ? "Cuestionario completado. Has reportado fatiga acumulada; el preparador ha sido notificado."
-              : "Check-in completado. Estás preparado para entrenar.",
-            metricsSummary: {
-              ...prev.metricsSummary,
-              sleepQuality: c.sleep_quality ?? 0,
-              fatigue: c.fatigue ?? 0,
-              hasDiscomfort: !!c.has_discomfort,
-              discomfortLocation: c.discomfort_body_part || null,
-            },
-          }));
-        } else if (data?.completed) {
-          setHasCompletedCheckin(true);
-          localStorage.setItem(`cl_player_checkin_done_${todayStr}`, "true");
-          setSummary((prev: any) => ({
-            ...prev,
-            checkinPending: false,
-            status: "GOOD",
-            statusMessage: "Check-in completado. Estás listo para entrenar.",
-          }));
-        }
-      })
-      .catch((err) => console.error("Error checking wellness status:", err));
-
-    // Verify DB checkout state directly
-    fetch("/api/player/checkout")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.completed) {
-          setHasCompletedCheckout(true);
-          localStorage.setItem(`cl_player_checkout_done_${todayStr}`, "true");
-          setSummary((prev: any) => ({
-            ...prev,
-            checkoutPending: false,
-          }));
-        }
-      })
-      .catch((err) => console.error("Error checking checkout status:", err));
-
-    // Fetch physio slots & my appointments
-    fetch("/api/physio/slots")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.slots && Array.isArray(data.slots)) {
-          setPhysioSlots(data.slots);
-        }
-        if (data?.myAppointment) {
-          setMyPhysioAppointment(data.myAppointment);
+        if (slotsData?.myAppointment) {
+          setMyPhysioAppointment(slotsData.myAppointment);
           setPhysioBookedSuccess(true);
-          if (data.myAppointment.selected_time_slots && Array.isArray(data.myAppointment.selected_time_slots)) {
-            setSelectedTimeSlots(data.myAppointment.selected_time_slots);
+          if (Array.isArray(slotsData.myAppointment.selected_time_slots)) {
+            setSelectedTimeSlots(slotsData.myAppointment.selected_time_slots);
           }
-          if (data.myAppointment.reason) {
-            setPhysioReason(data.myAppointment.reason);
-          }
-        } else if (data?.appointments && Array.isArray(data.appointments)) {
-          const myApp = data.appointments.find(
-            (a: any) => (summary.player?.id && a.player_id === summary.player.id) || (summary.player?.sporting_name && a.player_name === summary.player.sporting_name)
-          );
-          if (myApp) {
-            setMyPhysioAppointment(myApp);
-            setPhysioBookedSuccess(true);
-            if (myApp.selected_time_slots) {
-              setSelectedTimeSlots(myApp.selected_time_slots);
-            }
+          if (slotsData.myAppointment.reason) {
+            setPhysioReason(slotsData.myAppointment.reason);
           }
         }
-      })
-      .catch((err) => console.error("Error loading physio slots:", err));
+      } catch (err) {
+        console.error("Error loading player home:", err);
+      }
+    }
 
-    // Check if player has already confirmed attendance with weight today
+    loadPlayerHome();
+
     const attendanceLocal = localStorage.getItem(`cl_player_attendance_confirmed_${todayStr}`);
     if (attendanceLocal) {
       try {
         const parsed = JSON.parse(attendanceLocal);
         if (parsed?.weight) setAttendanceWeight(parsed.weight);
-      } catch (e) {}
+      } catch {}
     }
 
-    // Check if player has already completed or acknowledged injury history (Show popup ONLY ONCE on first visit ever)
     const isDone = localStorage.getItem("cl_player_injury_history_done");
     const alreadyShownFirstTime = localStorage.getItem("cl_player_injury_reminder_shown");
-
     if (!isDone && !alreadyShownFirstTime) {
       localStorage.setItem("cl_player_injury_reminder_shown", "true");
-      const timer = setTimeout(() => {
-        setInjuryReminderOpen(true);
-      }, 1000);
+      const timer = setTimeout(() => setInjuryReminderOpen(true), 1000);
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [router, searchParams]);
 
   const handleCloseReminderLater = () => {
     setInjuryReminderOpen(false);
@@ -835,16 +717,7 @@ export default function PlayerTodayPage() {
         </div>
       )}
 
-      {/* ── POSICIÓN 6: CHARLAS CON EL CUERPO TÉCNICO ── */}
-      <TalksManagerCard
-        viewerRole="player"
-        playerId={summary.player.id || ""}
-        playerName={summary.player.first_name || "Jugador"}
-        title="💬 Mis Charlas con el Entrenador"
-        subtitle="Solicita o responde citas individuales con el míster y cuerpo técnico"
-      />
-
-      {/* ── POSICIÓN 7: PERFIL DE JUGADOR & HISTÓRICO LESIONAL ── */}
+      {/* ── POSICIÓN 6: PERFIL DE JUGADOR & HISTÓRICO LESIONAL ── */}
       <div className="p-4 rounded-2xl bg-card border border-border space-y-3 shadow-sm">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -1034,6 +907,20 @@ export default function PlayerTodayPage() {
           </div>
         </div>
       )}
+
+      {/* Player Injury Modals (previously imported but never rendered) */}
+      <ConfidentialInjuryModal
+        isOpen={addInjuryOpen}
+        onClose={() => setAddInjuryOpen(false)}
+        onSubmitSuccess={handleInjurySubmittedSuccess}
+      />
+
+      <PlayerInjuryReminderModal
+        isOpen={injuryReminderOpen}
+        onCloseLater={handleCloseReminderLater}
+        onMarkAsClean={handleMarkAsClean}
+        onOpenInjuryModal={handleOpenAddInjuryFromReminder}
+      />
 
       {/* Player Profile Edit Modal */}
       <PlayerProfileEditModal
