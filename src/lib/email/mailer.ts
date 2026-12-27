@@ -121,7 +121,7 @@ export async function sendPlayerInvitationEmail({
   to,
   recipientName,
   invitationUrl,
-  orgName = "SD Almazán",
+  orgName = "ClubLab",
   roleName = "Jugador",
 }: SendPlayerInvitationParams) {
   if (!to || !to.includes("@")) {
@@ -264,7 +264,7 @@ export async function sendPlayerInvitationEmail({
 export async function sendRegistrationConfirmationEmail({
   to,
   recipientName,
-  orgName = "SD Almazán",
+  orgName = "ClubLab",
   preferredChannel = "email",
 }: {
   to: string;
@@ -432,7 +432,7 @@ export async function sendRegistrationNotificationAlert(params: {
   newUserRole: string;
   organizationName: string;
 }): Promise<boolean> {
-  const adminEmail = "diecilo7@gmail.com";
+  const adminEmail = process.env.ADMIN_ALERT_EMAIL || "diecilo7@gmail.com";
   const nowStr = new Date().toLocaleString("es-ES", { timeZone: "Europe/Madrid" });
 
   const roleLabels: Record<string, string> = {

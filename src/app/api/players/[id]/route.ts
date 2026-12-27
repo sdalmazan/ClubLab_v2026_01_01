@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedPlayerContext } from "@/lib/auth/playerContext";
 import { updatePlayer } from "@/services/players";
 
 export async function PATCH(
@@ -13,7 +14,46 @@ export async function PATCH(
   const { id } = await params;
 
   try {
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    if (!ctx.organizationId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Verify target player belongs to caller's organization
+    const { data: targetPlayer } = await supabase
+      .from("players")
+      .select("id, organization_id, user_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!targetPlayer || targetPlayer.organization_id !== ctx.organizationId) {
+      return NextResponse.json({ error: "Forbidden: jugador no pertenece a tu organización" }, { status: 403 });
+    }
+
+    const isSelf = ctx.player?.id === id || targetPlayer.user_id === user.id;
+    if (!ctx.isStaff && !isSelf) {
+      return NextResponse.json({ error: "Forbidden: no puedes editar a otro jugador" }, { status: 403 });
+    }
+
     const body = await request.json();
+
+    // Players may only edit their own safe personal profile fields
+    if (!ctx.isStaff) {
+      const { error } = await updatePlayer(id, {
+        first_name: body.firstName,
+        last_name: body.lastName,
+        sporting_name: body.sportingName || null,
+        date_of_birth: body.dob,
+        nationality: body.nationality,
+        dominant_foot: body.dominantFoot,
+        height_cm: body.heightCm,
+        weight_kg: body.weightKg,
+      });
+      if (error) return NextResponse.json({ error }, { status: 500 });
+      return NextResponse.json({ success: true });
+    }
+
+    // Staff can update full profile + team membership within their organization
     const {
       firstName,
       lastName,
@@ -45,8 +85,13 @@ export async function PATCH(
       adjective,
     });
 
-    // Update membership positions, jersey, kicker_roles, status, and team_id if provided
-    if (body.positions !== undefined || body.jerseyNumber !== undefined || kickerRoles !== undefined || body.teamId !== undefined || body.membershipStatus !== undefined) {
+    if (
+      body.positions !== undefined ||
+      body.jerseyNumber !== undefined ||
+      kickerRoles !== undefined ||
+      body.teamId !== undefined ||
+      body.membershipStatus !== undefined
+    ) {
       const updateFields: Record<string, unknown> = {};
       if (body.positions !== undefined) updateFields.positions = body.positions;
       if (body.jerseyNumber !== undefined) updateFields.jersey_number = body.jerseyNumber;
@@ -61,10 +106,12 @@ export async function PATCH(
         }
       }
 
-      await supabase
+      const { error: memErr } = await supabase
         .from("player_team_memberships")
         .update(updateFields)
         .eq("player_id", id);
+
+      if (memErr) return NextResponse.json({ error: memErr.message }, { status: 500 });
     }
 
     if (error) return NextResponse.json({ error }, { status: 500 });
@@ -89,12 +136,26 @@ export async function DELETE(
   const membershipId = searchParams.get("membershipId");
 
   try {
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    if (!ctx.isStaff || !ctx.organizationId) {
+      return NextResponse.json({ error: "Forbidden: solo el cuerpo técnico puede eliminar jugadores" }, { status: 403 });
+    }
+
+    const { data: targetPlayer } = await supabase
+      .from("players")
+      .select("id, organization_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!targetPlayer || targetPlayer.organization_id !== ctx.organizationId) {
+      return NextResponse.json({ error: "Forbidden: jugador no pertenece a tu organización" }, { status: 403 });
+    }
+
     const filter: Record<string, unknown> = (membershipId && membershipId !== "undefined")
-      ? { id: membershipId }
+      ? { id: membershipId, player_id: id }
       : { player_id: id };
 
     if (mode === "inactive") {
-      // Keep history: update status to 'inactive' and set left_date to today
       const today = new Date().toISOString().split("T")[0];
       const { error } = await supabase
         .from("player_team_memberships")
@@ -103,7 +164,6 @@ export async function DELETE(
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     } else {
-      // Delete completely from the team memberships
       const { error } = await supabase
         .from("player_team_memberships")
         .delete()

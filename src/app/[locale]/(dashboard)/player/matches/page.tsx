@@ -29,11 +29,12 @@ export default function PlayerMatchesPage() {
         const { data: { user } } = await supabase.auth.getUser();
 
         if (user) {
-          // Resolve player row
+          // Resolve player row with valid columns (team_id lives in player_team_memberships)
           const { data: player } = await supabase
             .from("players")
-            .select("id, organization_id, team_id")
-            .or(`user_id.eq.${user.id},email.eq.${user.email}`)
+            .select("id, organization_id, player_team_memberships(team_id, season_id, status)")
+            .eq("user_id", user.id)
+            .limit(1)
             .maybeSingle();
 
           const orgId = player?.organization_id;

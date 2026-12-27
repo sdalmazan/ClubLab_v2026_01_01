@@ -1,6 +1,6 @@
 {
-  "name": "clublab-v2026-01-02",
-  "version": "0.2.0",
+  "name": "clublab-v2027-01",
+  "version": "2027.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",

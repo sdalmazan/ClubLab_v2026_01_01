@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { findAuthUserByEmail } from "@/lib/supabase/authLookup";
-import { normalizePhoneNumber } from "@/lib/whatsapp/service";
 import { dispatchClubNotification } from "@/lib/notifications/router";
-import { findMatchingPlayer } from "@/lib/players/matching";
+import { acceptInvitationForUser, isInvitationExpired } from "@/lib/auth/invitations";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { token, fullName, email, password, preferredChannel = "email", phoneNumber, privacyAccepted } = body;
+    const { token, fullName, password, privacyAccepted } = body;
 
-    if (!token) {
+    if (!token || typeof token !== "string") {
       return NextResponse.json({ error: "Token de invitación obligatorio." }, { status: 400 });
     }
 
@@ -18,13 +17,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Debes aceptar la Política de Privacidad RGPD para continuar." }, { status: 400 });
     }
 
-    if (!password || password.length < 8) {
+    if (!password || typeof password !== "string" || password.length < 8) {
       return NextResponse.json({ error: "La contraseña debe tener al menos 8 caracteres." }, { status: 400 });
     }
 
     const adminSupabase = createAdminClient();
 
-    // 1. Validate Invitation Server-Side
+    // 1. Validate Invitation Server-Side (status + expiration)
     const { data: invitation, error: invErr } = await adminSupabase
       .from("player_invitations")
       .select("*, organizations(name)")
@@ -32,204 +31,122 @@ export async function POST(request: Request) {
       .single();
 
     if (invErr || !invitation) {
-      return NextResponse.json({ error: "La invitación no es válida o ha expirado." }, { status: 404 });
+      return NextResponse.json({ error: "La invitación no es válida o no existe." }, { status: 404 });
     }
 
-    if (invitation.status === "accepted") {
+    if (invitation.status !== "pending") {
       return NextResponse.json({ error: "Esta invitación ya ha sido utilizada previamente." }, { status: 400 });
     }
 
-    const targetEmail = invitation.email || email;
-    const orgName = (invitation as any)?.organizations?.name || "S.D. Almazán";
+    if (isInvitationExpired(invitation.expires_at)) {
+      return NextResponse.json({ error: "Esta invitación ha expirado. Solicita una nueva invitación al administrador del club." }, { status: 400 });
+    }
+
+    const targetEmail = (invitation.email || "").trim().toLowerCase();
+    if (!targetEmail || !targetEmail.includes("@")) {
+      return NextResponse.json({ error: "La invitación no tiene un correo electrónico válido asociado." }, { status: 400 });
+    }
+
+    const orgName = (invitation as any)?.organizations?.name || "ClubLab";
     const role = invitation.role || "player";
-    const organizationId = invitation.organization_id;
+    const resolvedFullName = (typeof fullName === "string" && fullName.trim()) || invitation.full_name || targetEmail.split("@")[0];
 
-    // 2. Validate OTP Verification Server-Side for Selected Channel (must be verified and NOT expired)
-    let cleanPhone = "";
-    const otpIdentifier = preferredChannel === "whatsapp" ? "" : targetEmail.trim().toLowerCase();
+    // 2. Strictly require verified, unexpired Email OTP matching invitation.email AND purpose='onboarding'
     const nowIso = new Date().toISOString();
-    let usedOtpIdentifier = otpIdentifier;
-    if (preferredChannel === "whatsapp") {
-      if (!phoneNumber) {
-        return NextResponse.json({ error: "El número de WhatsApp es obligatorio." }, { status: 400 });
-      }
-      const norm = normalizePhoneNumber(phoneNumber);
-      cleanPhone = norm.cleanPhone;
-      const digitsOnly = norm.digitsOnly;
-      usedOtpIdentifier = digitsOnly;
+    const { data: verifiedOtp } = await adminSupabase
+      .from("auth_otp_codes")
+      .select("id")
+      .eq("identifier", targetEmail)
+      .eq("channel", "email")
+      .eq("purpose", "onboarding")
+      .not("verified_at", "is", null)
+      .gt("expires_at", nowIso)
+      .limit(1)
+      .maybeSingle();
 
-      const { data: verifiedOtp } = await adminSupabase
-        .from("auth_otp_codes")
-        .select("id")
-        .eq("identifier", digitsOnly)
-        .eq("channel", "whatsapp")
-        .not("verified_at", "is", null)
-        .gt("expires_at", nowIso)
-        .limit(1)
-        .maybeSingle();
-
-      if (!verifiedOtp) {
-        return NextResponse.json({ error: "El número de WhatsApp debe ser verificado por código OTP antes de activar la cuenta." }, { status: 400 });
-      }
-    } else {
-      const { data: verifiedOtp } = await adminSupabase
-        .from("auth_otp_codes")
-        .select("id")
-        .eq("identifier", targetEmail.trim().toLowerCase())
-        .eq("channel", "email")
-        .not("verified_at", "is", null)
-        .gt("expires_at", nowIso)
-        .limit(1)
-        .maybeSingle();
-
-      if (!verifiedOtp) {
-        return NextResponse.json({ error: "El correo electrónico debe ser verificado por código OTP antes de activar la cuenta." }, { status: 400 });
-      }
+    if (!verifiedOtp) {
+      return NextResponse.json(
+        { error: "El correo electrónico de la invitación debe ser verificado por código OTP antes de activar la cuenta." },
+        { status: 400 }
+      );
     }
 
-    // 3. Create or Confirm User in Supabase Auth (email_confirm: true avoids automatic Supabase link emails)
-    let authUserId: string;
+    // 3. Refuse to overwrite existing accounts' passwords (prevents account takeover)
     const existingUser = await findAuthUserByEmail(adminSupabase, targetEmail);
-
     if (existingUser) {
-      authUserId = existingUser.id;
-      await adminSupabase.auth.admin.updateUserById(authUserId, {
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: fullName, role },
-      });
-    } else {
-      const { data: newUser, error: createError } = await adminSupabase.auth.admin.createUser({
-        email: targetEmail,
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: fullName, role },
-      });
-
-      if (createError || !newUser.user) {
-        throw new Error(createError?.message || "No se pudo crear la cuenta de usuario.");
-      }
-      authUserId = newUser.user.id;
+      return NextResponse.json(
+        {
+          error:
+            "Ya existe una cuenta con este correo electrónico. Inicia sesión con tu contraseña actual para aceptar la invitación o restablécela desde '¿Olvidaste tu contraseña?'.",
+          code: "ACCOUNT_EXISTS",
+        },
+        { status: 409 }
+      );
     }
 
-    // 4. Assign Role in user_organization_roles (Derive role from invitation, NEVER client input)
-    await adminSupabase.from("user_organization_roles").upsert(
-      {
-        user_id: authUserId,
-        organization_id: organizationId,
-        role: role || "player",
-      },
-      { onConflict: "user_id,organization_id" }
-    );
-
-    // 5. Link Player Profile in players table (ONLY if role is player or explicit player_id exists)
-    const userRole = role || "player";
-    const isPlayerRole = userRole === "player";
-    const redirectUrl = isPlayerRole ? "/player" : "/dashboard";
-
-    const playerUpdateData: any = {
-      user_id: authUserId,
+    const { data: newUser, error: createError } = await adminSupabase.auth.admin.createUser({
       email: targetEmail,
-      notification_channel: preferredChannel,
-      email_verified: preferredChannel === "email",
-      email_verified_at: preferredChannel === "email" ? new Date().toISOString() : null,
-      whatsapp_verified: preferredChannel === "whatsapp",
-      whatsapp_verified_at: preferredChannel === "whatsapp" ? new Date().toISOString() : null,
-      notification_pref_whatsapp: preferredChannel === "whatsapp",
-      notification_pref_email: preferredChannel === "email",
-    };
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: resolvedFullName, role },
+    });
 
-    if (cleanPhone) {
-      playerUpdateData.phone_number = cleanPhone;
+    if (createError || !newUser.user) {
+      throw new Error(createError?.message || "No se pudo crear la cuenta de usuario.");
     }
 
-    let targetPlayerId: string | null = invitation.player_id;
+    const authUserId = newUser.user.id;
+    const ipAddress = request.headers.get("x-forwarded-for") || "unknown";
+    const userAgent = request.headers.get("user-agent") || "unknown";
 
-    if (targetPlayerId) {
-      await adminSupabase.from("players").update(playerUpdateData).eq("id", targetPlayerId);
-    } else {
-      const matchingPlayer = await findMatchingPlayer(adminSupabase, {
-        email: targetEmail,
-        fullName: fullName,
-        organizationId: organizationId,
-        userId: authUserId,
-      });
+    // 4. Atomically accept invitation (role, player link + membership, consent, cache invalidation)
+    const result = await acceptInvitationForUser({
+      adminSupabase,
+      invitation,
+      userId: authUserId,
+      email: targetEmail,
+      fullName: resolvedFullName,
+      ipAddress,
+      userAgent,
+      recordConsent: true,
+    });
 
-      if (matchingPlayer) {
-        targetPlayerId = matchingPlayer.id;
-        await adminSupabase.from("players").update(playerUpdateData).eq("id", targetPlayerId);
-      } else if (isPlayerRole) {
-        // Create new player record ONLY for player role if no match exists
-        const nameParts = fullName.trim().split(" ");
-        const { data: newPlayer } = await adminSupabase
-          .from("players")
-          .insert({
-            organization_id: organizationId,
-            first_name: nameParts[0] || fullName,
-            last_name: nameParts.slice(1).join(" ") || "Jugador",
-            ...playerUpdateData,
-          })
-          .select("id")
-          .single();
-        if (newPlayer) targetPlayerId = newPlayer.id;
-      }
-    }
-
-    // 6. Record RGPD Consent
-    await adminSupabase.from("user_data_consents").upsert(
-      {
-        user_id: authUserId,
-        consent_type: "privacy_policy",
-        version: "1.0",
-        accepted: true,
-        accepted_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,consent_type,version" }
-    );
-
-    // 7. Mark Invitation as Accepted & consume OTP records (single-use)
-    await adminSupabase
-      .from("player_invitations")
-      .update({
-        status: "accepted",
-        accepted_at: new Date().toISOString(),
-      })
-      .eq("token", token);
-
+    // 5. Consume onboarding OTP records (single-use)
     await adminSupabase
       .from("auth_otp_codes")
       .delete()
-      .eq("identifier", usedOtpIdentifier)
-      .eq("channel", preferredChannel);
+      .eq("identifier", targetEmail)
+      .eq("channel", "email")
+      .eq("purpose", "onboarding");
 
-    // 8. Dispatch Admin Registration Alert to diecilo7@gmail.com
+    // 6. Dispatch admin registration alert (best-effort)
     try {
       const { sendRegistrationNotificationAlert } = await import("@/lib/email/mailer");
       await sendRegistrationNotificationAlert({
-        newUserName: fullName,
+        newUserName: resolvedFullName,
         newUserEmail: targetEmail,
-        newUserRole: userRole,
+        newUserRole: result.role,
         organizationName: orgName,
       });
     } catch (alertErr) {
       console.warn("[Registration Alert Warning] Could not dispatch alert email:", alertErr);
     }
 
-    // 9. Dispatch ONE Single Welcome Message via Active Channel
-    if (targetPlayerId) {
+    // 7. Dispatch single welcome notification if linked to a player record
+    if (result.playerId) {
       await dispatchClubNotification({
-        playerId: targetPlayerId,
+        playerId: result.playerId,
         title: `¡Bienvenido a ${orgName}!`,
-        body: `Hola ${fullName}, tu cuenta de ${isPlayerRole ? "Jugador" : "Entrenador/Staff"} ha sido activada correctamente en ${orgName}. Tu canal de notificaciones activo es ${preferredChannel === "whatsapp" ? "WhatsApp" : "Correo Electrónico"}.`,
-        actionUrl: redirectUrl,
-        actionText: isPlayerRole ? "Entrar a Mi Perfil de Jugador" : "Acceder al Panel de Control",
+        body: `Hola ${resolvedFullName}, tu cuenta de Jugador ha sido activada correctamente en ${orgName}. Recibirás tus avisos por correo electrónico.`,
+        actionUrl: result.redirectUrl,
+        actionText: "Entrar a Mi Perfil de Jugador",
       });
     }
 
     return NextResponse.json({
       success: true,
-      role: userRole,
-      redirectUrl: redirectUrl,
+      role: result.role,
+      redirectUrl: result.redirectUrl,
       message: "Cuenta activada correctamente.",
     });
   } catch (err: any) {

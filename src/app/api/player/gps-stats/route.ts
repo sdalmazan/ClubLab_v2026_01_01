@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getAuthenticatedPlayerContext } from "@/lib/auth/playerContext";
 
 export async function GET() {
   try {
@@ -12,42 +13,17 @@ export async function GET() {
       return NextResponse.json({ success: false, error: "No autenticado" }, { status: 401 });
     }
 
-    // Resolve organization_id for this user — needed for squad isolation
-    const { data: orgRole } = await supabaseAdmin
-      .from("user_organization_roles")
-      .select("organization_id")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-    const orgId = orgRole?.organization_id ?? null;
-
-    // 1. Get player record linked to user
-    let { data: playerRecord } = await supabaseAdmin
-      .from("players")
-      .select("id, first_name, last_name, sporting_name, membership, position")
-      .eq("user_id", user.id)
-      .single();
-
-    // Fallback: search player by email if user_id is not linked yet
-    if (!playerRecord && user.email) {
-      const { data: pByEmail } = await supabaseAdmin
-        .from("players")
-        .select("id, first_name, last_name, sporting_name, membership, position")
-        .eq("email", user.email)
-        .single();
-      playerRecord = pByEmail;
-    }
-
-    if (!playerRecord) {
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    if (!ctx.player || !ctx.organizationId) {
       return NextResponse.json({
         success: false,
         error: "Perfil de jugador no encontrado.",
       }, { status: 404 });
     }
 
-    const playerId = playerRecord.id;
-    const playerPos = playerRecord.membership?.positions?.[0] || playerRecord.position || "all";
+    const orgId = ctx.organizationId;
+    const playerId = ctx.player.id;
+    const playerPos = ctx.player.positions?.[0] || "all";
 
     // 2. Fetch all player metrics in wimu_player_session_metrics
     const { data: myMetrics } = await supabaseAdmin
@@ -57,24 +33,20 @@ export async function GET() {
       .order("created_at", { ascending: false });
 
     // 3. Fetch squad metrics — RESTRICTED to same organization via session ownership
-    //    This prevents data leaks between different clubs.
     let allSquadMetrics: any[] = [];
-    if (orgId) {
-      // Get session IDs belonging to this org
-      const { data: orgSessions } = await supabaseAdmin
-        .from("wimu_sessions")
-        .select("id")
-        .eq("organization_id", orgId);
+    const { data: orgSessions } = await supabaseAdmin
+      .from("wimu_sessions")
+      .select("id")
+      .eq("organization_id", orgId);
 
-      const orgSessionIds = (orgSessions || []).map((s: any) => s.id);
+    const orgSessionIds = (orgSessions || []).map((s: any) => s.id);
 
-      if (orgSessionIds.length > 0) {
-        const { data: squadData } = await supabaseAdmin
-          .from("wimu_player_session_metrics")
-          .select("player_id, distance_km, hsr_m, sprints_count, max_speed_kmh, player_load_min, players(membership, position)")
-          .in("session_id", orgSessionIds);
-        allSquadMetrics = squadData || [];
-      }
+    if (orgSessionIds.length > 0) {
+      const { data: squadData } = await supabaseAdmin
+        .from("wimu_player_session_metrics")
+        .select("player_id, distance_km, hsr_m, sprints_count, max_speed_kmh, player_load_min, players(id, player_team_memberships(positions, status))")
+        .in("session_id", orgSessionIds);
+      allSquadMetrics = squadData || [];
     }
 
     // Compute player personal averages & records
@@ -115,7 +87,13 @@ export async function GET() {
         const pid = m.player_id;
         if (!pid) return;
         const playerObj: any = Array.isArray(m.players) ? m.players[0] : m.players;
-        const pos = playerObj?.membership?.positions?.[0] || playerObj?.position || "all";
+        const memberships: any[] = Array.isArray(playerObj?.player_team_memberships)
+          ? playerObj.player_team_memberships
+          : playerObj?.player_team_memberships
+            ? [playerObj.player_team_memberships]
+            : [];
+        const activeMem = memberships.find((mm: any) => mm.status === "active") || memberships[0];
+        const pos = activeMem?.positions?.[0] || "all";
         if (!tempAcc[pid]) {
           tempAcc[pid] = { count: 0, dist: 0, hsr: 0, sprints: 0, maxSpeed: 0, plMin: 0, pos };
         }
@@ -168,14 +146,8 @@ export async function GET() {
       playerLoadMin: calcPercentile(samePosPlayersList.map(p => p.plMin), avgPlMin),
     };
 
-    // Global / Multi-team Percentiles (simulated benchmark based on broader organization data)
-    const globalPercentiles = {
-      distance: Math.min(99, Math.round(generalPercentiles.distance * 0.98)),
-      hsr: Math.min(99, Math.round(generalPercentiles.hsr * 1.02)),
-      sprints: Math.min(99, Math.round(generalPercentiles.sprints * 0.99)),
-      maxSpeed: Math.min(99, Math.round(generalPercentiles.maxSpeed * 1.01)),
-      playerLoadMin: Math.min(99, Math.round(generalPercentiles.playerLoadMin * 1.00)),
-    };
+    // Real multi-team global benchmark is not available yet — return null instead of fabricated numbers
+    const globalPercentiles = null;
 
     // Compute extended summary metrics from latest session
     const latestSession = myMetrics && myMetrics.length > 0 ? myMetrics[0] : null;
@@ -184,7 +156,7 @@ export async function GET() {
       success: true,
       player: {
         id: playerId,
-        name: playerRecord.sporting_name || `${playerRecord.first_name} ${playerRecord.last_name}`.trim(),
+        name: ctx.player.sporting_name || `${ctx.player.first_name || ""} ${ctx.player.last_name || ""}`.trim(),
         position: playerPos,
       },
       summary: {

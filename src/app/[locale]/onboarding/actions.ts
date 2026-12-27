@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { invalidateUserContext } from '@/features/analysis/cache/layer';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { acceptInvitationForUser, isInvitationExpired } from '@/lib/auth/invitations';
 
 function slugify(text: string): string {
   return text
@@ -15,7 +16,7 @@ function slugify(text: string): string {
 }
 
 /**
- * Server Action: Creates the initial free subscription for a new organization.
+ * Creates the initial free subscription for a new organization.
  */
 export async function createInitialSubscription(
   organizationId: string
@@ -52,14 +53,13 @@ export async function createInitialSubscription(
 }
 
 /**
- * Server Action: Checks if the user is already assigned/invited to an organization.
- * Used for pre-filling player onboarding (e.g. S.D. Almazán invites).
+ * Checks if the authenticated user is already assigned or has a valid,
+ * non-expired pending invitation matching their verified email.
  */
 export async function checkUserOnboardingStatusAction(): Promise<{
   alreadyAssigned: boolean;
   orgName?: string;
   role?: string;
-  token?: string;
 }> {
   try {
     const supabase = await createClient();
@@ -71,11 +71,11 @@ export async function checkUserOnboardingStatusAction(): Promise<{
 
     const adminSupabase = createAdminClient();
 
-    // 1. Check user_organization_roles
     const { data: orgRole } = await adminSupabase
       .from("user_organization_roles")
       .select("role, organization_id, organizations(name)")
       .eq("user_id", user.id)
+      .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
@@ -88,40 +88,34 @@ export async function checkUserOnboardingStatusAction(): Promise<{
       };
     }
 
-    // 2. Check pending player_invitations strictly by user email
-    if (user.email) {
+    // Only auto-accept a pending, unexpired invitation if email is confirmed
+    if (user.email && user.email_confirmed_at) {
+      const nowIso = new Date().toISOString();
       const { data: inv } = await adminSupabase
         .from("player_invitations")
         .select("*, organizations(name)")
         .ilike("email", user.email.trim())
         .eq("status", "pending")
+        .gt("expires_at", nowIso)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
-      if (inv && inv.organization_id) {
+      if (inv && inv.organization_id && !isInvitationExpired(inv.expires_at)) {
         const orgName = (inv as any).organizations?.name || "tu club";
-
-        // Assign user_organization_role using admin client
-        await adminSupabase.from("user_organization_roles").upsert(
-          {
-            user_id: user.id,
-            organization_id: inv.organization_id,
-            role: inv.role || "player",
-          },
-          { onConflict: "user_id,organization_id" }
-        );
-
-        // Mark invitation accepted
-        await adminSupabase
-          .from("player_invitations")
-          .update({ status: "accepted", accepted_at: new Date().toISOString() })
-          .eq("id", inv.id);
+        const result = await acceptInvitationForUser({
+          adminSupabase,
+          invitation: inv,
+          userId: user.id,
+          email: user.email,
+          fullName: user.user_metadata?.full_name || inv.full_name,
+          recordConsent: false,
+        });
 
         return {
           alreadyAssigned: true,
           orgName,
-          role: inv.role || "player",
+          role: result.role,
         };
       }
     }
@@ -134,8 +128,8 @@ export async function checkUserOnboardingStatusAction(): Promise<{
 }
 
 /**
- * Server Action: Confirms and accepts an assigned organization, syncs Auth metadata,
- * purges layout cache tags, and returns the target dashboard route.
+ * Purges layout cache tags for an assigned user and returns their role destination.
+ * Never writes authorization claims to client-writable user_metadata.
  */
 export async function acceptAssignedOrgAction(): Promise<{ redirectUrl: string; error?: string }> {
   try {
@@ -147,31 +141,18 @@ export async function acceptAssignedOrgAction(): Promise<{ redirectUrl: string; 
 
     const { data: orgRole } = await adminSupabase
       .from("user_organization_roles")
-      .select("role, organization_id, team_id")
+      .select("role, organization_id")
       .eq("user_id", user.id)
+      .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
-    if (orgRole && orgRole.organization_id) {
-      await adminSupabase.auth.admin.updateUserById(user.id, {
-        user_metadata: {
-          ...user.user_metadata,
-          role: orgRole.role || user.user_metadata?.role || "head_coach",
-          organization_id: orgRole.organization_id,
-          team_id: orgRole.team_id || user.user_metadata?.team_id,
-        },
-      });
+    invalidateUserContext(user.id);
+    revalidatePath("/", "layout");
 
-      invalidateUserContext(user.id);
-      revalidatePath("/", "layout");
-
-      const userRole = orgRole.role;
-      if (userRole === "player") return { redirectUrl: "/player" };
-      if (userRole === "physio") return { redirectUrl: "/injuries" };
-      if (userRole === "physical_coach") return { redirectUrl: "/performance/dashboard" };
-      return { redirectUrl: "/dashboard" };
-    }
-
+    if (orgRole?.role === "player") return { redirectUrl: "/player" };
+    if (orgRole?.role === "physio") return { redirectUrl: "/injuries" };
+    if (orgRole?.role === "physical_coach") return { redirectUrl: "/performance/dashboard" };
     return { redirectUrl: "/dashboard" };
   } catch (err: any) {
     console.error("[acceptAssignedOrgAction Error]", err);
@@ -197,11 +178,12 @@ export interface CompleteOnboardingInput {
 }
 
 /**
- * Server Action: Complete full onboarding for a new organization.
- * Uses service_role client to bypass RLS policies on organizations table.
+ * Complete full onboarding for a new organization.
+ * Invalidates layout cache and returns role-appropriate redirectUrl.
  */
 export async function completeOnboardingAction(input: CompleteOnboardingInput): Promise<{
   success: boolean;
+  redirectUrl?: string;
   error?: string;
 }> {
   try {
@@ -214,28 +196,32 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
 
     const adminSupabase = createAdminClient();
 
-    // Check if user already has an org role
     const { data: existingRole } = await adminSupabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, role")
       .eq("user_id", user.id)
+      .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
     if (existingRole) {
-      return { success: true };
+      invalidateUserContext(user.id);
+      revalidatePath("/", "layout");
+      return {
+        success: true,
+        redirectUrl: existingRole.role === "player" ? "/player" : "/dashboard",
+      };
     }
 
     const fullName = user.user_metadata?.full_name || "Miembro";
     const finalOrgName = input.orgName.trim() || `${fullName} Space`;
     const slug = `${slugify(finalOrgName)}-${Date.now().toString().slice(-4)}`;
 
-    // 1. Create Organization via Admin Client (bypasses RLS error)
     const { data: org, error: orgErr } = await adminSupabase
       .from("organizations")
       .insert({
         name: finalOrgName,
-        slug: slug,
+        slug,
         type: input.orgType,
       })
       .select("id")
@@ -245,10 +231,8 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
       return { success: false, error: `Error creando organización: ${orgErr?.message}` };
     }
 
-    // 2. Initial free plan subscription
     await createInitialSubscription(org.id);
 
-    // 3. User organization role
     const finalRole = input.role === "player" ? "player" : input.role === "head_coach" ? "head_coach" : "club_admin";
     await adminSupabase.from("user_organization_roles").insert({
       user_id: user.id,
@@ -256,7 +240,6 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
       role: finalRole,
     });
 
-    // 4. Create club
     const { data: club, error: clubErr } = await adminSupabase
       .from("clubs")
       .insert({
@@ -270,7 +253,6 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
       return { success: false, error: `Error creando club: ${clubErr?.message}` };
     }
 
-    // 5. Create season
     const { data: season, error: seasonErr } = await adminSupabase
       .from("seasons")
       .insert({
@@ -287,7 +269,6 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
       return { success: false, error: `Error creando temporada: ${seasonErr?.message}` };
     }
 
-    // 6. Create team
     const { data: team, error: teamErr } = await adminSupabase
       .from("teams")
       .insert({
@@ -303,9 +284,8 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
       return { success: false, error: `Error creando equipo: ${teamErr?.message}` };
     }
 
-    // 7. Seed player record if role is player
-    if (input.role === "player" && input.playerData) {
-      const nameParts = fullName.trim().split(" ");
+    if (finalRole === "player") {
+      const nameParts = fullName.trim().split(/\s+/);
       const firstName = nameParts[0] || "Jugador";
       const lastName = nameParts.slice(1).join(" ") || "Individual";
 
@@ -317,11 +297,14 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
           email: user.email,
           first_name: firstName,
           last_name: lastName,
-          date_of_birth: input.playerData.dob || null,
-          nationality: input.playerData.nationality || "Española",
-          dominant_foot: input.playerData.dominantFoot || "right",
-          height_cm: input.playerData.heightCm ? parseFloat(input.playerData.heightCm) : null,
-          weight_kg: input.playerData.weightKg ? parseFloat(input.playerData.weightKg) : null,
+          date_of_birth: input.playerData?.dob || null,
+          nationality: input.playerData?.nationality || "Española",
+          dominant_foot: input.playerData?.dominantFoot || "right",
+          height_cm: input.playerData?.heightCm ? parseFloat(input.playerData.heightCm) : null,
+          weight_kg: input.playerData?.weightKg ? parseFloat(input.playerData.weightKg) : null,
+          notification_channel: "email",
+          notification_pref_email: true,
+          notification_pref_whatsapp: false,
         })
         .select("id")
         .single();
@@ -331,14 +314,19 @@ export async function completeOnboardingAction(input: CompleteOnboardingInput): 
           player_id: playerRecord.id,
           team_id: team.id,
           season_id: season.id,
-          jersey_number: 10,
-          positions: [input.playerData.position || "striker"],
+          positions: [input.playerData?.position || "striker"],
           status: "active",
         });
       }
     }
 
-    return { success: true };
+    invalidateUserContext(user.id);
+    revalidatePath("/", "layout");
+
+    return {
+      success: true,
+      redirectUrl: finalRole === "player" ? "/player" : "/dashboard",
+    };
   } catch (err: any) {
     console.error("[completeOnboardingAction Error]", err);
     return { success: false, error: err.message || "Error al completar la configuración de la entidad." };

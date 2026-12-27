@@ -134,8 +134,8 @@ export function OnboardingWizard() {
       });
 
       if (res.success) {
-        router.push("/dashboard");
-        router.refresh();
+        const dest = res.redirectUrl || (role === "player" ? "/player" : "/dashboard");
+        window.location.href = dest;
       } else {
         setError(res.error || "Error al configurar la entidad.");
         setLoading(false);
@@ -189,9 +189,9 @@ export function OnboardingWizard() {
               window.location.href = "/dashboard";
             }
           }}
-          className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-sm py-3 transition-all shadow-lg shadow-emerald-950/50 cursor-pointer disabled:opacity-50"
+          className="w-full rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm py-2.5 transition-colors cursor-pointer disabled:opacity-50"
         >
-          {loading ? "Accediendo a tu club..." : "¡Aceptar y acceder a mi plantilla! ⚽"}
+          {loading ? "Accediendo a tu club..." : "Aceptar y acceder a mi plantilla"}
         </button>
 
         <div className="pt-2 border-t border-white/[0.06]">
@@ -402,7 +402,7 @@ export function OnboardingWizard() {
                         value={orgName}
                         onChange={(e) => setOrgName(e.target.value)}
                         className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
-                        placeholder="SD Almazán, Academia Futuro..."
+                        placeholder="Nombre de tu club o academia"
                       />
                     </div>
                   )}
@@ -527,7 +527,7 @@ export function OnboardingWizard() {
                 onClick={handleFinish}
                 className="flex-1 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold text-sm py-2.5 transition-all shadow-lg shadow-emerald-950/50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
-                {loading ? "Configurando..." : "¡Empezar!"}
+                {loading ? "Configurando..." : "Finalizar y entrar"}
               </button>
             </div>
           </div>

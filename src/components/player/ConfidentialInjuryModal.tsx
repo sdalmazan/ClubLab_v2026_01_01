@@ -1,10 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Check, ShieldCheck, Lock, HeartPulse, HelpCircle } from "lucide-react";
+import { X, Check, Lock, HeartPulse } from "lucide-react";
 import { ConfidentialInjuryInput } from "@/services/playerExperienceService";
-
-import { createClient } from "@/lib/supabase/client";
 
 interface ConfidentialInjuryModalProps {
   isOpen: boolean;
@@ -23,38 +21,32 @@ export function ConfidentialInjuryModal({
   const [isConfidential, setIsConfidential] = useState(true);
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setError(null);
 
     try {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const res = await fetch("/api/player/injuries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          injuryType,
+          bodyPart,
+          occurredDate,
+          isConfidential,
+          notes,
+        }),
+      });
 
-      if (user) {
-        const { data: player } = await supabase
-          .from("players")
-          .select("id, organization_id, team_id")
-          .or(`user_id.eq.${user.id},email.eq.${user.email}`)
-          .maybeSingle();
-
-        if (player) {
-          await supabase.from("injuries").insert({
-            organization_id: player.organization_id,
-            team_id: player.team_id,
-            player_id: player.id,
-            injury_type: injuryType,
-            body_part: bodyPart,
-            occurred_date: occurredDate,
-            notes: notes || null,
-            severity: "medium",
-            status: "active",
-            is_confidential: isConfidential,
-          });
-        }
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.error || "No se pudo guardar el parte de lesión.");
+        return;
       }
 
       onSubmitSuccess({
@@ -66,7 +58,7 @@ export function ConfidentialInjuryModal({
       });
       onClose();
     } catch (err: any) {
-      console.error("Error saving injury:", err);
+      setError(err.message || "Error de conexión al guardar la lesión.");
     } finally {
       setIsSubmitting(false);
     }
@@ -186,6 +178,12 @@ export function ConfidentialInjuryModal({
               className="w-full p-3 rounded-2xl bg-accent/30 border border-border/50 text-xs text-foreground focus:outline-none focus:border-blue-500 resize-none"
             />
           </div>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold">
+              {error}
+            </div>
+          )}
 
           <button
             type="submit"

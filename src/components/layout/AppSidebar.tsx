@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import type { AuthUser } from "@/types";
 import { can } from "@/lib/permissions/can";
 import { checkFeature } from "@/lib/licensing/checkFeature";
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
 import {
   Sidebar,
   SidebarContent,
@@ -145,7 +146,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
       if (item.href === "/player" && userRoleStr !== "player") {
         return false;
       }
-      if (item.href === "/admin" && (user.email === "diecilo7@gmail.com" || userRoleStr === "super_admin")) {
+      if (item.href === "/admin" && isSuperAdminUser(user.role, user.email)) {
         return true;
       }
       if (item.href === "/academy") {
@@ -314,7 +315,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
                 {user.organization_slug}
               </span>
               <span className="text-[10px] font-mono text-muted-foreground/70 truncate mt-0.5 tabular-nums">
-                v2026.01.02
+                v2027.01
               </span>
             </div>
           </div>

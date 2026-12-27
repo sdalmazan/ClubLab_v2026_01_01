@@ -22,6 +22,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { AuthUser } from "@/types";
 import { can } from "@/lib/permissions/can";
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
 
 // ─────────────────────────────────────────────────────────
 // Types
@@ -122,7 +123,7 @@ function canShowTab(tab: NavTab | SubItem, user: AuthUser): boolean {
     // Special admin bypass
     if (
       (tab as NavTab).id === "academy" &&
-      (user.email === "diecilo7@gmail.com" || userRoleStr === "super_admin")
+      isSuperAdminUser(user.role, user.email)
     ) return true;
     if (!tab.requiredRoles.includes(user.role)) return false;
   }
@@ -260,7 +261,7 @@ function MoreSheet({ user, isOpen, onClose, t, isActive }: MoreSheetProps) {
   useEffect(() => { onClose(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visibleItems = MORE_ITEMS.filter((item) => {
-    if (item.href === "/admin" && (user.email === "diecilo7@gmail.com" || user.role === "super_admin")) {
+    if (item.href === "/admin" && isSuperAdminUser(user.role, user.email)) {
       return true;
     }
     return canShowTab(item, user);

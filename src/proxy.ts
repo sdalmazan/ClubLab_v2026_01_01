@@ -7,6 +7,7 @@ const intlMiddleware = createMiddleware(routing);
 
 const PROTECTED_PATHS = [
   "/dashboard",
+  "/onboarding",
   "/player",
   "/players",
   "/training",
@@ -23,6 +24,9 @@ const AUTH_PATHS = ["/login", "/register", "/forgot-password"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const localeMatch = pathname.match(/^\/(es|en)(?:\/|$)/);
+  const localePrefix = localeMatch ? `/${localeMatch[1]}` : "";
 
   // Strip locale prefix for path matching, ensuring a leading slash remains
   let pathnameWithoutLocale = pathname.replace(/^\/(es|en)(?:\/|$)/, "/");
@@ -67,15 +71,15 @@ export async function proxy(request: NextRequest) {
 
   if (isProtected && !user) {
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
+    loginUrl.pathname = `${localePrefix}/login`;
     loginUrl.searchParams.set("redirectTo", pathnameWithoutLocale);
     return NextResponse.redirect(loginUrl);
   }
 
   if (isAuthRoute && user) {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = "/dashboard";
-    return NextResponse.redirect(dashboardUrl);
+    const destUrl = request.nextUrl.clone();
+    destUrl.pathname = `${localePrefix}/dashboard`;
+    return NextResponse.redirect(destUrl);
   }
 
   // Bypass i18n routing for API endpoints
@@ -83,10 +87,8 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // Apply i18n routing
   const response = intlMiddleware(request);
 
-  // Copy Supabase cookies to next-intl response so session updates are persisted
   const supabaseCookies = supabaseResponse.headers.getSetCookie();
   if (supabaseCookies.length > 0) {
     supabaseCookies.forEach((cookie) => {
@@ -104,4 +106,3 @@ export const config = {
     "/((?!api|_next|_vercel|.*\\..*).*)",
   ],
 };
-

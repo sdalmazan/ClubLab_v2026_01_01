@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { sendEmailAlert } from "@/lib/email/mailer";
-import crypto from "crypto";
+import { getAuthenticatedPlayerContext } from "@/lib/auth/playerContext";
 
+/**
+ * Uses Supabase Auth's native email-change flow (double confirmation on old + new address).
+ * Never stores fake invitations or hardcoded organization IDs.
+ */
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -14,11 +16,10 @@ export async function POST(request: Request) {
 
   try {
     const { newEmail } = await request.json();
-    if (!newEmail || !newEmail.includes("@")) {
+    if (!newEmail || typeof newEmail !== "string" || !newEmail.includes("@")) {
       return NextResponse.json({ error: "Introduce un correo electrónico válido." }, { status: 400 });
     }
 
-    const adminSupabase = createAdminClient();
     const normalizedNewEmail = newEmail.trim().toLowerCase();
     const oldEmail = user.email?.trim().toLowerCase();
 
@@ -26,60 +27,47 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "El nuevo correo es idéntico al actual." }, { status: 400 });
     }
 
-    // Check if new email is already taken by another active player
-    const { data: existingPlayer } = await adminSupabase
-      .from("players")
-      .select("id")
-      .ilike("email", normalizedNewEmail)
-      .neq("user_id", user.id)
-      .maybeSingle();
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
 
-    if (existingPlayer) {
-      return NextResponse.json({
-        error: "Este correo electrónico ya está registrado por otro futbolista en la plataforma. No se permiten registros duplicados de jugadores.",
-      }, { status: 400 });
+    // Ensure no duplicate email exists inside the same organization
+    if (ctx.organizationId) {
+      const { data: existingPlayer } = await supabase
+        .from("players")
+        .select("id, user_id")
+        .eq("organization_id", ctx.organizationId)
+        .ilike("email", normalizedNewEmail)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingPlayer && existingPlayer.user_id !== user.id) {
+        return NextResponse.json(
+          { error: "Este correo electrónico ya está vinculado a otro jugador en tu club." },
+          { status: 409 }
+        );
+      }
     }
 
-    // Generate secure token
-    const token = crypto.randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-
-    // Store token in player_invitations table with role email_change_confirm
-    await adminSupabase.from("player_invitations").insert({
-      organization_id: "2ef4ac4a-833a-4acf-8738-ac89d52d1a9d",
-      email: normalizedNewEmail,
-      token: token,
-      role: "email_change_confirm",
-      status: "pending",
-      expires_at: expiresAt,
-      metadata: {
-        userId: user.id,
-        oldEmail: oldEmail,
-        newEmail: normalizedNewEmail,
-      },
-    });
-
     const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
-    const confirmUrl = `${appBaseUrl}/api/player/change-email/confirm?token=${token}`;
+    const { error: updateErr } = await supabase.auth.updateUser(
+      { email: normalizedNewEmail },
+      { emailRedirectTo: `${appBaseUrl}/api/auth/callback?next=/player/profile` }
+    );
 
-    // Send confirmation link strictly to the OLD EMAIL ADDRESS
-    if (oldEmail) {
-      await sendEmailAlert({
-        to: oldEmail,
-        recipientName: user.user_metadata?.full_name || "Jugador",
-        title: "Confirmación de Desvinculación de Correo Antiguo",
-        body: `Hemos recibido una solicitud para desvincular este correo electrónico de tu ficha de jugador y sustituirlo por el nuevo correo: ${normalizedNewEmail}.\n\n` +
-          `Por motivos de seguridad, para desvincular y eliminar tu correo antiguo debes confirmar la operación haciendo clic en el enlace de abajo:`,
-        actionUrl: confirmUrl,
-        actionText: "Dar OK y Eliminar Correo Antiguo",
-      });
+    if (updateErr) {
+      return NextResponse.json(
+        { error: updateErr.message || "No se pudo iniciar el cambio de correo." },
+        { status: 400 }
+      );
     }
 
     return NextResponse.json({
       success: true,
-      message: `Se ha enviado un correo de verificación a tu dirección antigua (${oldEmail}). Debes abrir ese mensaje y hacer clic en el enlace para dar el OK a la eliminación del correo antiguo.`,
+      message: `Hemos enviado un enlace de confirmación a ${normalizedNewEmail} (y a tu correo actual si aplica). Confirma el cambio desde tu bandeja de entrada para completar la actualización.`,
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Error al procesar la solicitud de cambio de correo." }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Error al procesar la solicitud de cambio de correo." },
+      { status: 500 }
+    );
   }
 }

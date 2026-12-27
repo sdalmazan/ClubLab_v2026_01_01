@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchClubNotification } from "@/lib/notifications/router";
 import { sendEmailAlert } from "@/lib/email/mailer";
+import { getAuthenticatedPlayerContext } from "@/lib/auth/playerContext";
 
 const STAFF_ROLES = new Set([
   "super_admin",
@@ -33,23 +35,11 @@ export async function GET(request: Request) {
     const matchOverride = cookieHeader.match(/cl_role_override=([^;]+)/);
     const roleOverride = matchOverride ? decodeURIComponent(matchOverride[1]) : null;
 
-    const { data: orgRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id, role")
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    const isSuperAdmin = orgRole?.role === "super_admin" || user.email === "diecilo7@gmail.com";
-    const activeRole = isSuperAdmin && roleOverride && roleOverride !== "super_admin" ? roleOverride : orgRole?.role;
-
-    // Find organization_id & player
-    const { data: player } = await supabase
-      .from("players")
-      .select("id, organization_id, team_id, sporting_name, first_name, last_name, email")
-      .or(`user_id.eq.${user.id},email.eq.${user.email}`)
-      .maybeSingle();
-
-    const orgId = player?.organization_id || orgRole?.organization_id;
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    const isSuperAdmin = ctx.isSuperAdmin;
+    const activeRole = isSuperAdmin && roleOverride && roleOverride !== "super_admin" ? roleOverride : ctx.role;
+    const player = ctx.player;
+    const orgId = ctx.organizationId;
 
     if (!orgId) {
       return NextResponse.json({ slots: [], appointments: [], myAppointment: null });
@@ -168,19 +158,8 @@ export async function GET(request: Request) {
       filteredAppList = appList.filter((a: any) => a.date === dateParam || a.date === todayStr);
     }
 
-    const currentUserEmail = user.email?.toLowerCase();
-    const isDiegoCiriaUser = currentUserEmail === "diecilo7@gmail.com" || currentUserEmail === "diego.ciria.lopez@gmail.com";
-    const canSeeDiegoAppointments = isSuperAdmin || isDiegoCiriaUser;
-
-    if (!canSeeDiegoAppointments) {
-      filteredAppList = filteredAppList.filter((a: any) =>
-        a.player_id !== "3bc4eb8d-f220-4992-94ac-3db8b59a8b3a" &&
-        !a.player_name?.toLowerCase().includes("diego ciria")
-      );
-    }
-
     // Direct resolution of user's personal appointment for today / active consultation
-    let myAppointment = filteredAppList.find((a: any) =>
+    const myAppointment = filteredAppList.find((a: any) =>
       (player?.id && a.player_id === player.id) ||
       (player?.sporting_name && a.player_name === player.sporting_name) ||
       (user?.email && a.player_email === user.email)
@@ -231,29 +210,23 @@ export async function POST(request: Request) {
       jerseyNumber
     } = body;
 
-    // Resolve player & org
-    const { data: playerRow } = await supabase
-      .from("players")
-      .select(`
-        id,
-        first_name,
-        last_name,
-        sporting_name,
-        organization_id,
-        team_id,
-        player_team_memberships(jersey_number)
-      `)
-      .or(`user_id.eq.${user.id},email.eq.${user.email}`)
-      .maybeSingle();
-
-    const { data: orgRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id, team_id, role")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
-
-    const orgId = playerRow?.organization_id || orgRole?.organization_id;
+    // Resolve player & org using canonical context (avoids non-existent players.team_id)
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    const playerRow = ctx.player
+      ? {
+          id: ctx.player.id,
+          first_name: ctx.player.first_name,
+          last_name: ctx.player.last_name,
+          sporting_name: ctx.player.sporting_name,
+          organization_id: ctx.player.organization_id,
+          team_id: ctx.player.team_id,
+          player_team_memberships: ctx.player.jersey_number != null ? [{ jersey_number: ctx.player.jersey_number }] : [],
+        }
+      : null;
+    const orgRole = ctx.organizationId
+      ? { organization_id: ctx.organizationId, team_id: ctx.player?.team_id ?? null, role: ctx.role }
+      : null;
+    const orgId = ctx.organizationId;
 
     if (!orgId) {
       return NextResponse.json({ error: "No organization found" }, { status: 403 });
@@ -315,10 +288,14 @@ export async function POST(request: Request) {
         physio_consultations: consList,
       };
 
-      await supabase
+      const adminSupabaseForWrite = createAdminClient();
+      const { error: orgWriteErr } = await adminSupabaseForWrite
         .from("organizations")
         .update({ settings: updatedSettings, updated_at: new Date().toISOString() })
         .eq("id", orgId);
+      if (orgWriteErr) {
+        return NextResponse.json({ error: orgWriteErr.message }, { status: 500 });
+      }
 
       // Dispatch in-app notifications and email alerts to all squad players
       try {
@@ -368,10 +345,14 @@ export async function POST(request: Request) {
         physio_consultations: consList,
       };
 
-      await supabase
+      const adminSupabaseForWrite = createAdminClient();
+      const { error: orgWriteErr } = await adminSupabaseForWrite
         .from("organizations")
         .update({ settings: updatedSettings, updated_at: new Date().toISOString() })
         .eq("id", orgId);
+      if (orgWriteErr) {
+        return NextResponse.json({ error: orgWriteErr.message }, { status: 500 });
+      }
 
       return NextResponse.json({ success: true, message: "Consulta eliminada" });
     }
@@ -424,10 +405,14 @@ export async function POST(request: Request) {
         physio_appointments: appList,
       };
 
-      await supabase
+      const adminSupabaseForWrite = createAdminClient();
+      const { error: orgWriteErr } = await adminSupabaseForWrite
         .from("organizations")
         .update({ settings: updatedSettings, updated_at: new Date().toISOString() })
         .eq("id", orgId);
+      if (orgWriteErr) {
+        return NextResponse.json({ error: orgWriteErr.message }, { status: 500 });
+      }
 
       return NextResponse.json({ success: true, updatedCount: updatedAppointments.length, appointments: appList });
     }
@@ -531,10 +516,14 @@ export async function POST(request: Request) {
         physio_appointments: appList,
       };
 
-      await supabase
+      const adminSupabaseForWrite = createAdminClient();
+      const { error: orgWriteErr } = await adminSupabaseForWrite
         .from("organizations")
         .update({ settings: updatedSettings, updated_at: new Date().toISOString() })
         .eq("id", orgId);
+      if (orgWriteErr) {
+        return NextResponse.json({ error: orgWriteErr.message }, { status: 500 });
+      }
 
       if (scheduled_time && playerId) {
         try {
@@ -670,10 +659,14 @@ export async function POST(request: Request) {
         physio_consultations: consList,
       };
 
-      await supabase
+      const adminSupabaseForWrite = createAdminClient();
+      const { error: orgWriteErr } = await adminSupabaseForWrite
         .from("organizations")
         .update({ settings: updatedSettings, updated_at: new Date().toISOString() })
         .eq("id", orgId);
+      if (orgWriteErr) {
+        return NextResponse.json({ error: orgWriteErr.message }, { status: 500 });
+      }
 
       // Notify all physio staff in the organization
       try {

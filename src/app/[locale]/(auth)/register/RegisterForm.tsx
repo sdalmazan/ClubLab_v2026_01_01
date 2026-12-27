@@ -18,12 +18,9 @@ function RegisterFormContent() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState<"club_admin" | "head_coach" | "player">("club_admin");
-  const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "email">("email");
-  const [phoneNumber, setPhoneNumber] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
-  const [invitationOrg, setInvitationOrg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
@@ -66,8 +63,10 @@ function RegisterFormContent() {
     setLoading(true);
 
     const supabase = createClient();
-    const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
-    const nextPath = role === "player" ? "/player" : "/onboarding";
+    const appBaseUrl = typeof window !== "undefined"
+      ? window.location.origin
+      : (process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com");
+    const nextPath = "/onboarding";
 
     const { data: authData, error: signUpError } = await supabase.auth.signUp({
       email,
@@ -77,7 +76,7 @@ function RegisterFormContent() {
           full_name: fullName,
           role: role,
         },
-        emailRedirectTo: `${appBaseUrl}/api/auth/callback?next=${nextPath}&token=${encodeURIComponent(tokenParam || "")}&preferredChannel=${preferredChannel}&phone=${encodeURIComponent(phoneNumber || "")}`,
+        emailRedirectTo: `${appBaseUrl}/api/auth/callback?next=${encodeURIComponent(nextPath)}`,
       },
     });
 
@@ -87,29 +86,40 @@ function RegisterFormContent() {
       return;
     }
 
+    // Supabase returns an empty identities array when email confirmation is enabled and the email already exists
+    if (authData.user && Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
+      setError("Ya existe una cuenta registrada con este correo electrónico. Inicia sesión o recupera tu contraseña.");
+      setLoading(false);
+      return;
+    }
+
     if (authData.user) {
-      // Record RGPD consent and link invitation/player profile
       try {
-        await fetch("/api/auth/register-consent", {
+        const consentRes = await fetch("/api/auth/register-consent", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             userId: authData.user.id,
             email: email,
             consentAccepted: true,
-            token: tokenParam || undefined,
-            preferredChannel: preferredChannel,
-            phoneNumber: phoneNumber || undefined,
           }),
         });
+        if (!consentRes.ok) {
+          const consentData = await consentRes.json().catch(() => ({}));
+          setError(consentData.error || "No se pudo registrar el consentimiento de privacidad. Inténtalo de nuevo.");
+          setLoading(false);
+          return;
+        }
       } catch (err) {
         console.error("[Consent Error]", err);
+        setError("Error de red al registrar el consentimiento de privacidad.");
+        setLoading(false);
+        return;
       }
     }
 
     setLoading(false);
 
-    // If session exists (email confirmation disabled in Supabase), go to player/onboarding directly.
     if (authData.session) {
       router.push(nextPath);
       router.refresh();
@@ -155,47 +165,12 @@ function RegisterFormContent() {
 
   return (
     <div className="bg-card rounded-lg border border-border p-6 sm:p-8 animate-fade-in relative">
-      {tokenParam ? (
-        <div className="space-y-4 mb-6">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-primary/10 border border-primary/25 text-primary text-[11px] font-medium uppercase tracking-wider">
-            <MailCheck className="h-3.5 w-3.5" />
-            <span>Invitación Oficial de Club</span>
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold text-foreground tracking-tight">
-              Te han invitado a unirte a {invitationOrg || "tu club"}
-            </h2>
-            <p className="text-xs text-muted-foreground mt-1">
-              Crea tu contraseña para activar tu perfil en la plataforma.
-            </p>
-          </div>
-
-          {/* Tarjeta de Resumen de Invitación */}
-          <div className="p-3.5 rounded-md bg-background border border-border space-y-2.5">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Club / Entidad</span>
-              <span className="text-xs font-semibold text-foreground">{invitationOrg || "tu club"}</span>
-            </div>
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Rol Asignado</span>
-              <span className="text-[11px] font-medium text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded-md border border-primary/25">
-                {role === "player" ? "Jugador" : role === "head_coach" ? "Entrenador" : "Staff"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Correo de Alta</span>
-              <span className="text-xs font-mono text-foreground">{email}</span>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-foreground tracking-tight">Crea tu cuenta</h2>
-          <p className="text-xs text-muted-foreground mt-1">
-            Empieza a gestionar tu club con ClubLab
-          </p>
-        </div>
-      )}
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold text-foreground tracking-tight">Crea tu cuenta</h2>
+        <p className="text-xs text-muted-foreground mt-1">
+          Empieza a gestionar tu club con ClubLab
+        </p>
+      </div>
 
       <form onSubmit={handleSubmit} className="space-y-4" id="register-form">
         {/* Full name */}
@@ -432,11 +407,7 @@ function RegisterFormContent() {
           disabled={loading}
           className="w-full rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm py-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
-          {loading
-            ? "Activando cuenta..."
-            : tokenParam
-            ? `Completar Registro en ${invitationOrg || "tu club"}`
-            : "Crear cuenta"}
+          {loading ? "Creando cuenta..." : "Crear cuenta"}
         </button>
       </form>
 

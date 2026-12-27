@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { X, Check, Scale, CalendarCheck } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 
 interface ConfirmAttendanceWeightModalProps {
   isOpen: boolean;
@@ -36,86 +35,23 @@ export function ConfirmAttendanceWeightModal({
     setError(null);
 
     try {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const numWeight = Number(weightKg);
+      const res = await fetch("/api/player/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          weightKg: numWeight,
+          sessionId: sessionId || null,
+        }),
+      });
 
-      if (!user) {
-        setError("Usuario no autenticado.");
-        setSaving(false);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.error || "Error al registrar la asistencia y peso.");
         return;
       }
 
-      // Fetch player row by auth user, email or fallback
-      let { data: player } = await supabase
-        .from("players")
-        .select("id, organization_id, team_id")
-        .or(`user_id.eq.${user.id},email.eq.${user.email}`)
-        .maybeSingle();
-
-      if (!player && (user.email === "diecilo7@gmail.com" || user.email === "diego.ciria.lopez@gmail.com")) {
-        const { data: fallbackPlayer } = await supabase
-          .from("players")
-          .select("id, organization_id, team_id")
-          .eq("email", "diego.ciria.lopez@gmail.com")
-          .maybeSingle();
-        player = fallbackPlayer;
-      }
-
-      const numWeight = Number(weightKg);
-      const todayStr = new Date().toISOString().split("T")[0];
-
-      if (player) {
-        // 1. Update weight_kg in players table
-        await supabase
-          .from("players")
-          .update({ weight_kg: numWeight })
-          .eq("id", player.id);
-
-        // 2. Fetch existing checkin for today
-        const { data: existingCheckin } = await supabase
-          .from("player_wellness_checkins")
-          .select("id")
-          .eq("player_id", player.id)
-          .eq("date", todayStr)
-          .maybeSingle();
-
-        if (existingCheckin) {
-          await supabase
-            .from("player_wellness_checkins")
-            .update({ weight_kg: numWeight })
-            .eq("id", existingCheckin.id);
-        } else {
-          await supabase
-            .from("player_wellness_checkins")
-            .insert({
-              organization_id: player.organization_id,
-              player_id: player.id,
-              date: todayStr,
-              sleep_quality: 4,
-              fatigue: 2,
-              mood: 4,
-              muscle_soreness: 1,
-              stress: 2,
-              weight_kg: numWeight,
-            });
-        }
-
-        // 3. Record attendance in session_attendance if session exists
-        if (sessionId && player.organization_id) {
-          await supabase
-            .from("session_attendance")
-            .upsert({
-              organization_id: player.organization_id,
-              session_id: sessionId,
-              player_id: player.id,
-              status: "present",
-              weight_kg: numWeight,
-              notes: "Asistencia confirmada por jugador con peso diario",
-            }, { onConflict: "session_id,player_id" });
-        }
-      }
-
-      // Persist in localStorage for instant local session feedback
+      const todayStr = data.date || new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
       localStorage.setItem(`cl_player_attendance_confirmed_${todayStr}`, JSON.stringify({
         weight: numWeight,
         confirmedAt: new Date().toISOString(),

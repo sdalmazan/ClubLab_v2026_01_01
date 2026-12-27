@@ -36,135 +36,61 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
+  // 1. Verify current org role directly (NEVER cache null orgRole and NEVER trust client-writable user_metadata)
+  const adminSupabase = createAdminClient();
+  const { data: initialOrgRole } = await adminSupabase
+    .from("user_organization_roles")
+    .select("organization_id, role, team_id")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!initialOrgRole?.organization_id) {
+    redirect("/onboarding");
+  }
+
   /**
-   * Cached context loader — avoids 3 sequential DB queries on every page navigation.
-   * TTL: 120s per user. Invalidate via invalidateUserContext(userId) on role/team changes.
-   * The userId is part of the cache key, ensuring per-user isolation.
-   * Uses createAdminClient() to avoid cookies() inside unstable_cache().
+   * Cached context loader — only called once a verified org role exists.
+   * Includes organization_id in the cache key so role/org transitions never trap the user.
+   * Zero DB writes occur during rendering.
    */
   const getLayoutContext = unstable_cache(
-    async (userId: string) => {
+    async (userId: string, organizationId: string) => {
       const sb = createAdminClient();
 
-      let { data: orgRole } = await sb
-        .from("user_organization_roles")
-        .select(`
-          role,
-          team_id,
-          organization_id,
-          organizations (
-            name,
-            slug,
-            type,
-            settings,
-            subscriptions (
-              plans ( slug )
-            )
-          )
-        `)
-        .eq("user_id", userId)
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      // Check players table: If user is linked to players table, their role is definitively 'player'
-      const userEmail = user?.email?.trim().toLowerCase();
-      if (!orgRole && userEmail) {
-        const { data: playerData } = await sb
-          .from("players")
-          .select("id, organization_id, team_id, organizations(name, slug, type, subscriptions(plans(slug)))")
-          .or(`user_id.eq.${userId},email.ilike.${userEmail}`)
-          .limit(1)
-          .maybeSingle();
-
-        if (playerData && playerData.organization_id) {
-          orgRole = {
-            role: "player",
-            team_id: playerData.team_id || null,
-            organization_id: playerData.organization_id,
-            organizations: (playerData as any).organizations,
-          } as any;
-
-          await sb.from("user_organization_roles").upsert({
-            user_id: userId,
-            organization_id: playerData.organization_id,
-            role: "player",
-          }, { onConflict: "user_id,organization_id" });
-        }
-      }
-
-      if (!orgRole && user?.user_metadata?.organization_id) {
-        const userMetaOrgId = user.user_metadata.organization_id;
-        const userMetaRole = user.user_metadata.role || "player";
-        const { data: orgData } = await sb
-          .from("organizations")
+      const [{ data: orgRole }, { data: clubs }] = await Promise.all([
+        sb
+          .from("user_organization_roles")
           .select(`
-            name,
-            slug,
-            type,
-            subscriptions (
-              plans ( slug )
+            role,
+            team_id,
+            organization_id,
+            organizations (
+              name,
+              slug,
+              type,
+              settings,
+              subscriptions (
+                plans ( slug )
+              )
             )
           `)
-          .eq("id", userMetaOrgId)
-          .maybeSingle();
-
-        if (orgData) {
-          orgRole = {
-            role: userMetaRole,
-            team_id: user.user_metadata.team_id || null,
-            organization_id: userMetaOrgId,
-            organizations: orgData,
-          } as any;
-
-          await sb.from("user_organization_roles").upsert({
-            user_id: userId,
-            organization_id: userMetaOrgId,
-            role: userMetaRole,
-          }, { onConflict: "user_id,organization_id" });
-        }
-      }
-
-      if (!orgRole && userEmail) {
-        const { data: inv } = await sb
-          .from("player_invitations")
-          .select("organization_id, role, organizations(name, slug, type, subscriptions(plans(slug)))")
-          .ilike("email", userEmail)
-          .eq("status", "pending")
+          .eq("user_id", userId)
+          .eq("organization_id", organizationId)
           .limit(1)
-          .maybeSingle();
-
-        if (inv && inv.organization_id) {
-          const invRole = inv.role || "player";
-          orgRole = {
-            role: invRole,
-            team_id: null,
-            organization_id: inv.organization_id,
-            organizations: inv.organizations,
-          } as any;
-
-          await sb.from("user_organization_roles").upsert({
-            user_id: userId,
-            organization_id: inv.organization_id,
-            role: invRole,
-          }, { onConflict: "user_id,organization_id" });
-        }
-      }
+          .maybeSingle(),
+        sb
+          .from("clubs")
+          .select("id")
+          .eq("organization_id", organizationId),
+      ]);
 
       if (!orgRole) {
         return { orgRole: null, teams: [], seasons: [] };
       }
 
-      // Explicitly query clubs under this organization to build a security sandbox
-      const { data: clubs } = await sb
-        .from("clubs")
-        .select("id")
-        .eq("organization_id", orgRole.organization_id);
-
       const clubIds = clubs?.map((c: any) => c.id) || [];
-
-      let teams: any[] = [];
-      let seasons: any[] = [];
 
       let teamsQuery = sb
         .from("teams")
@@ -172,9 +98,9 @@ export default async function DashboardLayout({
         .order("created_at", { ascending: true });
 
       if (clubIds.length > 0) {
-        teamsQuery = teamsQuery.or(`organization_id.eq.${orgRole.organization_id},club_id.in.(${clubIds.join(",")})`);
-      } else if (orgRole.organization_id) {
-        teamsQuery = teamsQuery.eq("organization_id", orgRole.organization_id);
+        teamsQuery = teamsQuery.or(`organization_id.eq.${organizationId},club_id.in.(${clubIds.join(",")})`);
+      } else {
+        teamsQuery = teamsQuery.eq("organization_id", organizationId);
       }
 
       let seasonsQuery = sb
@@ -183,9 +109,9 @@ export default async function DashboardLayout({
         .order("name", { ascending: false });
 
       if (clubIds.length > 0) {
-        seasonsQuery = seasonsQuery.or(`organization_id.eq.${orgRole.organization_id},club_id.in.(${clubIds.join(",")})`);
-      } else if (orgRole.organization_id) {
-        seasonsQuery = seasonsQuery.eq("organization_id", orgRole.organization_id);
+        seasonsQuery = seasonsQuery.or(`organization_id.eq.${organizationId},club_id.in.(${clubIds.join(",")})`);
+      } else {
+        seasonsQuery = seasonsQuery.eq("organization_id", organizationId);
       }
 
       const [{ data: teamsData }, { data: seasonsData }] = await Promise.all([
@@ -195,7 +121,7 @@ export default async function DashboardLayout({
 
       const rawTeams = teamsData ?? [];
       const seenTeamNames = new Set<string>();
-      teams = rawTeams
+      const teams = rawTeams
         .map((t: any) => ({
           ...t,
           name: t.name === "Senior A" ? "Primera Plantilla" : t.name,
@@ -207,20 +133,21 @@ export default async function DashboardLayout({
           return true;
         });
 
-      seasons = seasonsData ?? [];
-
+      const seasons = seasonsData ?? [];
       return { orgRole, teams, seasons };
     },
-    ["dashboard-layout-context", user!.id],
+    ["dashboard-layout-context", user.id, initialOrgRole.organization_id],
     {
-      tags: [CACHE_TAGS.userContext(user!.id)],
+      tags: [CACHE_TAGS.userContext(user.id)],
       revalidate: 60,
     }
   );
 
-  const { orgRole, teams: teamList, seasons: seasonList } = await getLayoutContext(user!.id);
+  const { orgRole, teams: teamList, seasons: seasonList } = await getLayoutContext(
+    user.id,
+    initialOrgRole.organization_id
+  );
 
-  // If no org role, redirect to onboarding
   if (!orgRole) {
     redirect("/onboarding");
   }

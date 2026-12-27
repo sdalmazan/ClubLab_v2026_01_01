@@ -118,8 +118,8 @@ export function PlayerGpsPercentileCard() {
   const currentPercentileSet = activeTab === "position"
     ? percentiles.byPosition
     : activeTab === "general"
-    ? percentiles.general
-    : percentiles.global;
+      ? percentiles.general
+      : (percentiles.global ?? percentiles.general);
 
   const metricsList = [
     { key: "distance", label: "Distancia Media", val: `${summary.avgDist} km`, unit: "km", pct: currentPercentileSet.distance },

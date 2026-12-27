@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     display: 'standalone',
     display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
-    background_color: '#090d16',
-    theme_color: '#090d16',
+    background_color: '#0b0c0e',
+    theme_color: '#0b0c0e',
     icons: [
       {
         src: '/favicon.ico',

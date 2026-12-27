@@ -4,24 +4,22 @@ import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { MailCheck, Check, X, Shield, User, Lock, HeartPulse } from "lucide-react";
+import { MailCheck, Check, X, AlertTriangle } from "lucide-react";
 import { PrivacyPolicyModal } from "@/components/auth/PrivacyPolicyModal";
 
 function InviteFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tokenParam = searchParams.get("token");
-  const emailParam = searchParams.get("email");
 
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState(emailParam || "");
+  const [email, setEmail] = useState("");
+  const [inviteEmailLocked, setInviteEmailLocked] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [role, setRole] = useState<"player" | "head_coach" | "club_admin">("player");
-  const [invitationOrg, setInvitationOrg] = useState<string>("S.D. Almazán");
+  const [role, setRole] = useState<string>("player");
+  const [invitationOrg, setInvitationOrg] = useState<string>("");
 
-  const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "email">("email");
-  const [phoneNumber, setPhoneNumber] = useState("");
   const [channelVerified, setChannelVerified] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [sendingOtp, setSendingOtp] = useState(false);
@@ -34,15 +32,68 @@ function InviteFormContent() {
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
   const [completedSuccess, setCompletedSuccess] = useState(false);
+  const [completedRedirect, setCompletedRedirect] = useState("/player");
+  const [error, setError] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [fetchingInvite, setFetchingInvite] = useState(true);
+
+  const hasMinLength = password.length >= 8;
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const hasSpecial = /[^A-Za-z0-9]/.test(password);
+  const isPasswordValid = hasMinLength && hasUpper && hasLower && hasNumber && hasSpecial;
+  const passwordsMatch = password.length > 0 && confirmPassword.length > 0 && password === confirmPassword;
+
+  useEffect(() => {
+    if (!tokenParam) {
+      setInviteError("El enlace de invitación no contiene un token válido. Solicita una nueva invitación al administrador de tu club.");
+      setFetchingInvite(false);
+      return;
+    }
+
+    setFetchingInvite(true);
+    setInviteError(null);
+    fetch(`/api/organization/invitations?token=${encodeURIComponent(tokenParam)}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.invitation) {
+          setInviteError(data.error || "La invitación no es válida, ya fue utilizada o ha expirado.");
+          return;
+        }
+        if (data.invitation.fullName) setFullName(data.invitation.fullName);
+        if (data.invitation.email) {
+          setEmail(data.invitation.email);
+          setInviteEmailLocked(true);
+        }
+        if (data.invitation.role) setRole(data.invitation.role);
+        setInvitationOrg(data.invitation.organizationName || "tu club");
+      })
+      .catch(() => {
+        setInviteError("No se pudo verificar la invitación. Comprueba tu conexión e inténtalo de nuevo.");
+      })
+      .finally(() => setFetchingInvite(false));
+  }, [tokenParam]);
+
+  const roleLabel =
+    role === "player"
+      ? "Jugador"
+      : role === "head_coach"
+        ? "Primer Entrenador"
+        : role === "physio"
+          ? "Servicios Médicos"
+          : role === "club_admin"
+            ? "Administrador"
+            : "Staff Técnico";
 
   const handleSendOtp = async () => {
     setOtpError(null);
     setOtpMessage(null);
     setSendingOtp(true);
 
-    const identifier = preferredChannel === "whatsapp" ? phoneNumber : email;
-    if (!identifier || identifier.trim().length < 5) {
-      setOtpError(`Por favor introduce un ${preferredChannel === "whatsapp" ? "número de WhatsApp" : "correo electrónico"} válido.`);
+    if (!email || !email.includes("@")) {
+      setOtpError("No hay un correo electrónico válido asociado a esta invitación.");
       setSendingOtp(false);
       return;
     }
@@ -52,22 +103,21 @@ function InviteFormContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          identifier,
-          channel: preferredChannel,
+          identifier: email,
+          channel: "email",
           purpose: "onboarding",
           recipientName: fullName,
         }),
       });
-
       const data = await res.json();
 
       if (!res.ok || data.error) {
         setOtpError(data.error || "Error al enviar el código OTP.");
       } else {
         setOtpSent(true);
-        setOtpMessage(`Te hemos enviado un código de 6 dígitos a tu ${preferredChannel === "whatsapp" ? "WhatsApp (" + phoneNumber + ")" : "correo (" + email + ")"}. Revisa tu aplicación.`);
+        setOtpMessage(`Hemos enviado un código de 6 dígitos a ${email}. Revisa tu bandeja de entrada (y SPAM).`);
       }
-    } catch (e: any) {
+    } catch {
       setOtpError("Error de conexión al solicitar el código OTP.");
     } finally {
       setSendingOtp(false);
@@ -79,80 +129,43 @@ function InviteFormContent() {
     setOtpMessage(null);
     setVerifyingOtp(true);
 
-    const identifier = preferredChannel === "whatsapp" ? phoneNumber : email;
-
     try {
       const res = await fetch("/api/auth/otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          identifier,
+          identifier: email,
           code: otpCode,
-          channel: preferredChannel,
+          channel: "email",
           purpose: "onboarding",
         }),
       });
-
       const data = await res.json();
 
       if (!res.ok || data.error) {
         setOtpError(data.error || "Código incorrecto o expirado.");
       } else {
         setChannelVerified(true);
-        setOtpMessage(`¡${preferredChannel === "whatsapp" ? "WhatsApp" : "Correo electrónico"} verificado correctamente!`);
+        setOtpMessage("Correo electrónico verificado correctamente.");
       }
-    } catch (e: any) {
+    } catch {
       setOtpError("Error al verificar el código OTP.");
     } finally {
       setVerifyingOtp(false);
     }
   };
 
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [fetchingInvite, setFetchingInvite] = useState(true);
-
-  // Password complexity rules
-  const hasMinLength = password.length >= 8;
-  const hasUpper = /[A-Z]/.test(password);
-  const hasLower = /[a-z]/.test(password);
-  const hasNumber = /[0-9]/.test(password);
-  const hasSpecial = /[^A-Za-z0-9]/.test(password);
-  const isPasswordValid = hasMinLength && hasUpper && hasLower && hasNumber && hasSpecial;
-  const passwordsMatch = password.length > 0 && confirmPassword.length > 0 && password === confirmPassword;
-
-  // Load invitation details from token
-  useEffect(() => {
-    if (tokenParam) {
-      setFetchingInvite(true);
-      fetch(`/api/organization/invitations?token=${encodeURIComponent(tokenParam)}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && data.invitation) {
-            if (data.invitation.fullName) setFullName(data.invitation.fullName);
-            if (data.invitation.email) setEmail(data.invitation.email);
-            if (data.invitation.role) setRole(data.invitation.role);
-            if (data.invitation.organizationName) setInvitationOrg(data.invitation.organizationName);
-          }
-        })
-        .catch((err) => console.error("Error fetching invitation details:", err))
-        .finally(() => setFetchingInvite(false));
-    } else {
-      setFetchingInvite(false);
-    }
-  }, [tokenParam]);
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
     if (!privacyAccepted) {
-      setError("Debes marcar la casilla para aceptar la Política de Privacidad de Datos.");
+      setError("Debes aceptar la Política de Privacidad de Datos para continuar.");
       return;
     }
 
     if (!channelVerified) {
-      setError(`Debes verificar tu ${preferredChannel === "whatsapp" ? "WhatsApp" : "correo electrónico"} mediante código OTP antes de activar tu cuenta.`);
+      setError("Debes verificar tu correo electrónico mediante el código OTP antes de activar tu cuenta.");
       return;
     }
 
@@ -162,24 +175,20 @@ function InviteFormContent() {
     }
 
     if (password !== confirmPassword) {
-      setError("Las contraseñas no coinciden. Por favor, verifica ambas contraseñas.");
+      setError("Las contraseñas no coinciden.");
       return;
     }
 
     setLoading(true);
 
     try {
-      // Complete Onboarding Server-Side (Transactional)
       const res = await fetch("/api/auth/complete-onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           token: tokenParam,
           fullName,
-          email,
           password,
-          preferredChannel,
-          phoneNumber,
           privacyAccepted: true,
         }),
       });
@@ -192,88 +201,123 @@ function InviteFormContent() {
         return;
       }
 
-      // Log in user via client Supabase session
       const supabase = createClient();
-      await supabase.auth.signInWithPassword({
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
 
-      setCompletedSuccess(true);
+      if (signInErr) {
+        setError("Cuenta activada correctamente, pero no se pudo iniciar sesión automáticamente. Accede desde Iniciar sesión.");
+        setLoading(false);
+        return;
+      }
+
       const targetUrl = data.redirectUrl || (data.role === "player" ? "/player" : "/dashboard");
+      setCompletedRedirect(targetUrl);
+      setCompletedSuccess(true);
       setTimeout(() => {
         router.push(targetUrl);
         router.refresh();
-      }, 1200);
+      }, 1000);
     } catch (err: any) {
       setError(err.message || "Error al completar el registro.");
       setLoading(false);
     }
   }
 
-  // Completed Success View
-  if (completedSuccess) {
+  if (fetchingInvite) {
     return (
-      <div className="bg-card rounded-2xl border border-emerald-500/40 p-8 animate-fade-in text-center space-y-5 shadow-2xl">
-        <div className="mx-auto w-14 h-14 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-          <Check className="h-7 w-7" />
+      <div className="bg-card rounded-lg border border-border p-8 text-center text-xs text-muted-foreground space-y-2">
+        <div className="animate-spin rounded-full h-6 w-6 border-2 border-border border-t-primary mx-auto" />
+        <p>Verificando invitación...</p>
+      </div>
+    );
+  }
+
+  if (inviteError) {
+    return (
+      <div className="bg-card rounded-lg border border-border p-6 sm:p-8 text-center space-y-4">
+        <div className="mx-auto w-11 h-11 rounded-lg bg-destructive/10 border border-destructive/25 flex items-center justify-center text-destructive">
+          <AlertTriangle className="h-5 w-5" />
         </div>
-        <div>
-          <h2 className="text-xl font-extrabold text-white">¡Cuenta Activada con Éxito!</h2>
-          <p className="text-sm text-slate-300 mt-2 max-w-md mx-auto leading-relaxed">
-            Tu perfil de <strong>Jugador</strong> en <strong>{invitationOrg}</strong> ha sido activado correctamente.
-          </p>
+        <div className="space-y-1.5">
+          <h2 className="text-lg font-semibold text-foreground">Invitación no disponible</h2>
+          <p className="text-xs text-muted-foreground leading-relaxed">{inviteError}</p>
         </div>
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 text-center">
-          Redirigiendo a tu Portal de Jugador...
+        <div className="pt-2 flex flex-col sm:flex-row gap-2 justify-center">
+          <Link
+            href="/login"
+            className="px-5 py-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-xs transition-colors"
+          >
+            Ir a Iniciar sesión
+          </Link>
         </div>
       </div>
     );
   }
 
+  if (completedSuccess) {
+    return (
+      <div className="bg-card rounded-lg border border-primary/30 p-8 animate-fade-in text-center space-y-4">
+        <div className="mx-auto w-12 h-12 rounded-lg bg-primary/10 border border-primary/25 flex items-center justify-center text-primary">
+          <Check className="h-6 w-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold text-foreground">Cuenta activada</h2>
+          <p className="text-xs text-muted-foreground">
+            Tu perfil de <strong className="text-foreground">{roleLabel}</strong> en{" "}
+            <strong className="text-foreground">{invitationOrg}</strong> ya está listo.
+          </p>
+        </div>
+        <p className="text-[11px] font-mono text-muted-foreground">
+          {completedRedirect === "/player"
+            ? "Redirigiendo a tu Portal de Jugador..."
+            : "Redirigiendo al panel de control..."}
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="bg-card rounded-2xl border border-border p-6 sm:p-8 animate-fade-in relative shadow-2xl space-y-6">
-      {/* CABECERA OFICIAL DE INVITACIÓN */}
-      <div className="space-y-3 border-b border-white/10 pb-5">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-wider">
-          <MailCheck className="h-4 w-4" />
-          <span>Invitación Oficial al Club</span>
+    <div className="bg-card rounded-lg border border-border p-6 sm:p-8 animate-fade-in space-y-6">
+      {/* Cabecera */}
+      <div className="space-y-3 border-b border-border pb-5">
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/10 border border-primary/25 text-primary text-[11px] font-medium uppercase tracking-wider">
+          <MailCheck className="h-3.5 w-3.5" />
+          <span>Invitación Oficial</span>
         </div>
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Te han invitado a unirte a {invitationOrg}
+          <h1 className="text-xl font-semibold text-foreground tracking-tight">
+            Unirte a {invitationOrg}
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Crea tu contraseña y selecciona tu canal de notificaciones para activar tu perfil.
+          <p className="text-xs text-muted-foreground mt-1">
+            Verifica tu correo electrónico y crea tu contraseña para activar tu cuenta.
           </p>
         </div>
 
-        {/* TARJETA DE RESUMEN DEL ROL Y CLUB */}
-        <div className="p-4 rounded-2xl bg-slate-950/90 border border-emerald-500/30 space-y-2.5">
-          <div className="flex items-center justify-between text-xs border-b border-white/10 pb-2">
-            <span className="font-semibold text-slate-400 uppercase tracking-wider">Club / Entidad</span>
-            <span className="font-extrabold text-white">{invitationOrg}</span>
+        <div className="p-3.5 rounded-md bg-background border border-border divide-y divide-border text-xs">
+          <div className="flex items-center justify-between pb-2">
+            <span className="text-[11px] text-muted-foreground uppercase tracking-wider">Club / Entidad</span>
+            <span className="font-medium text-foreground">{invitationOrg}</span>
           </div>
-          <div className="flex items-center justify-between text-xs border-b border-white/10 pb-2">
-            <span className="font-semibold text-slate-400 uppercase tracking-wider">Rol Asignado</span>
-            <span className="font-black text-emerald-400 uppercase tracking-wider bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-              {role === "player" ? "⚽ Jugador / Futbolista" : role === "head_coach" ? "🧢 Entrenador" : "📋 Staff"}
+          <div className="flex items-center justify-between py-2">
+            <span className="text-[11px] text-muted-foreground uppercase tracking-wider">Rol asignado</span>
+            <span className="text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-md border border-primary/25">
+              {roleLabel}
             </span>
           </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-400 uppercase tracking-wider">Correo de Alta</span>
-            <span className="font-medium text-slate-200">{email}</span>
+          <div className="flex items-center justify-between pt-2">
+            <span className="text-[11px] text-muted-foreground uppercase tracking-wider">Correo</span>
+            <span className="font-mono text-foreground">{email}</span>
           </div>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4" id="invite-form">
-        {/* Full name */}
+        {/* Nombre completo */}
         <div className="space-y-1.5">
-          <label
-            htmlFor="invite-name"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
-          >
+          <label htmlFor="invite-name" className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
             Nombre completo
           </label>
           <input
@@ -283,98 +327,14 @@ function InviteFormContent() {
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+            className="w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40"
             placeholder="Nombre Apellido"
           />
         </div>
 
-        {/* CANAL DE NOTIFICACIONES Y VERIFICACIÓN */}
-        <div className="space-y-3 p-4 rounded-2xl bg-slate-900/60 border border-white/10 shadow-inner">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
-              Canal de Notificaciones del Club
-            </label>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              Correo Electrónico
-            </span>
-          </div>
-
-          {/* CHANNEL VERIFICATION SECTION */}
-          <div className="pt-1 animate-fade-in space-y-3 w-full">
-            <div className="space-y-2 w-full">
-              <span className="text-xs font-medium text-slate-300 block">
-                Verificación de Correo Electrónico: <strong className="text-white">{email}</strong>
-              </span>
-              {!channelVerified ? (
-                <button
-                  type="button"
-                  onClick={handleSendOtp}
-                  disabled={sendingOtp}
-                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-all cursor-pointer shadow-md disabled:opacity-50 text-center block"
-                >
-                  {sendingOtp ? "Enviando..." : otpSent ? "Reenviar Código OTP a Email" : "Enviar Código OTP a Email"}
-                </button>
-              ) : (
-                <span className="w-full py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5">
-                  <Check className="w-4 h-4" /> Correo Electrónico Verificado
-                </span>
-              )}
-            </div>
-
-            {/* OTP Status Info */}
-            {otpMessage && (
-              <p className="text-[11px] font-semibold text-emerald-300 bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/20 leading-relaxed text-center">
-                {otpMessage}
-              </p>
-            )}
-
-            {/* OTP Code Input Box */}
-            {otpSent && !channelVerified && (
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3 animate-fade-in w-full">
-                <div className="text-xs text-emerald-300 font-semibold text-center">
-                  🔑 Introduce el código de 6 dígitos recibido en tu bandeja de correo:
-                </div>
-
-                <div className="space-y-2 w-full">
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="Ingresa 6 dígitos"
-                    className="w-full rounded-xl bg-slate-900 border border-emerald-500/40 px-3 py-2.5 text-xs font-mono text-center font-bold text-white tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleVerifyOtp}
-                    disabled={verifyingOtp || otpCode.trim().length !== 6}
-                    className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition-all cursor-pointer shadow-lg disabled:opacity-50 text-center block"
-                  >
-                    {verifyingOtp ? "Validando..." : "Validar Código"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {otpError && (
-              <p className="text-[11px] font-semibold text-red-400 bg-red-500/10 p-3 rounded-xl border border-red-500/20 leading-relaxed text-center">
-                {otpError}
-              </p>
-            )}
-          </div>
-
-          <p className="text-[10px] text-slate-500 flex items-center gap-1 pt-1">
-            <span>🛡️</span>
-            <span>Tranquilo: Solo recibirás notificaciones indispensables de tu plantilla (convocatorias y alertas). Cero spam.</span>
-          </p>
-        </div>
-
-        {/* Email */}
+        {/* Email (bloqueado si viene de invitación) */}
         <div className="space-y-1.5">
-          <label
-            htmlFor="invite-email"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
-          >
+          <label htmlFor="invite-email" className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
             Correo electrónico
           </label>
           <input
@@ -382,20 +342,85 @@ function InviteFormContent() {
             type="email"
             autoComplete="email"
             required
+            readOnly={inviteEmailLocked}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-            placeholder="tu@email.com"
+            onChange={(e) => !inviteEmailLocked && setEmail(e.target.value)}
+            className={`w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm font-mono text-foreground focus:outline-none ${
+              inviteEmailLocked ? "opacity-75 cursor-not-allowed" : "focus:border-primary focus:ring-1 focus:ring-primary/40"
+            }`}
           />
         </div>
 
-        {/* Password */}
+        {/* Verificación OTP por Email */}
+        <div className="space-y-3 p-3.5 rounded-md bg-background border border-border">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-foreground uppercase tracking-wider">
+              Verificación de correo (OTP)
+            </span>
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border">
+              Correo electrónico
+            </span>
+          </div>
+
+          {!channelVerified ? (
+            <button
+              type="button"
+              onClick={handleSendOtp}
+              disabled={sendingOtp}
+              className="w-full py-2 rounded-md bg-secondary hover:bg-secondary/80 text-foreground border border-border font-medium text-xs transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {sendingOtp ? "Enviando código..." : otpSent ? "Reenviar código de 6 dígitos" : "Enviar código de verificación"}
+            </button>
+          ) : (
+            <div className="w-full py-2 rounded-md bg-primary/10 border border-primary/25 text-primary text-xs font-medium flex items-center justify-center gap-1.5">
+              <Check className="w-3.5 h-3.5" /> Correo verificado
+            </div>
+          )}
+
+          {otpMessage && (
+            <p className="text-[11px] text-primary bg-primary/10 px-3 py-2 rounded-md border border-primary/20 leading-relaxed">
+              {otpMessage}
+            </p>
+          )}
+
+          {otpSent && !channelVerified && (
+            <div className="space-y-2 pt-1">
+              <label className="text-[11px] text-muted-foreground block">
+                Introduce el código de 6 dígitos enviado a tu correo:
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="000000"
+                  className="flex-1 rounded-md bg-card border border-border px-3 py-2 text-sm font-mono text-center font-medium text-foreground tracking-[0.25em] focus:outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  onClick={handleVerifyOtp}
+                  disabled={verifyingOtp || otpCode.trim().length !== 6}
+                  className="px-4 py-2 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {verifyingOtp ? "Validando..." : "Validar"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {otpError && (
+            <p className="text-[11px] text-destructive bg-destructive/10 px-3 py-2 rounded-md border border-destructive/20 leading-relaxed">
+              {otpError}
+            </p>
+          )}
+        </div>
+
+        {/* Contraseña */}
         <div className="space-y-1.5">
-          <label
-            htmlFor="invite-password"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
-          >
-            Crea tu Contraseña
+          <label htmlFor="invite-password" className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+            Crea tu contraseña
           </label>
           <input
             id="invite-password"
@@ -405,46 +430,40 @@ function InviteFormContent() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+            className="w-full rounded-md bg-background border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40"
             placeholder="Mínimo 8 caracteres"
           />
 
           {password.length > 0 && (
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-white/10 text-[11px] space-y-1.5 text-slate-400 animate-fade-in mt-2">
-              <p className="font-semibold text-slate-300 text-[11px] mb-1">Requisitos de contraseña:</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                <div className={`flex items-center gap-1.5 ${hasMinLength ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasMinLength ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
-                  <span>Mínimo 8 caracteres</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${hasUpper ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasUpper ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
-                  <span>Una mayúscula (A-Z)</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${hasLower ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasLower ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
-                  <span>Una minúscula (a-z)</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${hasNumber ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasNumber ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
-                  <span>Un número (0-9)</span>
-                </div>
-                <div className={`flex items-center gap-1.5 col-span-1 sm:col-span-2 ${hasSpecial ? "text-emerald-400" : "text-slate-500"}`}>
-                  {hasSpecial ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 text-slate-600" />}
-                  <span>Un carácter especial (@, #, $, %, !, etc.)</span>
-                </div>
+            <div className="p-3 rounded-md bg-background border border-border text-[11px] grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1.5">
+              <div className={`flex items-center gap-1.5 ${hasMinLength ? "text-primary" : "text-muted-foreground"}`}>
+                {hasMinLength ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+                <span>Mínimo 8 caracteres</span>
+              </div>
+              <div className={`flex items-center gap-1.5 ${hasUpper ? "text-primary" : "text-muted-foreground"}`}>
+                {hasUpper ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+                <span>Una mayúscula (A-Z)</span>
+              </div>
+              <div className={`flex items-center gap-1.5 ${hasLower ? "text-primary" : "text-muted-foreground"}`}>
+                {hasLower ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+                <span>Una minúscula (a-z)</span>
+              </div>
+              <div className={`flex items-center gap-1.5 ${hasNumber ? "text-primary" : "text-muted-foreground"}`}>
+                {hasNumber ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+                <span>Un número (0-9)</span>
+              </div>
+              <div className={`flex items-center gap-1.5 col-span-1 sm:col-span-2 ${hasSpecial ? "text-primary" : "text-muted-foreground"}`}>
+                {hasSpecial ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+                <span>Un carácter especial (@, #, $, %, !, etc.)</span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Confirm Password */}
+        {/* Confirmar contraseña */}
         <div className="space-y-1.5">
-          <label
-            htmlFor="invite-confirm-password"
-            className="text-xs font-semibold text-slate-400 uppercase tracking-wider"
-          >
-            Repetir Contraseña
+          <label htmlFor="invite-confirm-password" className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+            Repetir contraseña
           </label>
           <input
             id="invite-confirm-password"
@@ -453,46 +472,38 @@ function InviteFormContent() {
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className={`w-full rounded-xl bg-white/5 border px-4 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 transition-all ${
+            className={`w-full rounded-md bg-background border px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 ${
               confirmPassword.length > 0
                 ? passwordsMatch
-                  ? "border-emerald-500/50 focus:ring-emerald-500/50"
-                  : "border-red-500/50 focus:ring-red-500/50"
-                : "border-white/10 focus:ring-emerald-500/50"
+                  ? "border-primary/60 focus:ring-primary/40"
+                  : "border-destructive/60 focus:ring-destructive/40"
+                : "border-border focus:border-primary focus:ring-primary/40"
             }`}
             placeholder="Repite tu contraseña"
           />
           {confirmPassword.length > 0 && (
-            <p className={`text-[11px] font-medium flex items-center gap-1 pt-0.5 ${passwordsMatch ? "text-emerald-400" : "text-red-400"}`}>
-              {passwordsMatch ? (
-                <>
-                  <Check className="h-3.5 w-3.5" /> Las contraseñas coinciden
-                </>
-              ) : (
-                <>
-                  <X className="h-3.5 w-3.5" /> Las contraseñas no coinciden
-                </>
-              )}
+            <p className={`text-[11px] flex items-center gap-1 pt-0.5 ${passwordsMatch ? "text-primary" : "text-destructive"}`}>
+              {passwordsMatch ? <><Check className="h-3.5 w-3.5" /> Las contraseñas coinciden</> : <><X className="h-3.5 w-3.5" /> Las contraseñas no coinciden</>}
             </p>
           )}
         </div>
 
-        {/* RGPD Privacy Policy Acceptance Checkbox */}
-        <div className="pt-2">
+        {/* RGPD */}
+        <div className="pt-1">
           <label className="flex items-start gap-2.5 cursor-pointer group">
             <input
               type="checkbox"
               id="privacy-consent-checkbox-invite"
               checked={privacyAccepted}
               onChange={(e) => setPrivacyAccepted(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 text-emerald-500 focus:ring-emerald-500 accent-emerald-500"
+              className="mt-0.5 h-4 w-4 rounded border-border bg-background text-primary focus:ring-primary accent-primary cursor-pointer"
             />
-            <span className="text-xs text-slate-400 group-hover:text-slate-300 leading-tight">
+            <span className="text-xs text-muted-foreground group-hover:text-foreground leading-tight transition-colors">
               Acepto la{" "}
               <button
                 type="button"
                 onClick={() => setShowPrivacyModal(true)}
-                className="text-emerald-400 hover:underline font-medium focus:outline-none"
+                className="text-primary hover:underline font-medium focus:outline-none cursor-pointer"
               >
                 Política de Privacidad y Protección de Datos
               </button>{" "}
@@ -502,34 +513,29 @@ function InviteFormContent() {
         </div>
 
         {error && (
-          <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
+          <div className="rounded-md bg-destructive/10 border border-destructive/25 px-3.5 py-2.5 text-xs text-destructive">
             {error}
           </div>
         )}
 
-        {/* Submit Button */}
         <button
           id="invite-submit"
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-sm py-3.5 transition-all shadow-lg shadow-emerald-950/50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm py-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
-          {loading ? "Activando cuenta..." : `Completar Registro en ${invitationOrg} →`}
+          {loading ? "Activando cuenta..." : `Completar registro en ${invitationOrg}`}
         </button>
       </form>
 
-      {/* Privacy Policy Modal */}
-      <PrivacyPolicyModal
-        isOpen={showPrivacyModal}
-        onClose={() => setShowPrivacyModal(false)}
-      />
+      <PrivacyPolicyModal isOpen={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} />
     </div>
   );
 }
 
 export function InviteForm() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-slate-400">Cargando datos de la invitación...</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-xs text-muted-foreground">Cargando invitación...</div>}>
       <InviteFormContent />
     </Suspense>
   );

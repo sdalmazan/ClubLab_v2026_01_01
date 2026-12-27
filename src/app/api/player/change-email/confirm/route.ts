@@ -1,64 +1,39 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+/**
+ * Email changes are now handled by Supabase Auth's native confirmation flow
+ * (redirecting through /api/auth/callback). This endpoint syncs players.email
+ * when an authenticated user lands here after confirming their change.
+ */
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const token = searchParams.get("token");
-  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clublabapp.com";
-
-  if (!token) {
-    return NextResponse.redirect(`${appBaseUrl}/login?error=token-invalido`);
-  }
+  const requestUrl = new URL(request.url);
+  const appBaseUrl = requestUrl.origin;
 
   try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user || !user.email) {
+      return NextResponse.redirect(`${appBaseUrl}/login?message=correo-actualizado`);
+    }
+
+    const normalizedEmail = user.email.trim().toLowerCase();
     const adminSupabase = createAdminClient();
 
-    const { data: inv, error } = await adminSupabase
-      .from("player_invitations")
-      .select("*")
-      .eq("token", token)
-      .eq("role", "email_change_confirm")
-      .eq("status", "pending")
-      .maybeSingle();
+    await adminSupabase
+      .from("players")
+      .update({
+        email: normalizedEmail,
+        email_verified: true,
+        email_verified_at: new Date().toISOString(),
+      })
+      .eq("user_id", user.id);
 
-    if (error || !inv) {
-      return NextResponse.redirect(`${appBaseUrl}/login?error=token-expirado-o-usado`);
-    }
-
-    const { userId, oldEmail, newEmail } = inv.metadata || {};
-
-    if (userId && newEmail) {
-      // 1. Update email in Supabase Auth user via Admin client
-      await adminSupabase.auth.admin.updateUserById(userId, {
-        email: newEmail,
-        email_confirm: true,
-      });
-
-      // 2. Update email in players table for this user
-      await adminSupabase
-        .from("players")
-        .update({
-          email: newEmail,
-          email_verified: true,
-          email_verified_at: new Date().toISOString(),
-        })
-        .eq("user_id", userId);
-
-      // 3. Mark token as accepted
-      await adminSupabase
-        .from("player_invitations")
-        .update({
-          status: "accepted",
-          accepted_at: new Date().toISOString(),
-        })
-        .eq("id", inv.id);
-
-      return NextResponse.redirect(`${appBaseUrl}/login?message=correo-desvinculado-exito`);
-    }
-
-    return NextResponse.redirect(`${appBaseUrl}/login?error=error-actualizacion`);
-  } catch (err: any) {
-    console.error("Error in email change confirm:", err);
-    return NextResponse.redirect(`${appBaseUrl}/login?error=error-servidor`);
+    return NextResponse.redirect(`${appBaseUrl}/player/profile?message=correo-actualizado`);
+  } catch (err) {
+    console.error("[GET /api/player/change-email/confirm] Error:", err);
+    return NextResponse.redirect(`${appBaseUrl}/login?error=error-actualizacion-correo`);
   }
 }

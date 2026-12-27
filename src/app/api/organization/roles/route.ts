@@ -302,38 +302,28 @@ export async function POST(request: Request) {
     const targetOrgId = isRequesterSuperAdmin && organizationId ? organizationId : callerOrgId;
     const cleanEmail = email.toLowerCase().trim();
 
-    // Check if an existing invitation is already pending for this email in this org
-    const { data: existingInv } = await supabaseAdmin
-      .from("player_invitations")
-      .select("*")
-      .eq("organization_id", targetOrgId)
-      .ilike("email", cleanEmail)
-      .eq("status", "pending")
-      .limit(1)
+    const { data: targetOrg } = await supabaseAdmin
+      .from("organizations")
+      .select("name")
+      .eq("id", targetOrgId)
       .maybeSingle();
 
-    if (existingInv) {
-      return NextResponse.json({ success: true, invitation: existingInv, isExisting: true });
-    }
+    const { createOrganizationInvitation } = await import("@/lib/auth/invitations");
+    const result = await createOrganizationInvitation({
+      organizationId: targetOrgId,
+      orgName: targetOrg?.name || "ClubLab",
+      email: cleanEmail,
+      fullName: (fullName && typeof fullName === "string" && fullName.trim()) || cleanEmail.split("@")[0],
+      role,
+      sendEmail: true,
+    });
 
-    // Create invitation in player_invitations (do not silently pull arbitrary cross-org Auth users)
-    const token = crypto.randomUUID();
-    const { data: newInv, error: invErr } = await supabaseAdmin
-      .from("player_invitations")
-      .insert({
-        organization_id: targetOrgId,
-        email: cleanEmail,
-        full_name: (fullName && typeof fullName === "string" && fullName.trim()) || cleanEmail.split("@")[0],
-        role,
-        token,
-        status: "pending",
-      })
-      .select()
-      .single();
-
-    if (invErr) throw invErr;
-
-    return NextResponse.json({ success: true, invitation: newInv, isExisting: false });
+    return NextResponse.json({
+      success: true,
+      invitation: result.invitation,
+      isExisting: result.isExisting,
+      emailSent: result.emailSent,
+    });
   } catch (err: any) {
     console.error("POST /api/organization/roles error:", err);
     return NextResponse.json({ error: err.message || "Error al invitar/vincular miembro" }, { status: 500 });
