@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
+import { expandClubNameVariants, isPlayedMatch, isSameClubName } from "@/lib/scouting/teamUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -57,8 +59,10 @@ export async function GET(request: Request) {
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
       .select(`
+        organization_id,
         role,
         organizations (
+          name,
           subscriptions (
             plans ( slug )
           )
@@ -66,10 +70,12 @@ export async function GET(request: Request) {
       `)
       .eq("user_id", user.id)
       .limit(1)
-      .single();
+      .maybeSingle();
 
     // Handle both array and single object representation of subscriptions to prevent plan detection fail
-    const orgData = (orgRole as any)?.organizations;
+    const rawOrg = (orgRole as any)?.organizations;
+    const orgData = Array.isArray(rawOrg) ? rawOrg[0] : rawOrg;
+    const orgName = String(orgData?.name || "").trim();
     const subs = orgData?.subscriptions;
     let plan = "free";
     if (subs) {
@@ -80,7 +86,8 @@ export async function GET(request: Request) {
       }
     }
 
-    const hasScoutingAccess = plan === "performance" || plan === "academy" || orgRole?.role === "super_admin" || user.email === "diecilo7@gmail.com";
+    const isSuper = isSuperAdminUser(orgRole?.role as any, user.email);
+    const hasScoutingAccess = plan === "performance" || plan === "academy" || isSuper;
 
     // Extract search query params
     const { searchParams } = new URL(request.url);
@@ -96,8 +103,14 @@ export async function GET(request: Request) {
     const maxGoalsConcededStr = searchParams.get("maxGoalsConceded") || "";
     const maxGoalsConceded = maxGoalsConcededStr ? parseInt(maxGoalsConcededStr) : null;
 
-    // Allow user to query their own team ("C.D. Almazán" / "S.D. Almazán") without premium license check
-    const isQueryingOwnTeam = teamParam === "C.D. Almazán" || teamParam === "S.D. Almazán";
+    // Allow user to query their own organization's team without premium license check
+    const requestedTeams = teamParam
+      ? teamParam.split(",").map((t) => t.trim()).filter(Boolean)
+      : [];
+    const isQueryingOwnTeam =
+      Boolean(orgName) &&
+      requestedTeams.length > 0 &&
+      requestedTeams.every((t) => isSameClubName(t, orgName));
 
     if (!hasScoutingAccess && !isQueryingOwnTeam) {
       return NextResponse.json(
@@ -106,8 +119,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // Block non-premium (free) plans from querying historical seasons of their own team
-    const isPremium = plan === "performance" || plan === "academy" || orgRole?.role === "super_admin" || user.email === "diecilo7@gmail.com";
+    const isPremium = hasScoutingAccess;
     
     // Fetch influence records in pages (PostgREST limit is 1000)
     let allInfluenceData: any[] = [];
@@ -125,10 +137,12 @@ export async function GET(request: Request) {
         query = query.ilike("player_name", `%${search}%`);
       }
       
-      // Support comma-separated team multi-select
-      if (teamParam) {
-        const teamsList = teamParam.split(",").map(t => t === "S.D. Almazán" ? "C.D. Almazán" : t);
-        query = query.in("team_name", teamsList);
+      // Support comma-separated team multi-select (with generic Spanish club prefix expansion)
+      if (requestedTeams.length > 0) {
+        const expandedTeams = Array.from(
+          new Set(requestedTeams.flatMap((t) => expandClubNameVariants(t)))
+        );
+        query = query.in("team_name", expandedTeams);
       }
       
       // Support comma-separated season multi-select
@@ -166,7 +180,7 @@ export async function GET(request: Request) {
       const chunk = matchIds.slice(i, i + matchChunkSize);
       let matchesQuery = statsAdmin
         .from("stat_matches")
-        .select("id, competition, season, match_date, home_team, away_team")
+        .select("id, competition, season, match_date, home_team, away_team, home_score, away_score")
         .in("id", chunk);
 
       // Support comma-separated competition multi-select
@@ -182,6 +196,7 @@ export async function GET(request: Request) {
 
       if (chunkMatches) {
         for (const m of chunkMatches) {
+          if (!isPlayedMatch(m)) continue;
           matchesMap.set(m.id, m);
         }
       }
@@ -261,14 +276,14 @@ export async function GET(request: Request) {
       } else if (row.minutes_on > 0) {
         p.sub_appearances += 1;
         
-        // Calculate goals before coming on
-        const isHome = row.team_name === match.home_team;
+        // Calculate goals before coming on (entry score is home/away keyed)
+        const isHome = isSameClubName(row.team_name, match.home_team);
         const teamGoalsBefore = isHome ? row.score_home_at_entry : row.score_away_at_entry;
         const oppGoalsBefore = isHome ? row.score_away_at_entry : row.score_home_at_entry;
-        
-        // Calculate goals after coming on
-        const teamGoalsAfter = isHome ? row.goals_for_while_on : row.goals_against_while_on;
-        const oppGoalsAfter = isHome ? row.goals_against_while_on : row.goals_for_while_on;
+
+        // goals_for_while_on / goals_against_while_on are already from the player's team perspective
+        const teamGoalsAfter = row.goals_for_while_on;
+        const oppGoalsAfter = row.goals_against_while_on;
 
         p.sub_team_goals_before += (teamGoalsBefore || 0);
         p.sub_opp_goals_before += (oppGoalsBefore || 0);
@@ -357,10 +372,34 @@ export async function GET(request: Request) {
       };
     });
 
-    // Apply plan-based lock: Non-premium (free) users cannot see historical data of their own team
+    // Apply plan-based lock: Non-premium (free) users only see the active/latest season of their own team
     if (!isPremium && isQueryingOwnTeam) {
-      // Filter out historical seasons (e.g. only allow season === activeSeasonName)
-      list = list.filter((p: any) => p.season === "2026/2027");
+      let allowedSeason: string | null = null;
+      if (orgRole?.organization_id) {
+        const { data: activeSeasonRow } = await supabase
+          .from("seasons")
+          .select("name")
+          .eq("organization_id", orgRole.organization_id)
+          .order("name", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        allowedSeason = activeSeasonRow?.name?.trim() || null;
+      }
+      if (!allowedSeason && list.length > 0) {
+        allowedSeason = list
+          .map((p: any) => String(p.season || ""))
+          .filter(Boolean)
+          .sort()
+          .reverse()[0] || null;
+      }
+      if (allowedSeason) {
+        const expandedAllowed = new Set([
+          allowedSeason,
+          allowedSeason.replace("-", "/"),
+          allowedSeason.replace("/", "-"),
+        ]);
+        list = list.filter((p: any) => expandedAllowed.has(String(p.season || "")));
+      }
     }
 
     // Apply Filters

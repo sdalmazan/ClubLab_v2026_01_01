@@ -41,9 +41,10 @@ interface MatchClipWrapper extends VideoClip {
 interface ClipExplorerProps {
   allMatches: any[];
   squadPlayers: Player[];
+  season?: string;
 }
 
-export function ClipExplorer({ allMatches, squadPlayers }: ClipExplorerProps) {
+export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerProps) {
   const [loading, setLoading] = useState(true);
   const [clips, setClips] = useState<MatchClipWrapper[]>([]);
   
@@ -69,6 +70,8 @@ export function ClipExplorer({ allMatches, squadPlayers }: ClipExplorerProps) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadAllClips() {
       // Revoke any previously allocated blob URLs before reloading
       for (const url of blobUrlsRef.current) {
@@ -76,50 +79,70 @@ export function ClipExplorer({ allMatches, squadPlayers }: ClipExplorerProps) {
       }
       blobUrlsRef.current = [];
       setLoading(true);
-      const allClipsList: MatchClipWrapper[] = [];
 
-      for (const m of allMatches) {
-        try {
-          const res = await fetch(`/api/scouting/matches/${m.id}/video`);
-          if (!res.ok) continue;
-          const data = await res.json();
-          if (!data?.videos || !Array.isArray(data.videos)) continue;
+      try {
+        const query = season ? `?season=${encodeURIComponent(season)}` : "";
+        const res = await fetch(`/api/scouting/clips${query}`);
+        if (!res.ok) {
+          if (!cancelled) {
+            setClips([]);
+            setLoading(false);
+          }
+          return;
+        }
 
-          for (const vid of data.videos as VideoItem[]) {
-            if (!vid.clips || !Array.isArray(vid.clips)) continue;
-            
-            // Check if local video blob is stored in IndexedDB
-            let activeUrl = vid.url;
+        const payload = await res.json();
+        const rawClips = Array.isArray(payload?.clips) ? payload.clips : [];
+
+        // Resolve local IndexedDB videos once per (matchId, videoType)
+        const localUrlCache = new Map<string, string | null>();
+        const hydratedClips: MatchClipWrapper[] = [];
+
+        for (const c of rawClips) {
+          const cacheKey = `${c.matchId}|${c.videoType}`;
+          let localUrl = localUrlCache.get(cacheKey);
+          if (localUrl === undefined) {
+            localUrl = null;
             try {
-              const localFile = await getLocalVideoFromIDB(m.id, vid.type);
+              const localFile = await getLocalVideoFromIDB(c.matchId, c.videoType);
               if (localFile) {
-                activeUrl = URL.createObjectURL(localFile);
-                blobUrlsRef.current.push(activeUrl);
+                localUrl = URL.createObjectURL(localFile);
+                blobUrlsRef.current.push(localUrl);
               }
             } catch {}
-
-            for (const c of vid.clips) {
-              allClipsList.push({
-                ...c,
-                matchId: m.id,
-                matchTitle: `${m.home_team || "Local"} vs ${m.away_team || "Visitante"}`,
-                matchDate: m.match_date || m.created_at,
-                videoType: vid.type,
-                videoItem: { ...vid, url: activeUrl }
-              });
-            }
+            localUrlCache.set(cacheKey, localUrl);
           }
-        } catch (err) {
-          console.error(`Error loading clips for match ${m.id}:`, err);
+
+          const activeUrl = localUrl || c.videoItem?.url || c.video_url || "";
+          hydratedClips.push({
+            ...c,
+            videoItem: {
+              ...(c.videoItem || { id: cacheKey, type: c.videoType, title: "", clips: [] }),
+              url: activeUrl,
+            },
+          });
+        }
+
+        if (!cancelled) {
+          setClips(hydratedClips);
+        }
+      } catch (err) {
+        console.error("Error loading clips:", err);
+        if (!cancelled) {
+          setClips([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
         }
       }
-
-      setClips(allClipsList);
-      setLoading(false);
     }
 
     loadAllClips();
-  }, [allMatches]);
+    return () => {
+      cancelled = true;
+    };
+  }, [season]);
 
   // Extract unique categories and descriptors for filters
   const categoriesList = Array.from(new Set(clips.map(c => c.category).filter(Boolean))) as string[];

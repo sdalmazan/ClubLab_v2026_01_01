@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 
+import { getScoutingMatchOverridesMap } from "@/lib/scouting/matchOverrides";
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -52,7 +54,7 @@ export async function GET(
       return NextResponse.json({ error: eventsErr.message }, { status: 500 });
     }
 
-    // 4. Fetch private organization overrides
+    // 4. Fetch private organization overrides from org_scouting_match_overrides
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
       .select("organization_id")
@@ -60,15 +62,24 @@ export async function GET(
       .limit(1)
       .maybeSingle();
 
-    let orgOverrides = { overrides: {}, local_staff: null, visitor_staff: null };
-    if (orgRole) {
-      const { data: org } = await supabase
-        .from("organizations")
-        .select("settings")
-        .eq("id", orgRole.organization_id)
-        .single();
-      if (org?.settings?.scouting?.matches?.[id]) {
-        orgOverrides = org.settings.scouting.matches[id];
+    let orgOverrides: any = {
+      overrides: {},
+      local_staff: match.local_staff ?? null,
+      visitor_staff: match.visitor_staff ?? null,
+    };
+    if (orgRole?.organization_id) {
+      const overridesMap = await getScoutingMatchOverridesMap(
+        supabase,
+        orgRole.organization_id,
+        [id]
+      );
+      const sc = overridesMap[id];
+      if (sc) {
+        orgOverrides = {
+          overrides: sc.overrides || {},
+          local_staff: sc.local_staff ?? match.local_staff ?? null,
+          visitor_staff: sc.visitor_staff ?? match.visitor_staff ?? null,
+        };
       }
     }
 

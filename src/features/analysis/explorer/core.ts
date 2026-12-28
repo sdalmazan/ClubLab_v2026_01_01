@@ -2,6 +2,7 @@ import { AnalysisDataProvider } from "../providers/core";
 import { FilterEngine } from "../engines/filter";
 import { MetricRegistry } from "../registry/metrics";
 import { ExplorerQuery, ExplorerResult, ExplorerRow, FilterGroup, FilterRule } from "../types";
+import { isPlayedMatch } from "@/lib/scouting/teamUtils";
 
 /**
  * ExplorerEngine — The analytical search engine of ClubLab.
@@ -214,12 +215,24 @@ export class ExplorerEngine {
     const seasonValues = FilterEngine.extractValues(filters, "season");
     const competitionValues = FilterEngine.extractValues(filters, "competition");
 
-    const matches = await AnalysisDataProvider.getFederatedMatches({
+    const rawMatches = await AnalysisDataProvider.getFederatedMatches({
       seasons: seasonValues,
       competitions: competitionValues,
     });
+    const matches = rawMatches.filter((m: any) => isPlayedMatch(m));
     const matchIds = matches.map((m: any) => m.id);
     const events = await AnalysisDataProvider.getFederatedEvents(matchIds);
+
+    // Pre-index events by match_id (O(N) instead of O(N^2))
+    const eventsByMatch = new Map<string, any[]>();
+    for (const e of events) {
+      let list = eventsByMatch.get(e.match_id);
+      if (!list) {
+        list = [];
+        eventsByMatch.set(e.match_id, list);
+      }
+      list.push(e);
+    }
 
     // Build team perspective: each match generates two rows (home + away)
     const teamGroups: Record<
@@ -228,9 +241,10 @@ export class ExplorerEngine {
     > = {};
 
     for (const m of matches) {
+      const mEvents = eventsByMatch.get(m.id) || [];
       // Find first goal to determine who conceded first (resilience)
-      const matchGoals = events
-        .filter((e: any) => e.match_id === m.id && ["goal", "own_goal", "penalty_goal"].includes(e.event_type))
+      const matchGoals = mEvents
+        .filter((e: any) => ["goal", "own_goal", "penalty_goal"].includes(e.event_type))
         .sort((a: any, b: any) => a.minute - b.minute || a.extra_time - b.extra_time);
 
       let homeConcededFirst = false;
@@ -244,8 +258,7 @@ export class ExplorerEngine {
       }
 
       // Late events (minutes 75+) to determine chaosIndex
-      const lateEvents = events.filter((e: any) => e.match_id === m.id && e.minute >= 75);
-      const matchChaos = lateEvents.length;
+      const matchChaos = mEvents.filter((e: any) => e.minute >= 75).length;
 
       const keyHome = `${m.home_team}|${m.season}`;
       const keyAway = `${m.away_team}|${m.season}`;
@@ -351,11 +364,12 @@ export class ExplorerEngine {
     const seasonValues = FilterEngine.extractValues(filters, "season");
     const competitionValues = FilterEngine.extractValues(filters, "competition");
 
-    const matches = await AnalysisDataProvider.getFederatedMatches({
+    const rawMatches = await AnalysisDataProvider.getFederatedMatches({
       seasons: seasonValues,
       competitions: competitionValues,
       organizationId,
     });
+    const matches = rawMatches.filter((m: any) => isPlayedMatch(m));
 
     // 1. PRE-FILTER matches by coach name if searched, reducing lineups and events query sizes by 99%!
     const coachNameRule = filters.rules.find((r: any) => r.field === "coach_name") as FilterRule | undefined;
@@ -378,6 +392,26 @@ export class ExplorerEngine {
 
     const events = await AnalysisDataProvider.getFederatedEvents(matchIds);
     const lineups = await AnalysisDataProvider.getFederatedLineups(matchIds);
+
+    // Pre-index events & lineups by match_id (O(N) instead of O(N^2))
+    const eventsByMatch = new Map<string, any[]>();
+    for (const e of events) {
+      let list = eventsByMatch.get(e.match_id);
+      if (!list) {
+        list = [];
+        eventsByMatch.set(e.match_id, list);
+      }
+      list.push(e);
+    }
+    const lineupsByMatch = new Map<string, any[]>();
+    for (const l of lineups) {
+      let list = lineupsByMatch.get(l.match_id);
+      if (!list) {
+        list = [];
+        lineupsByMatch.set(l.match_id, list);
+      }
+      list.push(l);
+    }
 
     // Group by coach name + season
     const coachMatches: Record<
@@ -424,14 +458,6 @@ export class ExplorerEngine {
       let totalChanges = 0;
       let rotationPairsCount = 0;
 
-      const coachMatchIds = group.matches.map((m) => m.id);
-      const coachLineups = lineups.filter((l) =>
-        coachMatchIds.includes(l.match_id)
-      );
-      const coachEvents = events.filter((e) =>
-        coachMatchIds.includes(e.match_id)
-      );
-
       for (let idx = 0; idx < group.matches.length; idx++) {
         const m = group.matches[idx];
         const isHome = m.isHome;
@@ -440,8 +466,9 @@ export class ExplorerEngine {
         if (tScore > oScore) wins++;
 
         // Robust team name resolution to match home/away team variants between matches, lineups and events
-        const matchLineups = coachLineups.filter(l => l.match_id === m.id);
-        const matchTeams = Array.from(new Set(matchLineups.map(l => l.team_name)));
+        const matchLineups = lineupsByMatch.get(m.id) || [];
+        const matchEvents = eventsByMatch.get(m.id) || [];
+        const matchTeams = Array.from(new Set(matchLineups.map((l: any) => l.team_name)));
         const targetTeamClean = cleanName(m.teamName);
         let actualTeamName = m.teamName;
         let bestScore = 0;
@@ -458,9 +485,8 @@ export class ExplorerEngine {
         }
 
         // Reaction time: first substitution minute
-        const matchSubs = coachEvents.filter(
-          (e) =>
-            e.match_id === m.id &&
+        const matchSubs = matchEvents.filter(
+          (e: any) =>
             e.team_name === actualTeamName &&
             e.event_type === "substitution_in"
         );
@@ -473,8 +499,8 @@ export class ExplorerEngine {
         // Rotation index (IRC): changes in starting XI between consecutive matches
         if (idx < group.matches.length - 1) {
           const nextM = group.matches[idx + 1];
-          const nextMatchLineups = coachLineups.filter(l => l.match_id === nextM.id);
-          const nextMatchTeams = Array.from(new Set(nextMatchLineups.map(l => l.team_name)));
+          const nextMatchLineups = lineupsByMatch.get(nextM.id) || [];
+          const nextMatchTeams = Array.from(new Set(nextMatchLineups.map((l: any) => l.team_name)));
           const nextTargetTeamClean = cleanName(nextM.teamName);
           let actualTeamNameNext = nextM.teamName;
           let bestScoreNext = 0;
@@ -490,25 +516,15 @@ export class ExplorerEngine {
             }
           }
 
-          const s1 = coachLineups
-            .filter(
-              (l) =>
-                l.match_id === m.id &&
-                l.team_name === actualTeamName &&
-                l.is_starter
-            )
-            .map((l) => l.player_name);
-          const s2 = coachLineups
-            .filter(
-              (l) =>
-                l.match_id === nextM.id &&
-                l.team_name === actualTeamNameNext &&
-                l.is_starter
-            )
-            .map((l) => l.player_name);
+          const s1 = matchLineups
+            .filter((l: any) => l.team_name === actualTeamName && l.is_starter)
+            .map((l: any) => l.player_name);
+          const s2 = nextMatchLineups
+            .filter((l: any) => l.team_name === actualTeamNameNext && l.is_starter)
+            .map((l: any) => l.player_name);
 
           if (s1.length > 0 && s2.length > 0) {
-            const changes = s2.filter((p) => !s1.includes(p)).length;
+            const changes = s2.filter((p: string) => !s1.includes(p)).length;
             totalChanges += changes;
             rotationPairsCount++;
           }
@@ -580,12 +596,14 @@ export class ExplorerEngine {
     const seasonValues = FilterEngine.extractValues(filters, "season");
     const competitionValues = FilterEngine.extractValues(filters, "competition");
 
-    const matches = await AnalysisDataProvider.getFederatedMatches({
+    const rawMatches = await AnalysisDataProvider.getFederatedMatches({
       seasons: seasonValues,
       competitions: competitionValues,
     });
+    const matches = rawMatches.filter((m: any) => isPlayedMatch(m));
     const matchIds = matches.map((m: any) => m.id);
     const events = await AnalysisDataProvider.getFederatedEvents(matchIds);
+    const matchById = new Map<string, any>(matches.map((m: any) => [m.id, m]));
 
     // Group by competition + season
     const compGroups: Record<
@@ -606,9 +624,9 @@ export class ExplorerEngine {
       compGroups[key].matches.push(m);
     }
 
-    // Associate events to their competition group
+    // Associate events to their competition group in O(1) via matchById map
     for (const e of events) {
-      const match = matches.find((m: any) => m.id === e.match_id);
+      const match = matchById.get(e.match_id);
       if (match) {
         const key = `${match.competition}|${match.season}`;
         if (compGroups[key]) {

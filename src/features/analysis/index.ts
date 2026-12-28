@@ -68,7 +68,9 @@ export class AnalysisService {
   }
 
   /**
-   * Retrieves player-specific performance analysis.
+   * Retrieves player-specific performance analysis from v_player_season_stats.
+   * Maps aggregated season view columns directly instead of passing aggregated rows
+   * into per-match MetricRegistry.compute().
    */
   static async getPlayerAnalysis(playerName: string, season: string) {
     const cacheKey = `player_analysis|${playerName}|${season}`;
@@ -80,20 +82,56 @@ export class AnalysisService {
       seasons: [season],
     });
 
-    const config = getEntityConfig("player");
-    const computedMetrics: Record<string, number | string> = {};
+    const totalMatches = records.reduce((s, r) => s + (Number(r.matches) || 0), 0);
+    const totalMinutes = records.reduce((s, r) => s + (Number(r.minutes) || 0), 0);
+    const totalStarts = records.reduce((s, r) => s + (Number(r.starts) || 0), 0);
+    const totalGoals = records.reduce((s, r) => s + (Number(r.goals) || 0), 0);
+    const totalImpact = records.reduce((s, r) => s + (Number(r.impact) || 0), 0);
+    const totalYellow = records.reduce((s, r) => s + (Number(r.yellow_cards) || 0), 0);
+    const totalRed = records.reduce((s, r) => s + (Number(r.red_cards) || 0), 0);
+    const totalTeamGoals = records.reduce((s, r) => s + (Number(r.team_goals) || 0), 0);
 
-    for (const mId of config.metrics) {
-      const def = MetricRegistry.get(mId);
-      if (def) computedMetrics[mId] = def.compute(records);
-    }
+    const weightedAvg = (field: string, decimals = 1) => {
+      if (records.length === 0) return 0;
+      if (totalMinutes > 0) {
+        const num = records.reduce(
+          (s, r) => s + (Number(r[field]) || 0) * (Number(r.minutes) || 0),
+          0
+        );
+        return parseFloat((num / totalMinutes).toFixed(decimals));
+      }
+      const num = records.reduce((s, r) => s + (Number(r[field]) || 0), 0);
+      return parseFloat((num / records.length).toFixed(decimals));
+    };
+
+    const computedMetrics: Record<string, number | string> = {
+      goals: totalGoals,
+      goals90: totalMinutes > 0 ? parseFloat(((totalGoals / totalMinutes) * 90).toFixed(2)) : 0,
+      minutes: totalMinutes,
+      starts: totalStarts,
+      matches: totalMatches,
+      impact: totalImpact,
+      dependency:
+        totalTeamGoals > 0
+          ? parseFloat(((totalGoals / totalTeamGoals) * 100).toFixed(1))
+          : records.length > 0
+          ? Number(records[0].dependency ?? 0)
+          : 0,
+      yellowCards: totalYellow,
+      redCards: totalRed,
+      cardPoints: totalYellow + totalRed * 3,
+      cleanSheetRatio: weightedAvg("clean_sheet_ratio", 1),
+      goalsConceded90: weightedAvg("goals_conceded_90", 2),
+      revulsiveImpact: weightedAvg("revulsive_impact", 2),
+      concededGoalsRatio: weightedAvg("conceded_goals_ratio", 1),
+    };
 
     const insights = InsightsEngine.generateInsights("player", `${playerName}|${season}`, computedMetrics);
 
     const analysis = {
       playerName,
       season,
-      matchesPlayed: records.length,
+      matchesPlayed: totalMatches,
       metrics: computedMetrics,
       insights,
     };
@@ -115,7 +153,15 @@ export class AnalysisService {
       seasons: [season],
     });
 
-    const teamMatches = matches.map((m: any) => ({
+    const teamMatches = matches
+      .filter(
+        (m: any) =>
+          m.home_score !== null &&
+          m.away_score !== null &&
+          Number(m.home_score) >= 0 &&
+          Number(m.away_score) >= 0
+      )
+      .map((m: any) => ({
       ...m,
       is_home: m.home_team === teamName,
       goals_for: m.home_team === teamName ? m.home_score : m.away_score,

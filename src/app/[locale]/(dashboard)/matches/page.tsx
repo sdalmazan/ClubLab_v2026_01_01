@@ -30,6 +30,7 @@ import { ClipExplorer } from "./ClipExplorer";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { formatToDDMMAAAA } from "@/lib/utils";
+import { isPlayedMatch, isSameClubName } from "@/lib/scouting/teamUtils";
 
 interface Match {
   id: string;
@@ -123,6 +124,31 @@ export default function MatchesPage() {
   }, []);
 
   const [squadPlayers, setSquadPlayers] = useState<any[]>([]);
+  const [clubName, setClubName] = useState<string>("");
+
+  useEffect(() => {
+    async function loadClubName() {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const { data: orgRole } = await supabase
+          .from("user_organization_roles")
+          .select("organizations(name)")
+          .eq("user_id", user.id)
+          .limit(1)
+          .maybeSingle();
+        const orgRec = Array.isArray((orgRole as any)?.organizations)
+          ? (orgRole as any).organizations[0]
+          : (orgRole as any)?.organizations;
+        if (orgRec?.name) {
+          setClubName(String(orgRec.name));
+        }
+      } catch (err) {
+        console.error("Error loading club name:", err);
+      }
+    }
+    loadClubName();
+  }, [supabase]);
 
   useEffect(() => {
     fetch("/api/players")
@@ -272,9 +298,7 @@ export default function MatchesPage() {
   // Auto-scroll to active matchday row in Partidos Propios (squad) tab
   useEffect(() => {
     if (activeTab === "squad" && matches.length > 0) {
-      const playedMatches = matches.filter(
-        (m) => m.home_score !== null && m.away_score !== null && Number(m.home_score) >= 0 && Number(m.away_score) >= 0
-      );
+      const playedMatches = matches.filter((m) => isPlayedMatch(m));
       const activeJornada = playedMatches.length > 0
         ? Math.min(34, Math.max(...playedMatches.map((m) => m.matchday)) + 1)
         : 1;
@@ -441,11 +465,10 @@ export default function MatchesPage() {
     }
   };
 
-  // Force federative match of S.D. Almazán naming
+  // Normalize own-club display name dynamically from organizations.name
+  const isOwnClub = (name: string) => Boolean(clubName) && isSameClubName(name, clubName);
   const displayTeamName = (name: string) => {
-    if (name.toLowerCase().includes("almazán") || name.toLowerCase().includes("almazan")) {
-      return "S.D. Almazán";
-    }
+    if (isOwnClub(name)) return clubName;
     return name;
   };
 
@@ -455,8 +478,8 @@ export default function MatchesPage() {
     for (const m of matchList) {
       const home = displayTeamName(m.home_team);
       const away = displayTeamName(m.away_team);
-      if (home !== "S.D. Almazán") teams.add(home);
-      if (away !== "S.D. Almazán") teams.add(away);
+      if (!isOwnClub(home)) teams.add(home);
+      if (!isOwnClub(away)) teams.add(away);
     }
     return Array.from(teams).sort();
   };
@@ -479,16 +502,14 @@ export default function MatchesPage() {
   const getMatchesToRender = () => {
     let list = matches;
     if (activeTab === "squad") {
-      list = matches.filter(
-        (m) =>
-          displayTeamName(m.home_team) === "S.D. Almazán" ||
-          displayTeamName(m.away_team) === "S.D. Almazán"
-      );
+      list = clubName
+        ? matches.filter((m) => isOwnClub(m.home_team) || isOwnClub(m.away_team))
+        : matches;
     } else if (selectedRival) {
       list = matches.filter(
         (m) =>
-          displayTeamName(m.home_team) === selectedRival ||
-          displayTeamName(m.away_team) === selectedRival
+          isSameClubName(m.home_team, selectedRival) ||
+          isSameClubName(m.away_team, selectedRival)
       );
     }
 
@@ -502,16 +523,12 @@ export default function MatchesPage() {
       return matchesSearch && matchesJornada;
     });
 
-    const now = new Date();
     const pastMatches: Match[] = [];
     const futureMatches: Match[] = [];
 
     for (const m of filtered) {
-      const isPlayed = m.home_score !== null && m.away_score !== null;
-      const mDate = m.match_date ? new Date(m.match_date) : null;
-      const isPast = isPlayed || (mDate && mDate <= now) || m.status === "finished";
-
-      if (isPast) {
+      const isPlayed = isPlayedMatch(m);
+      if (isPlayed) {
         pastMatches.push(m);
       } else {
         futureMatches.push(m);
@@ -577,10 +594,21 @@ export default function MatchesPage() {
         </div>
       </div>
 
-      {/* ── PRE-MATCH BRIEFING HERO CARD (SPRINT 5 MATCHDAY COMMAND CENTER) ── */}
+      {/* ── PRE-MATCH BRIEFING HERO CARD (REAL UPCOMING FIXTURE) ── */}
       {(() => {
-        const targetRivalName = search.trim() || (selectedRival ? selectedRival : "Rival por confirmar");
-        const hasDbMetrics = targetRivalName.toLowerCase().includes("numancia") || targetRivalName.toLowerCase().includes("burgos") || targetRivalName.toLowerCase().includes("arandina");
+        const ownUpcoming = matches
+          .filter(
+            (m) =>
+              !isPlayedMatch(m) &&
+              (!clubName || isOwnClub(m.home_team) || isOwnClub(m.away_team))
+          )
+          .sort((a, b) => a.matchday - b.matchday);
+        const nextMatch = ownUpcoming[0] || null;
+        const nextRivalName = nextMatch
+          ? isOwnClub(nextMatch.home_team)
+            ? displayTeamName(nextMatch.away_team)
+            : displayTeamName(nextMatch.home_team)
+          : null;
 
         const totalSquad = squadPlayers.length;
         const injuredBajas = squadPlayers.filter((p: any) => p.active_injury?.status === "active").length;
@@ -588,106 +616,84 @@ export default function MatchesPage() {
         const aptosAvailable = Math.max(0, totalSquad - injuredBajas - rtpReadapt);
 
         return (
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-5 md:p-6 space-y-4 text-white shadow-2xl relative overflow-hidden">
+          <div className="bg-slate-900 border border-white/10 rounded-xl p-5 md:p-6 space-y-4 text-white">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-xs font-black text-emerald-400 uppercase tracking-widest">
-                    Próximo Partido Real • Pre-Match Hub
+                  <span className={`h-2 w-2 rounded-full ${nextMatch ? "bg-emerald-400" : "bg-slate-500"}`} />
+                  <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest">
+                    {nextMatch ? `Próximo Partido • Jornada ${nextMatch.matchday}` : "Pre-Match Hub"}
                   </span>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                  S.D. Almazán <span className="text-slate-500 font-normal">vs</span> {targetRivalName}
-                </h2>
-                <div className="flex items-center gap-4 text-xs text-slate-400 flex-wrap">
-                  <span className="flex items-center gap-1 font-semibold text-slate-300">
-                    <Calendar className="size-3.5 text-primary" /> Próximo Encuentro • 18:00 hs
-                  </span>
-                  <span className="flex items-center gap-1 font-semibold text-slate-300">
-                    <MapPin className="size-3.5 text-primary" /> Campo Municipal La Arboleda
-                  </span>
-                  <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase">
-                    Oficial / Amistoso
-                  </span>
-                </div>
+                {nextMatch ? (
+                  <>
+                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                      {displayTeamName(nextMatch.home_team)}{" "}
+                      <span className="text-slate-500 font-normal font-mono text-base">vs</span>{" "}
+                      {displayTeamName(nextMatch.away_team)}
+                    </h2>
+                    <div className="flex items-center gap-4 text-xs text-slate-400 flex-wrap">
+                      <span className="flex items-center gap-1.5 font-mono">
+                        <Calendar className="size-3.5 text-primary" />
+                        {nextMatch.match_date ? formatToDDMMAAAA(nextMatch.match_date) : "Fecha por confirmar"}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <MapPin className="size-3.5 text-primary" />
+                        {nextMatch.venue || "Estadio por confirmar"}
+                      </span>
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded border border-white/10 bg-white/5 text-slate-300">
+                        {nextMatch.competition}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="text-lg font-bold text-white tracking-tight">
+                      Sin próximo partido pendiente en {season}
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Cuando el calendario federativo tenga encuentros pendientes, aparecerán aquí con acceso directo al informe de rival.
+                    </p>
+                  </>
+                )}
               </div>
 
-              {/* Real squad availability status pill */}
-              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl p-3 shrink-0">
+              {/* Real squad availability status */}
+              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg p-3 shrink-0">
                 <div className="text-center px-2">
-                  <span className="text-xs font-bold text-emerald-400 block">{aptosAvailable}</span>
-                  <span className="text-[9px] text-slate-400 font-medium uppercase">Aptos 🟩</span>
+                  <span className="text-sm font-mono font-bold text-emerald-400 block tabular-nums">{aptosAvailable}</span>
+                  <span className="text-[9px] text-slate-400 font-mono uppercase">Aptos</span>
                 </div>
                 <div className="h-6 w-px bg-white/10" />
                 <div className="text-center px-2">
-                  <span className="text-xs font-bold text-amber-400 block">{rtpReadapt}</span>
-                  <span className="text-[9px] text-slate-400 font-medium uppercase">RTP 🟧</span>
+                  <span className="text-sm font-mono font-bold text-amber-400 block tabular-nums">{rtpReadapt}</span>
+                  <span className="text-[9px] text-slate-400 font-mono uppercase">RTP</span>
                 </div>
                 <div className="h-6 w-px bg-white/10" />
                 <div className="text-center px-2">
-                  <span className="text-xs font-bold text-destructive block">{injuredBajas}</span>
-                  <span className="text-[9px] text-slate-400 font-medium uppercase">Bajas 🔴</span>
+                  <span className="text-sm font-mono font-bold text-rose-400 block tabular-nums">{injuredBajas}</span>
+                  <span className="text-[9px] text-slate-400 font-mono uppercase">Bajas</span>
                 </div>
               </div>
             </div>
 
-            {/* Quick Rival Search Input to refine rival briefing */}
-            <div className="flex items-center gap-2 bg-white/5 p-2 rounded-xl border border-white/10">
-              <Search className="size-4 text-slate-400 shrink-0 ml-2" />
-              <input
-                type="text"
-                placeholder="Afinar o buscar rival en la base de datos (ej. Sigüenza, Numancia B, Burgos Promesas...)"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
-              />
-              {search && (
-                <button type="button" onClick={() => setSearch("")} className="text-slate-400 hover:text-white mr-2">
-                  <X className="size-4" />
-                </button>
-              )}
-            </div>
-
-            {/* Tactical Rival Insights or No DB Data Alert */}
-            {!hasDbMetrics ? (
-              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs space-y-1.5">
-                <div className="flex items-center gap-2 font-black text-amber-300">
-                  <AlertTriangle className="size-4 text-amber-400 shrink-0" />
-                  <span>Sin datos analíticos avanzados en actas federativas para {targetRivalName}.</span>
-                </div>
-                <p className="text-slate-300 text-[11.5px] leading-relaxed">
-                  Este encuentro corresponde a un partido de pretemporada o equipo fuera del circuito oficial de actas de la RFCYLF. No hay estadísticas oficializadas descargadas en la base de datos. Puedes añadir anotaciones tácticas manuales o importar actas de amistosos.
+            {nextRivalName && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-slate-400">
+                  Consulta el informe táctico real de <span className="text-white font-semibold">{nextRivalName}</span> calculado desde las actas oficiales de la temporada {season}.
                 </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl bg-white/3 border border-white/5 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-400 flex items-center gap-1">
-                    <ShieldAlert className="size-3.5" /> Vulnerabilidad Defensiva Rival
-                  </span>
-                  <p className="text-xs text-slate-200 leading-relaxed">
-                    El 62% de los goles encajados ocurren tras el min 70 por desajustes a la espalda del lateral derecho.
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-white/3 border border-white/5 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1">
-                    <TrendingUp className="size-3.5" /> Patrón Ofensivo Dominante
-                  </span>
-                  <p className="text-xs text-slate-200 leading-relaxed">
-                    Ataques directos por banda izquierda (70% de centros laterales hacia su delantero referencia).
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-white/3 border border-white/5 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-400 flex items-center gap-1">
-                    <Sparkles className="size-3.5" /> Estrategia a Balón Parado
-                  </span>
-                  <p className="text-xs text-slate-200 leading-relaxed">
-                    Defensa de córners en zona mixta: vulnerables al remate en primer palo y rechaces en el punto de penalti.
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRival(nextRivalName);
+                    setActiveTab("rival");
+                    setSearch("");
+                    setMatchdayFilter("all");
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 hover:bg-primary/20 px-3.5 py-2 text-xs font-mono font-bold uppercase tracking-wider text-primary transition-colors cursor-pointer shrink-0"
+                >
+                  Analizar Rival →
+                </button>
               </div>
             )}
           </div>
@@ -706,7 +712,7 @@ export default function MatchesPage() {
             activeTab === "squad" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
           }`}
         >
-          Partidos Propios (S.D. Almazán)
+          Partidos Propios{clubName ? ` (${clubName})` : ""}
           {activeTab === "squad" && (
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
           )}
@@ -776,7 +782,7 @@ export default function MatchesPage() {
 
       {/* CLIPS EXPLORER PANEL */}
       {activeTab === "clips" && (
-        <ClipExplorer allMatches={matches} squadPlayers={squadPlayers} />
+        <ClipExplorer allMatches={matches} squadPlayers={squadPlayers} season={season} />
       )}
 
       {/* SQUAD STATS (GOALS & ASSISTS RANKING) PANEL */}
@@ -1612,29 +1618,29 @@ export default function MatchesPage() {
                     }
 
                     return jMatches.map((m: any) => {
-                      const isHomeAlmazan = m.home_team.toLowerCase().includes("almazán") || m.home_team.toLowerCase().includes("almazan");
-                      const isAwayAlmazan = m.away_team.toLowerCase().includes("almazán") || m.away_team.toLowerCase().includes("almazan");
-                      const played = m.home_score !== null && m.away_score !== null && m.home_score >= 0 && m.away_score >= 0;
+                      const isHomeOwn = isOwnClub(m.home_team);
+                      const isAwayOwn = isOwnClub(m.away_team);
+                      const played = isPlayedMatch(m);
 
                       return (
                         <div
                           key={m.id || `${m.home_team}-${m.away_team}`}
                           className={`p-3.5 rounded-xl border transition-all space-y-2 ${
-                            isHomeAlmazan || isAwayAlmazan
+                            isHomeOwn || isAwayOwn
                               ? "bg-emerald-950/30 border-emerald-500/40 shadow-lg shadow-emerald-950/20"
                               : "bg-white/3 border-white/5 hover:border-white/15"
                           }`}
                         >
                           <div className="flex items-center justify-between text-xs">
                             {/* Home Team */}
-                            <div className={`font-bold flex-1 truncate ${isHomeAlmazan ? "text-emerald-400 font-black" : "text-slate-200"}`}>
+                            <div className={`font-bold flex-1 truncate ${isHomeOwn ? "text-emerald-400 font-black" : "text-slate-200"}`}>
                               {displayTeamName(m.home_team)}
                             </div>
 
                             {/* Score or VS */}
                             <div className="px-3 shrink-0 text-center">
                               {played ? (
-                                <span className="px-2.5 py-1 bg-slate-950 text-white font-extrabold rounded-lg border border-white/10 text-xs">
+                                <span className="px-2.5 py-1 bg-slate-950 text-white font-extrabold rounded-lg border border-white/10 text-xs font-mono tabular-nums">
                                   {m.home_score} - {m.away_score}
                                 </span>
                               ) : (
@@ -1645,7 +1651,7 @@ export default function MatchesPage() {
                             </div>
 
                             {/* Away Team */}
-                            <div className={`font-bold flex-1 text-right truncate ${isAwayAlmazan ? "text-emerald-400 font-black" : "text-slate-200"}`}>
+                            <div className={`font-bold flex-1 text-right truncate ${isAwayOwn ? "text-emerald-400 font-black" : "text-slate-200"}`}>
                               {displayTeamName(m.away_team)}
                             </div>
                           </div>
@@ -1708,7 +1714,7 @@ export default function MatchesPage() {
                     </thead>
                     <tbody className="divide-y divide-white/5 font-medium">
                       {(standingsData?.standings || []).map((t: any) => {
-                        const isAlmazan = t.team.toLowerCase().includes("almazán") || t.team.toLowerCase().includes("almazan");
+                        const isOwnRow = isOwnClub(t.team);
                         
                         let posBadge = "bg-white/5 text-slate-400 border-white/10";
                         if (t.position === 1) posBadge = "bg-amber-500/20 text-amber-300 border-amber-500/40 font-black";
@@ -1719,7 +1725,7 @@ export default function MatchesPage() {
                           <tr
                             key={t.team}
                             className={`transition-colors ${
-                              isAlmazan
+                              isOwnRow
                                 ? "bg-emerald-950/40 font-bold border-l-2 border-l-emerald-400"
                                 : "hover:bg-white/3"
                             }`}
@@ -1729,7 +1735,7 @@ export default function MatchesPage() {
                                 {t.position}
                               </span>
                             </td>
-                            <td className={`py-2.5 px-3 font-bold truncate max-w-[160px] ${isAlmazan ? "text-emerald-400 font-extrabold" : "text-white"}`}>
+                            <td className={`py-2.5 px-3 font-bold truncate max-w-[160px] ${isOwnRow ? "text-emerald-400 font-extrabold" : "text-white"}`}>
                               {displayTeamName(t.team)}
                             </td>
                             <td className="py-2.5 px-2 text-center font-black text-white text-sm bg-white/3">
@@ -1786,7 +1792,7 @@ export default function MatchesPage() {
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
           <input
             type="text"
-            placeholder={activeTab === "squad" ? "Buscar partidos de S.D. Almazán..." : "Buscar rival o partidos..."}
+            placeholder={activeTab === "squad" ? `Buscar partidos${clubName ? ` de ${clubName}` : ""}...` : "Buscar rival o partidos..."}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-2xl bg-slate-905 border border-white/5 pl-10 pr-4 py-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-slate-500 animate-transition-all"
@@ -1847,25 +1853,26 @@ export default function MatchesPage() {
               </thead>
               <tbody className="divide-y divide-white/5 text-slate-300 font-medium">
                 {calculatedMatches.map((m) => {
-                  const isHomeAlmazan = m.home_team.toLowerCase().includes("almazán") || m.home_team.toLowerCase().includes("almazan");
-                  const played = m.home_score !== null && m.away_score !== null && Number(m.home_score) >= 0 && Number(m.away_score) >= 0;
+                  const isHomeOwn = isOwnClub(m.home_team);
+                  const isAwayOwn = isOwnClub(m.away_team);
+                  const played = isPlayedMatch(m);
 
                   return (
                     <tr key={m.id} id={`match-row-j${m.matchday}`} className="hover:bg-white/2 transition-colors">
                       <td className="px-4 py-3.5 text-center font-bold text-slate-400">Jornada {m.matchday}</td>
-                      <td className={`px-4 py-3.5 font-bold whitespace-nowrap truncate max-w-[180px] ${isHomeAlmazan ? "text-emerald-450" : "text-white"}`}>
+                      <td className={`px-4 py-3.5 font-bold whitespace-nowrap truncate max-w-[180px] ${isHomeOwn ? "text-emerald-400" : "text-white"}`}>
                         {displayTeamName(m.home_team)}
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         {played ? (
-                          <span className="bg-slate-950/80 text-white font-extrabold px-3 py-1 rounded-xl border border-white/5 text-xs">
+                          <span className="bg-slate-950/80 text-white font-extrabold px-3 py-1 rounded-xl border border-white/5 text-xs font-mono tabular-nums">
                             {m.home_score} - {m.away_score}
                           </span>
                         ) : (
-                          <span className="text-[10px] uppercase font-black text-slate-500 tracking-wider">vs</span>
+                          <span className="text-[10px] uppercase font-mono font-bold text-slate-500 tracking-wider">Pendiente</span>
                         )}
                       </td>
-                      <td className={`px-4 py-3.5 font-bold whitespace-nowrap truncate max-w-[180px] ${!isHomeAlmazan ? "text-emerald-455" : "text-white"}`}>
+                      <td className={`px-4 py-3.5 font-bold whitespace-nowrap truncate max-w-[180px] ${isAwayOwn ? "text-emerald-400" : "text-white"}`}>
                         {displayTeamName(m.away_team)}
                       </td>
                       <td className="px-4 py-3.5 text-slate-400 whitespace-nowrap">{m.match_date || "Por definir"}</td>
@@ -1928,8 +1935,10 @@ export default function MatchesPage() {
                     <span className="text-lg font-black text-blue-400">
                       {displayTeamName(matchDetail.match.home_team)}
                     </span>
-                    <span className="text-3xl font-black text-emerald-400 bg-slate-950/80 px-4 py-1.5 rounded-2xl border border-white/5">
-                      {matchDetail.match.home_score} - {matchDetail.match.away_score}
+                    <span className="text-3xl font-black font-mono tabular-nums text-emerald-400 bg-slate-950/80 px-4 py-1.5 rounded-2xl border border-white/5">
+                      {isPlayedMatch(matchDetail.match)
+                        ? `${matchDetail.match.home_score} - ${matchDetail.match.away_score}`
+                        : "vs"}
                     </span>
                     <span className="text-lg font-black text-emerald-455">
                       {displayTeamName(matchDetail.match.away_team)}
@@ -2507,7 +2516,7 @@ export default function MatchesPage() {
                                           <span className="font-extrabold text-white">{card.player_name}</span>
                                         </div>
                                         <span className="text-[9px] text-slate-500 block pl-3.5">
-                                          {card.team_name.includes("Almazán") ? "Local" : "Rival"} • {card.minute}'
+                                          {isSameClubName(card.team_name, matchDetail.match.home_team) ? "Local" : "Visitante"} • {card.minute}'
                                         </span>
                                       </div>
                                       <Select

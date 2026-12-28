@@ -152,6 +152,7 @@ export async function runFederationScraperCore(
   let currentIdx = 0;
   let consecutiveEmptyCount = 0;
   let hasFoundValidMatchday = false;
+  const blockRecoveryAttempts = new Map<number, number>();
 
   while (true) {
     let j: number;
@@ -185,15 +186,26 @@ export async function runFederationScraperCore(
       break;
     }
 
-    const classification = classifyMatchdayResult(html, j);
+    let classification = classifyMatchdayResult(html, j);
 
     if (classification.status === "blocked") {
       // Reintentar automáticamente esperando un tiempo largo antes de rendirse
       const MAX_BLOCK_RETRIES = 2;
       const BLOCK_WAIT_MS = 3 * 60 * 1000; // 3 minutos
+      const priorAttempts = blockRecoveryAttempts.get(j) ?? 0;
+
+      if (priorAttempts >= MAX_BLOCK_RETRIES) {
+        summary.success = false;
+        summary.stoppedBecause = "blocked";
+        summary.errors.push({ matchday: j, message: `Límite de reintentos por bloqueo alcanzado: ${classification.reason}` });
+        console.error(`✗ Límite de reintentos alcanzado en jornada ${j}. Abortando temporada ${config.season}.`);
+        break;
+      }
+
       let recovered = false;
 
-      for (let attempt = 1; attempt <= MAX_BLOCK_RETRIES; attempt++) {
+      for (let attempt = priorAttempts + 1; attempt <= MAX_BLOCK_RETRIES; attempt++) {
+        blockRecoveryAttempts.set(j, attempt);
         const waitMin = Math.round((BLOCK_WAIT_MS * attempt) / 60_000);
         console.warn(`⚠ Bloqueo detectado en jornada ${j} (intento ${attempt}/${MAX_BLOCK_RETRIES}).`);
         console.warn(`  Esperando ${waitMin} min antes de reintentar...`);
@@ -211,6 +223,7 @@ export async function runFederationScraperCore(
         if (retryClass.status !== "blocked") {
           console.log(`  ✓ Recuperado después de espera. Continuando.`);
           html = retryHtml;
+          classification = retryClass;
           recovered = true;
           break;
         }
@@ -223,12 +236,6 @@ export async function runFederationScraperCore(
         console.error(`✗ Bloqueo de IP confirmado. Abortando temporada ${config.season}.`);
         break;
       }
-
-      // Re-clasificar con el HTML recuperado
-      const recoveredClass = classifyMatchdayResult(html, j);
-      if (recoveredClass.status === "blocked") break;
-      // Continuar con el HTML recuperado (el while loop re-evaluará)
-      continue;
     }
 
     if (classification.status === "error") {
@@ -286,7 +293,7 @@ export async function runFederationScraperCore(
         }
 
         console.log(`Insertando partido: ${parsedMatch.local_team} vs ${parsedMatch.visitor_team}`);
-        const matchId = await saveMatchTransactional(
+        await saveMatchTransactional(
           codActa,
           j,
           parsedMatch,
@@ -297,58 +304,6 @@ export async function runFederationScraperCore(
           config.grupo,
           pageUrl
         );
-
-        // Actualizar la caché de scouting en la base de datos principal de forma inmediata
-        try {
-          const { createAdminClient } = await import("../supabase/admin");
-          const mainSupabase = createAdminClient();
-          const { data: orgs } = await mainSupabase
-            .from("organizations")
-            .select("id, settings");
-
-          if (orgs) {
-            for (const org of orgs) {
-              const orgSettings = org.settings || {};
-              const currentScouting = orgSettings.scouting || { matches: {} };
-              const matchNode = currentScouting.matches?.[matchId] || { overrides: {}, local_staff: null, visitor_staff: null };
-
-              matchNode.local_staff = parsedMatch.local_staff;
-              matchNode.visitor_staff = parsedMatch.visitor_staff;
-
-              if (!matchNode.overrides) matchNode.overrides = {};
-              if (!matchNode.overrides.card_classifications) {
-                matchNode.overrides.card_classifications = {};
-              }
-
-              for (const card of parsedMatch.cards) {
-                if (card.reason_type && card.reason_type !== "lance") {
-                  const cardKey = `${card.player_name}-${card.minute}`;
-                  if (!matchNode.overrides.card_classifications[cardKey]) {
-                    matchNode.overrides.card_classifications[cardKey] = card.reason_type;
-                  }
-                }
-              }
-
-              const newSettings = {
-                ...orgSettings,
-                scouting: {
-                  ...currentScouting,
-                  matches: {
-                    ...(currentScouting.matches || {}),
-                    [matchId]: matchNode,
-                  },
-                },
-              };
-
-              await mainSupabase
-                .from("organizations")
-                .update({ settings: newSettings })
-                .eq("id", org.id);
-            }
-          }
-        } catch (orgErr: any) {
-          console.error("  - [Scouting Cache] ERROR al registrar en Main_DB:", orgErr.message || orgErr);
-        }
 
         scrapedIds.add(codActa);
         summary.matchesInserted++;
@@ -378,134 +333,98 @@ export async function runFederationScraperCore(
 
   console.log("Scraping finalizado.");
 
-  // Post-Proceso: Rellenar entrenadores ausentes ("No presenta") de la liga/temporada procesada
+  // Post-Proceso: Rellenar entrenadores ausentes ("No presenta") directamente en Statistics_DB (stat_matches)
   try {
-    const { createAdminClient } = await import("../supabase/admin");
-    const mainSupabase = createAdminClient();
-    
-    console.log("Iniciando Post-Proceso de recuperación de entrenadores ausentes...");
-    
-    // Cargar todos los partidos de la temporada en Statistics_DB para reconstruir la cronología
+    console.log("Iniciando Post-Proceso de recuperación de entrenadores ausentes en stat_matches...");
+
     const { data: allMatches, error: allMatchesErr } = await supabase
       .from("stat_matches")
-      .select("id, home_team, away_team, matchday")
+      .select("id, home_team, away_team, matchday, local_staff, visitor_staff")
       .eq("season", config.season)
       .eq("competition", config.competitionName)
       .order("matchday", { ascending: true });
 
     if (!allMatchesErr && allMatches && allMatches.length > 0) {
-      const { data: orgs } = await mainSupabase
-        .from("organizations")
-        .select("id, settings");
+      const matchMap = new Map<string, any>();
+      const matchesByTeam = new Map<string, any[]>();
+      const dirtyUpdates = new Map<string, { local_staff?: any; visitor_staff?: any }>();
 
-      if (orgs) {
-        for (const org of orgs) {
-          const orgSettings = org.settings || {};
-          const scouting = orgSettings.scouting || { matches: {} };
-          const scoutingMatches = { ...(scouting.matches || {}) };
-          let postProcessCount = 0;
+      for (const m of allMatches) {
+        matchMap.set(m.id, { ...m });
+        if (!matchesByTeam.has(m.home_team)) matchesByTeam.set(m.home_team, []);
+        if (!matchesByTeam.has(m.away_team)) matchesByTeam.set(m.away_team, []);
+        matchesByTeam.get(m.home_team)!.push(m);
+        matchesByTeam.get(m.away_team)!.push(m);
+      }
 
-          // Obtener equipos únicos
-          const teams = new Set<string>();
-          for (const m of allMatches) {
-            teams.add(m.home_team);
-            teams.add(m.away_team);
+      const isValidCoach = (staff: any) => {
+        const coach = staff?.coach;
+        return Boolean(
+          coach &&
+            typeof coach === "string" &&
+            coach.trim() !== "" &&
+            coach !== "N/A" &&
+            !coach.toLowerCase().includes("no presenta")
+        );
+      };
+
+      for (const [team, teamMatches] of matchesByTeam.entries()) {
+        for (let i = 0; i < teamMatches.length; i++) {
+          const match = matchMap.get(teamMatches[i].id);
+          const isHome = match.home_team === team;
+          const currentStaff = isHome ? match.local_staff : match.visitor_staff;
+          if (isValidCoach(currentStaff)) continue;
+
+          let foundStaff: any = null;
+          for (let j = i - 1; j >= 0; j--) {
+            const prev = matchMap.get(teamMatches[j].id);
+            const prevStaff = prev.home_team === team ? prev.local_staff : prev.visitor_staff;
+            if (isValidCoach(prevStaff)) {
+              foundStaff = prevStaff;
+              break;
+            }
           }
-
-          for (const team of teams) {
-            const teamMatches = allMatches.filter(m => m.home_team === team || m.away_team === team);
-
-            for (let i = 0; i < teamMatches.length; i++) {
-              const match = teamMatches[i];
-              const matchNode = scoutingMatches[match.id] || {};
-              const isHome = match.home_team === team;
-              const currentStaff = isHome ? matchNode.local_staff : matchNode.visitor_staff;
-              const coachName = currentStaff?.coach;
-
-              const isAbsent = !coachName || coachName === "N/A" || coachName.trim() === "" || coachName.toLowerCase().includes("no presenta");
-
-              if (isAbsent) {
-                let foundStaff: any = null;
-                let foundMatchday = -1;
-
-                // Buscar hacia atrás
-                for (let j = i - 1; j >= 0; j--) {
-                  const prevMatch = teamMatches[j];
-                  const prevNode = scoutingMatches[prevMatch.id];
-                  if (prevNode) {
-                    const prevIsHome = prevMatch.home_team === team;
-                    const prevStaff = prevIsHome ? prevNode.local_staff : prevNode.visitor_staff;
-                    if (prevStaff?.coach && !prevStaff.coach.toLowerCase().includes("no presenta") && prevStaff.coach !== "N/A") {
-                      foundStaff = prevStaff;
-                      foundMatchday = prevMatch.matchday;
-                      break;
-                    }
-                  }
-                }
-
-                // Buscar hacia adelante
-                if (!foundStaff) {
-                  for (let j = i + 1; j < teamMatches.length; j++) {
-                    const nextMatch = teamMatches[j];
-                    const nextNode = scoutingMatches[nextMatch.id];
-                    if (nextNode) {
-                      const nextIsHome = nextMatch.home_team === team;
-                      const nextStaff = nextIsHome ? nextNode.local_staff : nextNode.visitor_staff;
-                      if (nextStaff?.coach && !nextStaff.coach.toLowerCase().includes("no presenta") && nextStaff.coach !== "N/A") {
-                        foundStaff = nextStaff;
-                        foundMatchday = nextMatch.matchday;
-                        break;
-                      }
-                    }
-                  }
-                }
-
-                if (foundStaff) {
-                  if (!scoutingMatches[match.id]) {
-                    scoutingMatches[match.id] = { overrides: {}, local_staff: null, visitor_staff: null };
-                  }
-                  const nodeToUpdate = { ...scoutingMatches[match.id] };
-                  
-                  if (isHome) {
-                    nodeToUpdate.local_staff = {
-                      coach: foundStaff.coach,
-                      assistant: foundStaff.assistant || null,
-                      physio: foundStaff.physio || null,
-                      fitness_coach: foundStaff.fitness_coach || null,
-                    };
-                  } else {
-                    nodeToUpdate.visitor_staff = {
-                      coach: foundStaff.coach,
-                      assistant: foundStaff.assistant || null,
-                      physio: foundStaff.physio || null,
-                      fitness_coach: foundStaff.fitness_coach || null,
-                    };
-                  }
-                  scoutingMatches[match.id] = nodeToUpdate;
-                  postProcessCount++;
-                }
+          if (!foundStaff) {
+            for (let j = i + 1; j < teamMatches.length; j++) {
+              const next = matchMap.get(teamMatches[j].id);
+              const nextStaff = next.home_team === team ? next.local_staff : next.visitor_staff;
+              if (isValidCoach(nextStaff)) {
+                foundStaff = nextStaff;
+                break;
               }
             }
           }
 
-          if (postProcessCount > 0) {
-            const updatedSettings = {
-              ...orgSettings,
-              scouting: {
-                ...scouting,
-                matches: scoutingMatches,
-              },
+          if (foundStaff) {
+            const cleanStaff = {
+              coach: foundStaff.coach,
+              assistant: foundStaff.assistant || null,
+              physio: foundStaff.physio || null,
+              fitness_coach: foundStaff.fitness_coach || null,
             };
-
-            await mainSupabase
-              .from("organizations")
-              .update({ settings: updatedSettings })
-              .eq("id", org.id);
-            
-            console.log(`  - [Post-Process] Completado para organización ${org.id}: ${postProcessCount} entrenadores corregidos.`);
+            const patch = dirtyUpdates.get(match.id) || {};
+            if (isHome) {
+              match.local_staff = cleanStaff;
+              patch.local_staff = cleanStaff;
+            } else {
+              match.visitor_staff = cleanStaff;
+              patch.visitor_staff = cleanStaff;
+            }
+            dirtyUpdates.set(match.id, patch);
           }
         }
       }
+
+      let updatedCount = 0;
+      for (const [matchId, patch] of dirtyUpdates.entries()) {
+        const { error: updErr } = await supabase
+          .from("stat_matches")
+          .update(patch)
+          .eq("id", matchId);
+        if (!updErr) updatedCount++;
+      }
+
+      console.log(`  - [Post-Process] Completado en stat_matches: ${updatedCount} partidos actualizados.`);
     }
   } catch (postErr: any) {
     console.error("  - [Post-Process] Error en recuperación de entrenadores:", postErr.message || postErr);
@@ -519,7 +438,7 @@ export async function runFederationScraperCore(
  * el núcleo y la cierra al terminar. Úsala para importar una sola temporada.
  *
  * Para importar varias temporadas de un tirón sin reabrir el navegador,
- * usa `scrape-all-seasons.ts` (que reutiliza la sesión entre temporadas).
+ * usa `scripts/ingest-federation.ts` o `scrape-all-seasons.ts`.
  */
 export async function runFederationScraper(
   config: CompetitionConfig,
@@ -532,13 +451,7 @@ export async function runFederationScraper(
   },
   supabase: SupabaseClient
 ): Promise<ScraperSummary> {
-  const jornadaBaseUrl =
-    "https://www.rfcylf.es/pnfg/NPcd/NFG_CmpJornada" +
-    "?cod_primaria=1000120" +
-    `&CodCompeticion=${config.competicion}` +
-    `&CodGrupo=${config.grupo}` +
-    `&CodTemporada=${config.temporada}` +
-    "&CodJornada=1";
+  const jornadaBaseUrl = getJornadaUrl(config, 1);
 
   const session = await createRfcylfSession(jornadaBaseUrl);
 

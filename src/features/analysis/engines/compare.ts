@@ -2,28 +2,32 @@ import { ComparisonResult, EntityType } from "../types";
 import { MetricRegistry } from "../registry/metrics";
 
 /**
- * Helper to determine if a lower value is better for a specific metric.
- * E.g., fewer goals conceded (defenseIndex) or earlier substitution times (reactionTime) are superior.
- */
-function isLowerBetter(metricId: string): boolean {
-  const lowerBetterKeys = [
-    "defenseIndex",
-    "goals_against",
-    "cardsPerMatch",
-    "yellowCards",
-    "redCards",
-    "fairPlayPenalty",
-    "reactionTime", // earlier first substitution means faster coach reaction
-  ];
-  return lowerBetterKeys.includes(metricId);
-}
-
-/**
  * CompareEngine — Performs comparative analysis across multiple entities of the same type.
  * Generates averages, highlights top performers, and normalizes values to scale (0-100) for
  * radar charts and side-by-side tables.
  */
 export class CompareEngine {
+  /**
+   * Determines if a lower value represents superior performance for a specific metric.
+   * E.g., fewer goals conceded or fewer cards are superior.
+   */
+  static isLowerBetter(metricId: string): boolean {
+    const lowerBetterKeys = [
+      "defenseIndex",
+      "goals_against",
+      "goalsAgainst",
+      "goals_conceded",
+      "goalsConceded90",
+      "concededGoalsRatio",
+      "cardsPerMatch",
+      "cardPoints",
+      "yellowCards",
+      "redCards",
+      "fairPlayPenalty",
+      "reactionTime", // earlier first substitution means faster coach reaction
+    ];
+    return lowerBetterKeys.includes(metricId);
+  }
   /**
    * Compare a list of entities (players, teams, coaches, competitions) side-by-side
    */
@@ -79,7 +83,7 @@ export class CompareEngine {
       // Identify the Best Value
       let bestValue: number | string | undefined = undefined;
       if (numericValues.length > 0) {
-        const lowerBetter = isLowerBetter(mId);
+        const lowerBetter = CompareEngine.isLowerBetter(mId);
         bestValue = lowerBetter ? Math.min(...numericValues) : Math.max(...numericValues);
         bestValue = parseFloat(Number(bestValue).toFixed(2));
       }
@@ -113,7 +117,7 @@ export class CompareEngine {
       .filter((s) => !isNaN(s.val))
       .sort((a, b) => {
         // Respect if lower value is better (e.g. fewer cards should result in a higher percentile)
-        return isLowerBetter(metricId) ? b.val - a.val : a.val - b.val;
+        return CompareEngine.isLowerBetter(metricId) ? b.val - a.val : a.val - b.val;
       });
 
     const percentiles: Record<string, number> = {};

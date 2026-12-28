@@ -43,10 +43,14 @@ export default async function MatchVideoPage({ params }: Props) {
     );
   }
 
-  // 2. Fetch all other matches to allow cross-match rival analysis clipping
+  // 2. Fetch matches scoped strictly to the same season & competition (lightweight columns)
   const { data: allMatches } = await statsAdmin
     .from("stat_matches")
-    .select("*")
+    .select(
+      "id, matchday, match_date, home_team, away_team, home_score, away_score, venue, season, competition"
+    )
+    .eq("season", match.season)
+    .eq("competition", match.competition)
     .order("match_date", { ascending: false });
 
   // 2b. Fetch match sheet events (acta del partido)
@@ -75,7 +79,11 @@ export default async function MatchVideoPage({ params }: Props) {
   // Format match title and categories
   const homeName = match.home_team || "Equipo Local";
   const awayName = match.away_team || "Equipo Visitante";
-  const isOwnMatch = homeName.includes("Almazán") || awayName.includes("Almazán");
+  const hasScore =
+    match.home_score !== null &&
+    match.away_score !== null &&
+    Number(match.home_score) >= 0 &&
+    Number(match.away_score) >= 0;
 
   return (
     <div className="animate-fade-in space-y-6 pb-12 text-slate-100">
@@ -98,8 +106,8 @@ export default async function MatchVideoPage({ params }: Props) {
             </div>
             <h1 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2 mt-0.5">
               <span>{homeName}</span>
-              <span className="text-primary font-black px-1.5 py-0.5 rounded bg-slate-900/80 text-sm">
-                {match.home_score ?? "-"} - {match.away_score ?? "-"}
+              <span className="text-primary font-black px-1.5 py-0.5 rounded bg-slate-900/80 text-sm font-mono tabular-nums">
+                {hasScore ? `${match.home_score} - ${match.away_score}` : "vs"}
               </span>
               <span>{awayName}</span>
             </h1>
@@ -115,14 +123,14 @@ export default async function MatchVideoPage({ params }: Props) {
                 if (matchDateRaw && !isNaN(new Date(matchDateRaw).getTime()) && new Date(matchDateRaw).getFullYear() > 1970) {
                   return new Date(matchDateRaw).toLocaleDateString("es-ES");
                 }
-                return typeof matchDateRaw === "string" && matchDateRaw ? matchDateRaw : "Jornada 34";
+                return typeof matchDateRaw === "string" && matchDateRaw ? matchDateRaw : `Jornada ${match.matchday ?? "-"}`;
               })()}
             </span>
           </div>
           <div className="h-3 w-px bg-white/10" />
           <div className="flex items-center gap-1.5">
             <MapPin className="h-3.5 w-3.5 text-slate-500" />
-            <span className="truncate max-w-[120px]">{match.venue || "C.M. La Arboleda"}</span>
+            <span className="truncate max-w-[160px]">{match.venue || "Campo por confirmar"}</span>
           </div>
         </div>
       </div>

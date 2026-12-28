@@ -442,7 +442,9 @@ export async function getTeamLeaguePositionAction(
       .eq("season", season)
       .eq("competition", competition)
       .not("home_score", "is", null)
-      .not("away_score", "is", null);
+      .not("away_score", "is", null)
+      .gte("home_score", 0)
+      .gte("away_score", 0);
 
     if (error || !matches || matches.length === 0) return null;
 
@@ -450,7 +452,7 @@ export async function getTeamLeaguePositionAction(
     for (const m of matches) {
       const hScore = Number(m.home_score);
       const aScore = Number(m.away_score);
-      if (isNaN(hScore) || isNaN(aScore)) continue;
+      if (isNaN(hScore) || isNaN(aScore) || hScore < 0 || aScore < 0) continue;
 
       if (!teamPoints[m.home_team]) teamPoints[m.home_team] = 0;
       if (!teamPoints[m.away_team]) teamPoints[m.away_team] = 0;

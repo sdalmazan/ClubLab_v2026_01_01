@@ -2,101 +2,128 @@ import { createClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 import type { SessionVideoData } from "@/lib/clublab/types";
 
-/**
- * Retrieves the stored video analysis session data for a given match ID.
- * Strictly isolated by the authenticated user's organization (no global cross-tenant memory cache).
- */
-export async function getVideoAnalysis(matchId: string): Promise<SessionVideoData> {
-  try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+const EMPTY_VIDEO_DATA: SessionVideoData = {
+  general_notes: "",
+  videos: [],
+  montages: [],
+  cut_bank: [],
+};
 
-    if (user) {
-      const cookieStore = await cookies();
-      const activeOrgId = cookieStore.get("cl_active_org_id")?.value;
+async function resolveActiveOrgContext() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authErr,
+  } = await supabase.auth.getUser();
 
-      const { data: userRole } = await supabase
-        .from("user_organization_roles")
-        .select("organization_id")
-        .eq("user_id", user.id)
-        .limit(1)
-        .maybeSingle();
-
-      // Never trust an arbitrary org cookie — scope to caller's membership
-      const orgId = activeOrgId && activeOrgId === userRole?.organization_id
-        ? activeOrgId
-        : userRole?.organization_id;
-
-      if (orgId) {
-        const { data: org, error: orgErr } = await supabase
-          .from("organizations")
-          .select("settings")
-          .eq("id", orgId)
-          .single();
-
-        if (!orgErr && org?.settings?.video_analysis?.[matchId]) {
-          return org.settings.video_analysis[matchId];
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("[videoAnalysis] Could not fetch video analysis from Supabase organizations:", err);
+  if (authErr || !user) {
+    return { supabase, user: null, orgId: null as string | null };
   }
 
-  return { general_notes: "", videos: [], montages: [], cut_bank: [] };
+  const cookieStore = await cookies();
+  const activeOrgId = cookieStore.get("cl_active_org_id")?.value;
+
+  const { data: userRole } = await supabase
+    .from("user_organization_roles")
+    .select("organization_id")
+    .eq("user_id", user.id)
+    .limit(1)
+    .maybeSingle();
+
+  // Never trust an arbitrary org cookie — scope to caller's membership
+  const orgId =
+    activeOrgId && activeOrgId === userRole?.organization_id
+      ? activeOrgId
+      : userRole?.organization_id ?? null;
+
+  return { supabase, user, orgId };
 }
 
 /**
- * Saves video analysis session data (half timestamps, clips, montages, annotations) for a match ID.
- * Persists directly into Supabase Database under the authenticated user's organization settings JSONB.
+ * Retrieves the stored video analysis session data for a given match ID
+ * from public.org_match_video_analyses (strictly RLS-scoped to the caller's org).
  */
-export async function saveVideoAnalysis(matchId: string, videoData: SessionVideoData): Promise<void> {
+export async function getVideoAnalysis(matchId: string): Promise<SessionVideoData> {
   try {
-    const supabase = await createClient();
-    const { data: { user }, error: authErr } = await supabase.auth.getUser();
+    const { supabase, orgId } = await resolveActiveOrgContext();
+    if (!orgId) return EMPTY_VIDEO_DATA;
 
-    if (!authErr && user) {
-      const cookieStore = await cookies();
-      const activeOrgId = cookieStore.get("cl_active_org_id")?.value;
+    const { data, error } = await supabase
+      .from("org_match_video_analyses")
+      .select("data")
+      .eq("organization_id", orgId)
+      .eq("match_id", matchId)
+      .maybeSingle();
 
-      const { data: userRole } = await supabase
-        .from("user_organization_roles")
-        .select("organization_id")
-        .eq("user_id", user.id)
-        .limit(1)
-        .maybeSingle();
-
-      const orgId = activeOrgId && activeOrgId === userRole?.organization_id
-        ? activeOrgId
-        : userRole?.organization_id;
-
-      if (orgId) {
-        const { data: org } = await supabase
-          .from("organizations")
-          .select("settings")
-          .eq("id", orgId)
-          .single();
-
-        const currentSettings = org?.settings || {};
-        const updatedSettings = {
-          ...currentSettings,
-          video_analysis: {
-            ...(currentSettings.video_analysis || {}),
-            [matchId]: videoData
-          }
-        };
-
-        const { error: updateErr } = await supabase
-          .from("organizations")
-          .update({ settings: updatedSettings })
-          .eq("id", orgId);
-
-        if (updateErr) {
-          console.error("[videoAnalysis] Error updating Supabase settings:", updateErr);
-        }
-      }
+    if (!error && data?.data) {
+      return data.data as SessionVideoData;
     }
   } catch (err) {
-    console.error("[videoAnalysis] Exception saving to Supabase:", err);
+    console.warn("[videoAnalysis] Could not fetch video analysis:", err);
+  }
+
+  return EMPTY_VIDEO_DATA;
+}
+
+/**
+ * Saves video analysis session data (half timestamps, clips, montages, annotations)
+ * directly into public.org_match_video_analyses via atomic upsert.
+ */
+export async function saveVideoAnalysis(
+  matchId: string,
+  videoData: SessionVideoData
+): Promise<void> {
+  const { supabase, orgId } = await resolveActiveOrgContext();
+  if (!orgId) {
+    throw new Error("No active organization found for saving video analysis");
+  }
+
+  const { error } = await supabase
+    .from("org_match_video_analyses")
+    .upsert(
+      {
+        organization_id: orgId,
+        match_id: matchId,
+        data: videoData,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "organization_id,match_id" }
+    );
+
+  if (error) {
+    console.error("[videoAnalysis] Error upserting org_match_video_analyses:", error);
+    throw error;
+  }
+}
+
+/**
+ * Retrieves all video analysis entries for the caller's active organization in a single query.
+ */
+export async function getAllOrgVideoAnalyses(): Promise<
+  Array<{ match_id: string; data: SessionVideoData; updated_at: string }>
+> {
+  try {
+    const { supabase, orgId } = await resolveActiveOrgContext();
+    if (!orgId) return [];
+
+    const { data, error } = await supabase
+      .from("org_match_video_analyses")
+      .select("match_id, data, updated_at")
+      .eq("organization_id", orgId)
+      .order("updated_at", { ascending: false });
+
+    if (error) {
+      console.error("[videoAnalysis] Error fetching all org video analyses:", error);
+      return [];
+    }
+
+    return (data || []) as Array<{
+      match_id: string;
+      data: SessionVideoData;
+      updated_at: string;
+    }>;
+  } catch (err) {
+    console.error("[videoAnalysis] Exception loading all org video analyses:", err);
+    return [];
   }
 }

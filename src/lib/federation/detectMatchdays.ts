@@ -1,4 +1,5 @@
-import type { RfcylfSession } from "../../../scripts/rfcylf-browser";
+import type { RfcylfSession } from "./rfcylf-browser";
+import { getJornadaUrl } from "./scrapeMatchday";
 import type { CompetitionConfig } from "./types";
 
 export async function detectAvailableMatchdays(
@@ -8,7 +9,7 @@ export async function detectAvailableMatchdays(
   const matchdays = new Set<number>();
   
   // Go to the first matchday URL to inspect the page DOM
-  const targetUrl = `https://www.rfcylf.es/pnfg/NPcd/NFG_CmpJornada?cod_primaria=1000120&CodCompeticion=${config.competicion}&CodGrupo=${config.grupo}&CodTemporada=${config.temporada}&CodJornada=1`;
+  const targetUrl = getJornadaUrl(config, 1);
   
   console.log(`Detectando jornadas disponibles desde: ${targetUrl}`);
   

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Zap,
   X,
@@ -23,6 +23,7 @@ import {
 } from "@/features/analysis/actions";
 import { getEntityConfig } from "@/features/analysis/entities";
 import { FilterEngine } from "@/features/analysis/engines/filter";
+import { CompareEngine } from "@/features/analysis/engines/compare";
 import { MetricRegistry } from "@/features/analysis/registry/metrics";
 import { FilterGroup, ExplorerResult, ExplorerRow, SavedView, EntityType, ReportConfig } from "@/features/analysis/types";
 
@@ -91,7 +92,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
   // 6. EXTRA STATE FOR PROFILE DETAILS & CLUB CONTEXT
   const [profilePlayerName, setProfilePlayerName] = useState<string | null>(null);
   const [previousProfilePlayerName, setPreviousProfilePlayerName] = useState<string | null>(null);
-  const [clubName, setClubName] = useState<string>("C.D. Almazán");
+  const [clubName, setClubName] = useState<string>("");
   const [scoutingRows, setScoutingRows] = useState<ExplorerRow[]>([]);
   const [compareWithAverage, setCompareWithAverage] = useState(false);
   const [leagueAverages, setLeagueAverages] = useState<Record<string, number> | null>(null);
@@ -109,10 +110,15 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
   const [compareWithPlayerHistory, setCompareWithPlayerHistory] = useState(false);
   const [playerHistoryAverages, setPlayerHistoryAverages] = useState<Record<string, number> | null>(null);
   const [loadingHistoryAverages, setLoadingHistoryAverages] = useState(false);
-  const [categoryMaxValues, setCategoryMaxValues] = useState<Record<string, number>>({});
+  const [categoryRanges, setCategoryRanges] = useState<Record<string, { min: number; max: number }>>({});
   const [loadingCategoryMaxValues, setLoadingCategoryMaxValues] = useState(false);
+  const [compareMode, setCompareMode] = useState<"totals" | "per90">("totals");
+  const [compareMinMinutes, setCompareMinMinutes] = useState<number>(270);
 
-  const getComparisonData = () => {
+  // Stable primitive keys so effects never loop on newly allocated array references
+  const selectedIdsKey = selectedRowIds.join(",");
+
+  const compData = useMemo(() => {
     if (!explorerData || selectedRowIds.length === 0) return null;
 
     const allCandidates = [...(explorerData?.rows || []), ...scoutingRows];
@@ -126,51 +132,76 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
       .filter((r): r is ExplorerRow => r !== undefined);
 
     if (selectedRows.length === 0) return null;
-    
+
     let compareMetrics = selectedMetrics;
     if (entityType === "player") {
       const primaryPos = manualComparePosition || selectedRows[0]?.details?.position || "midfielder";
-      if (primaryPos === "goalkeeper") {
-        compareMetrics = ["cleanSheetRatio", "goalsConceded90", "concededGoalsRatio", "minutes", "matches", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
-      } else if (primaryPos === "back") {
-        compareMetrics = ["cleanSheetRatio", "goalsConceded90", "goals", "minutes", "matches", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
-      } else if (primaryPos === "midfielder") {
-        compareMetrics = ["impact", "minutes", "goals", "goals90", "matches", "yellowCards"].filter(id => MetricRegistry.get(id) !== undefined);
+      if (compareMode === "per90") {
+        if (primaryPos === "goalkeeper") {
+          compareMetrics = ["cleanSheetRatio", "goalsConceded90", "concededGoalsRatio", "impact", "revulsiveImpact", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
+        } else if (primaryPos === "back") {
+          compareMetrics = ["cleanSheetRatio", "goalsConceded90", "goals90", "impact", "dependency", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
+        } else if (primaryPos === "midfielder") {
+          compareMetrics = ["impact", "goals90", "dependency", "revulsiveImpact", "cleanSheetRatio", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
+        } else {
+          compareMetrics = ["goals90", "dependency", "impact", "revulsiveImpact", "cleanSheetRatio", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
+        }
       } else {
-        compareMetrics = ["goals", "goals90", "dependency", "impact", "minutes", "matches"].filter(id => MetricRegistry.get(id) !== undefined);
+        if (primaryPos === "goalkeeper") {
+          compareMetrics = ["cleanSheetRatio", "goalsConceded90", "concededGoalsRatio", "minutes", "matches", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
+        } else if (primaryPos === "back") {
+          compareMetrics = ["cleanSheetRatio", "goalsConceded90", "goals", "minutes", "matches", "cardPoints"].filter(id => MetricRegistry.get(id) !== undefined);
+        } else if (primaryPos === "midfielder") {
+          compareMetrics = ["impact", "minutes", "goals", "goals90", "matches", "yellowCards"].filter(id => MetricRegistry.get(id) !== undefined);
+        } else {
+          compareMetrics = ["goals", "goals90", "dependency", "impact", "minutes", "matches"].filter(id => MetricRegistry.get(id) !== undefined);
+        }
       }
     }
-    
-    const maxValues: Record<string, number> = {};
+
+    const ranges: Record<string, { min: number; max: number }> = {};
     for (const mId of compareMetrics) {
-      if (categoryMaxValues[mId] !== undefined) {
-        maxValues[mId] = categoryMaxValues[mId];
+      if (categoryRanges[mId] !== undefined) {
+        ranges[mId] = categoryRanges[mId];
       } else {
-        // Fallback to compared candidate rows if league-wide maxes aren't loaded yet
-        const values = selectedRows.map((r) => Number(r.metrics[mId])).filter((v) => !isNaN(v));
+        const values = selectedRows
+          .map((r) => Number(r.metrics[mId]))
+          .filter((v) => Number.isFinite(v));
         if (compareWithAverage && leagueAverages && leagueAverages[mId] !== undefined) {
           values.push(Number(leagueAverages[mId]));
         }
         if (compareWithPlayerHistory && playerHistoryAverages && playerHistoryAverages[mId] !== undefined) {
           values.push(Number(playerHistoryAverages[mId]));
         }
-        maxValues[mId] = Math.max(...values, 1);
+        const min = values.length > 0 ? Math.min(...values) : 0;
+        const max = values.length > 0 ? Math.max(...values) : 1;
+        ranges[mId] = { min, max };
       }
     }
+
+    const normalizeValue = (mId: string, rawVal: number): number => {
+      const { min, max } = ranges[mId] || { min: 0, max: 1 };
+      let score = max === min ? 50 : ((rawVal - min) / (max - min)) * 100;
+      if (CompareEngine.isLowerBetter(mId)) {
+        score = 100 - score;
+      }
+      return parseFloat(Math.min(100, Math.max(0, score)).toFixed(1));
+    };
+
+    const invertedMetrics = compareMetrics.filter((mId) => CompareEngine.isLowerBetter(mId));
 
     const radarLabels = compareMetrics.map((mId) => ({
       key: mId,
       label: MetricRegistry.get(mId)?.name || mId,
     }));
 
+    const colors = ["var(--primary)", "#06b6d4", "#6366f1", "#f59e0b", "#ec4899", "#8b5cf6"];
     const radarDatasets = selectedRows.map((row, idx) => {
       const normalizedValues: Record<string, number> = {};
       for (const mId of compareMetrics) {
-        const val = Number(row.metrics[mId]) || 0;
-        normalizedValues[mId] = parseFloat(((val / maxValues[mId]) * 100).toFixed(1));
+        const val = Number(row.metrics[mId]);
+        normalizedValues[mId] = normalizeValue(mId, Number.isFinite(val) ? val : 0);
       }
-
-      const colors = ["var(--primary)", "#06b6d4", "#6366f1", "#f59e0b", "#ec4899", "#8b5cf6"];
       return {
         label: `${row.name} (${row.details?.team_name || ""}) (${row.details?.season || ""})`,
         values: normalizedValues,
@@ -181,8 +212,8 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
     if (compareWithAverage && leagueAverages) {
       const avgNormalizedValues: Record<string, number> = {};
       for (const mId of compareMetrics) {
-        const val = Number(leagueAverages[mId]) || 0;
-        avgNormalizedValues[mId] = parseFloat(((val / maxValues[mId]) * 100).toFixed(1));
+        const val = Number(leagueAverages[mId]);
+        avgNormalizedValues[mId] = normalizeValue(mId, Number.isFinite(val) ? val : 0);
       }
       radarDatasets.push({
         label: "Media de la Liga",
@@ -194,8 +225,8 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
     if (compareWithPlayerHistory && playerHistoryAverages && selectedRows.length > 0) {
       const historyNormalizedValues: Record<string, number> = {};
       for (const mId of compareMetrics) {
-        const val = Number(playerHistoryAverages[mId]) || 0;
-        historyNormalizedValues[mId] = parseFloat(((val / maxValues[mId]) * 100).toFixed(1));
+        const val = Number(playerHistoryAverages[mId]);
+        historyNormalizedValues[mId] = normalizeValue(mId, Number.isFinite(val) ? val : 0);
       }
       radarDatasets.push({
         label: `Media Histórica (${selectedRows[0]?.name})`,
@@ -209,10 +240,29 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
       datasets: radarDatasets,
       rawEntities: selectedRows,
       compareMetrics,
+      invertedMetrics,
     };
-  };
+  }, [
+    explorerData,
+    scoutingRows,
+    selectedIdsKey,
+    selectedMetrics,
+    entityType,
+    manualComparePosition,
+    compareMode,
+    categoryRanges,
+    compareWithAverage,
+    leagueAverages,
+    compareWithPlayerHistory,
+    playerHistoryAverages,
+  ]);
 
-  const compData = getComparisonData();
+  const primaryEntity = compData?.rawEntities?.[0] || null;
+  const primaryEntityId = primaryEntity?.id ? String(primaryEntity.id) : "";
+  const primaryEntityName = primaryEntity?.name || "";
+  const primaryEntitySeason = String(primaryEntity?.details?.season || "");
+  const primaryEntityComp = String(primaryEntity?.details?.competition || "");
+  const primaryEntityPos = String(primaryEntity?.details?.position || "midfielder");
 
   // Auto-close comparison modal if all players are removed
   useEffect(() => {
@@ -233,8 +283,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           .eq("id", organizationId)
           .single();
         if (org?.name) {
-          const isPlaceholder = org.name.toLowerCase().includes("clublab");
-          setClubName(isPlaceholder ? "C.D. Almazán" : org.name);
+          setClubName(org.name);
         }
       } catch (err) {
         console.warn("Could not load club name:", err);
@@ -539,14 +588,11 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
 
   // Dynamically resolve real league averages when comparing with average
   useEffect(() => {
+    let cancelled = false;
     async function loadLeagueAverages() {
-      if (!compareWithAverage || !selectedRowIds.length || !compData?.rawEntities?.[0]) {
+      if (!compareWithAverage || !selectedIdsKey || !primaryEntitySeason || !primaryEntityComp) {
         return;
       }
-      const target = compData.rawEntities[0];
-      const season = target.details?.season;
-      const competition = target.details?.competition;
-      if (!season || !competition) return;
 
       setLoadingAverages(true);
       try {
@@ -556,8 +602,8 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           filters: {
             condition: "AND",
             rules: [
-              { field: "season", operator: "eq", value: season },
-              { field: "competition", operator: "eq", value: competition }
+              { field: "season", operator: "eq", value: primaryEntitySeason },
+              { field: "competition", operator: "eq", value: primaryEntityComp }
             ]
           },
           metrics: config.metrics,
@@ -565,15 +611,20 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           pageSize: 1,
           organizationId,
         });
-        setLeagueAverages(res.averages);
+        if (!cancelled) {
+          setLeagueAverages(res.averages);
+        }
       } catch (err) {
         console.warn("Could not load league averages:", err);
       } finally {
-        setLoadingAverages(false);
+        if (!cancelled) setLoadingAverages(false);
       }
     }
     loadLeagueAverages();
-  }, [compareWithAverage, selectedRowIds, compData?.rawEntities, entityType]);
+    return () => {
+      cancelled = true;
+    };
+  }, [compareWithAverage, selectedIdsKey, primaryEntitySeason, primaryEntityComp, entityType, organizationId]);
 
   // Load other historical seasons of a player for multi-season comparison
   useEffect(() => {
@@ -634,12 +685,12 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
 
   // Load player historical averages across all their seasons
   useEffect(() => {
+    let cancelled = false;
     async function loadPlayerHistoryAverages() {
-      if (!compareWithPlayerHistory || !selectedRowIds.length || !compData?.rawEntities?.[0]) {
+      if (!compareWithPlayerHistory || !selectedIdsKey || !primaryEntityName) {
         setPlayerHistoryAverages(null);
         return;
       }
-      const target = compData.rawEntities[0];
       setLoadingHistoryAverages(true);
       try {
         const config = getEntityConfig(entityType);
@@ -647,7 +698,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           entityType: "player",
           filters: {
             condition: "AND",
-            rules: [{ field: "player_name", operator: "eq", value: target.name }]
+            rules: [{ field: "player_name", operator: "eq", value: primaryEntityName }]
           },
           metrics: config.metrics,
           page: 1,
@@ -661,39 +712,40 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           const sum = vals.reduce((s, v) => s + v, 0);
           averages[mId] = vals.length > 0 ? parseFloat((sum / vals.length).toFixed(2)) : 0;
         }
-        setPlayerHistoryAverages(averages);
+        if (!cancelled) {
+          setPlayerHistoryAverages(averages);
+        }
       } catch (err) {
         console.warn("Could not load player history averages:", err);
       } finally {
-        setLoadingHistoryAverages(false);
+        if (!cancelled) setLoadingHistoryAverages(false);
       }
     }
     loadPlayerHistoryAverages();
-  }, [compareWithPlayerHistory, selectedRowIds, compData?.rawEntities, entityType]);
+    return () => {
+      cancelled = true;
+    };
+  }, [compareWithPlayerHistory, selectedIdsKey, primaryEntityName, entityType, organizationId]);
 
-  // Load maximum values for the category (league and season) excluding players with <40% matches
+  // Load min/max ranges for the category (league and season) filtered by position & min minutes
   useEffect(() => {
-    async function loadCategoryMaxValues() {
-      if (!showCompareModal || !compData?.rawEntities?.[0]) {
-        setCategoryMaxValues({});
+    let cancelled = false;
+    async function loadCategoryRanges() {
+      if (!showCompareModal || !primaryEntityId || !primaryEntitySeason || !primaryEntityComp) {
+        setCategoryRanges({});
         return;
       }
-      const target = compData.rawEntities[0];
-      const season = target.details?.season;
-      const competition = target.details?.competition;
-      if (!season || !competition) return;
 
       setLoadingCategoryMaxValues(true);
       try {
         const config = getEntityConfig(entityType);
-        // Load all players in the league
         const res = await exploreAction({
           entityType: "player",
           filters: {
             condition: "AND",
             rules: [
-              { field: "season", operator: "eq", value: season },
-              { field: "competition", operator: "eq", value: competition }
+              { field: "season", operator: "eq", value: primaryEntitySeason },
+              { field: "competition", operator: "eq", value: primaryEntityComp }
             ]
           },
           metrics: config.metrics,
@@ -702,9 +754,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           organizationId,
         });
 
-        const currentPos = manualComparePosition || target.details?.position || "midfielder";
-        
-        // Filter players by broad position group
+        const currentPos = manualComparePosition || primaryEntityPos || "midfielder";
         const posPlayers = res.rows.filter(r => {
           const pos = r.details?.position || "midfielder";
           if (currentPos === "goalkeeper") return pos === "goalkeeper";
@@ -713,18 +763,19 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           return pos === "striker" || pos === "forward" || pos === "winger";
         });
 
-        // Exclude players with less than 40% matches
-        const maxMatches = posPlayers.length > 0
-          ? Math.max(...posPlayers.map(p => Number(p.metrics.matches) || 0), 1)
-          : 1;
-        const matchesThreshold = maxMatches * 0.4;
-        const qualifiedPlayers = posPlayers.filter(p => (Number(p.metrics.matches) || 0) >= matchesThreshold);
+        // Filter reference cohort by minimum minutes (fallback to full posPlayers if empty)
+        const minFiltered = posPlayers.filter(
+          (p) => (Number(p.metrics.minutes) || 0) >= compareMinMinutes
+        );
+        const qualifiedPlayers = minFiltered.length > 0 ? minFiltered : posPlayers;
 
-        // Compute maximum values
-        const maxs: Record<string, number> = {};
+        // Compute min/max ranges across qualified cohort + compared entities
+        const nextRanges: Record<string, { min: number; max: number }> = {};
         const allMetricsToCalculate = Array.from(new Set([...config.metrics, "cardPoints"]));
         for (const mId of allMetricsToCalculate) {
-          const comparedVals = compData.rawEntities.map((r) => Number(r.metrics[mId])).filter((v) => !isNaN(v));
+          const comparedVals = (compData?.rawEntities || [])
+            .map((r) => Number(r.metrics[mId]))
+            .filter((v) => Number.isFinite(v));
           if (compareWithAverage && leagueAverages && leagueAverages[mId] !== undefined) {
             comparedVals.push(Number(leagueAverages[mId]));
           }
@@ -732,29 +783,43 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
             comparedVals.push(Number(playerHistoryAverages[mId]));
           }
 
-          const categoryVals = qualifiedPlayers.map(p => Number(p.metrics[mId])).filter(v => !isNaN(v));
+          const categoryVals = qualifiedPlayers
+            .map((p) => Number(p.metrics[mId]))
+            .filter((v) => Number.isFinite(v));
           const allVals = [...comparedVals, ...categoryVals];
-          maxs[mId] = allVals.length > 0 ? Math.max(...allVals, 1) : 1;
+          const min = allVals.length > 0 ? Math.min(...allVals) : 0;
+          const max = allVals.length > 0 ? Math.max(...allVals) : 1;
+          nextRanges[mId] = { min, max };
         }
 
-        setCategoryMaxValues(maxs);
+        if (!cancelled) {
+          setCategoryRanges(nextRanges);
+        }
       } catch (err) {
-        console.warn("Could not load category max values:", err);
+        console.warn("Could not load category ranges:", err);
       } finally {
-        setLoadingCategoryMaxValues(false);
+        if (!cancelled) setLoadingCategoryMaxValues(false);
       }
     }
-    loadCategoryMaxValues();
+    loadCategoryRanges();
+    return () => {
+      cancelled = true;
+    };
   }, [
     showCompareModal,
-    compData?.rawEntities?.[0]?.id,
+    primaryEntityId,
+    primaryEntitySeason,
+    primaryEntityComp,
+    primaryEntityPos,
     manualComparePosition,
+    compareMinMinutes,
+    selectedIdsKey,
     compareWithAverage,
     leagueAverages,
     compareWithPlayerHistory,
     playerHistoryAverages,
     entityType,
-    organizationId
+    organizationId,
   ]);
 
   const handlePrint = () => {
@@ -1389,49 +1454,94 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
               )}
             </div>
 
-            {/* Positional template selector */}
+            {/* Positional template selector + Mode (Totals / Per 90) + Min minutes */}
             {entityType === "player" && (
-              <div className="flex flex-wrap items-center gap-2 mb-4 bg-slate-900/20 p-2 rounded-xl border border-slate-900/60 no-print">
-                <span className="text-xxs font-bold text-slate-500 uppercase tracking-widest pl-2 mr-2">
-                  Tipo de Comparación:
-                </span>
-                {(["goalkeeper", "back", "midfielder", "striker"] as const).map((posKey) => {
-                  const label =
-                    posKey === "goalkeeper"
-                      ? "Portero"
-                      : posKey === "back"
-                      ? "Defensa"
-                      : posKey === "midfielder"
-                      ? "Centrocampista"
-                      : "Delantero / Extremo";
-                  const primaryPos =
-                    manualComparePosition || compData.rawEntities[0]?.details?.position || "midfielder";
-                  
-                  const groupKey =
-                    primaryPos === "goalkeeper"
-                      ? "goalkeeper"
-                      : primaryPos === "back"
-                      ? "back"
-                      : primaryPos === "midfielder"
-                      ? "midfielder"
-                      : "striker";
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4 bg-slate-900/20 p-2 rounded-xl border border-slate-900/60 no-print">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xxs font-bold text-slate-500 uppercase tracking-widest pl-2 mr-1">
+                    Perfil:
+                  </span>
+                  {(["goalkeeper", "back", "midfielder", "striker"] as const).map((posKey) => {
+                    const label =
+                      posKey === "goalkeeper"
+                        ? "Portero"
+                        : posKey === "back"
+                        ? "Defensa"
+                        : posKey === "midfielder"
+                        ? "Centrocampista"
+                        : "Delantero / Extremo";
+                    const primaryPos =
+                      manualComparePosition || compData.rawEntities[0]?.details?.position || "midfielder";
 
-                  const isActive = groupKey === posKey;
+                    const groupKey =
+                      primaryPos === "goalkeeper"
+                        ? "goalkeeper"
+                        : primaryPos === "back"
+                        ? "back"
+                        : primaryPos === "midfielder"
+                        ? "midfielder"
+                        : "striker";
 
-                  return (
+                    const isActive = groupKey === posKey;
+
+                    return (
+                      <button
+                        key={posKey}
+                        onClick={() => setManualComparePosition(posKey)}
+                        className={`rounded-lg px-2.5 py-1 text-xxs font-semibold border transition-all cursor-pointer ${
+                          isActive
+                            ? "bg-primary/10 border-primary text-white"
+                            : "bg-slate-950 border-slate-850 text-slate-500 hover:text-slate-300"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pr-2">
+                  {/* Totals vs Per 90' toggle */}
+                  <div className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
                     <button
-                      key={posKey}
-                      onClick={() => setManualComparePosition(posKey)}
-                      className={`rounded-lg px-2.5 py-1 text-xxs font-semibold border transition-all ${
-                        isActive
-                          ? "bg-primary/10 border-primary text-white"
-                          : "bg-slate-950 border-slate-850 text-slate-500 hover:text-slate-350"
+                      type="button"
+                      onClick={() => setCompareMode("totals")}
+                      className={`px-2.5 py-1 rounded-md text-xxs font-mono font-bold uppercase transition-colors cursor-pointer ${
+                        compareMode === "totals"
+                          ? "bg-primary text-white"
+                          : "text-slate-400 hover:text-white"
                       }`}
                     >
-                      {label}
+                      Totales
                     </button>
-                  );
-                })}
+                    <button
+                      type="button"
+                      onClick={() => setCompareMode("per90")}
+                      className={`px-2.5 py-1 rounded-md text-xxs font-mono font-bold uppercase transition-colors cursor-pointer ${
+                        compareMode === "per90"
+                          ? "bg-primary text-white"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      Por 90&apos;
+                    </button>
+                  </div>
+
+                  {/* Minimum minutes filter for reference cohort */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono uppercase text-slate-500">Mín. min:</span>
+                    <select
+                      value={compareMinMinutes}
+                      onChange={(e) => setCompareMinMinutes(Number(e.target.value))}
+                      className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-xxs font-mono text-slate-200 focus:border-primary focus:outline-none cursor-pointer"
+                    >
+                      <option value={0}>0&apos;</option>
+                      <option value={270}>270&apos;</option>
+                      <option value={450}>450&apos;</option>
+                      <option value={900}>900&apos;</option>
+                    </select>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1439,13 +1549,17 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center print:flex print:flex-col print:gap-8">
               {/* Radar Chart */}
               <div className="print:w-full print:max-w-md print:mx-auto print:bg-slate-950 print:p-4 print:rounded-2xl">
-                {showCompareModal && compData?.rawEntities?.[0]?.details?.season && compData?.rawEntities?.[0]?.details?.competition && Object.keys(categoryMaxValues).length === 0 ? (
+                {showCompareModal && loadingCategoryMaxValues && Object.keys(categoryRanges).length === 0 ? (
                   <div className="flex h-[300px] flex-col items-center justify-center gap-2 text-slate-400">
                     <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     <p className="text-xs font-semibold tracking-wide">Ajustando límites de la categoría...</p>
                   </div>
                 ) : (
-                  <RadarChart labels={compData.labels} datasets={compData.datasets} />
+                  <RadarChart
+                    labels={compData.labels}
+                    datasets={compData.datasets}
+                    invertedKeys={compData.invertedMetrics}
+                  />
                 )}
               </div>
 
@@ -1483,17 +1597,20 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                           );
                         })}
 
-                        {compareWithAverage && explorerData?.averages && (
-                          <div className="flex items-center gap-1.5 flex-1">
-                            <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: "#94a3b8" }} />
-                            <span className="text-xs text-slate-500 truncate max-w-[120px] print:text-slate-400">Media Liga:</span>
-                            <span className="text-xs font-bold text-white">
-                              {explorerData.averages[mId] !== undefined
-                                ? (def.formatType === "percentage" ? `${explorerData.averages[mId]}%` : def.formatType === "duration" ? `${explorerData.averages[mId]}m` : explorerData.averages[mId])
-                                : "—"}
-                            </span>
-                          </div>
-                        )}
+                        {compareWithAverage && (leagueAverages || explorerData?.averages) && (() => {
+                          const avgVal = leagueAverages?.[mId] ?? explorerData?.averages?.[mId];
+                          return (
+                            <div className="flex items-center gap-1.5 flex-1">
+                              <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: "#94a3b8" }} />
+                              <span className="text-xs text-slate-500 truncate max-w-[120px] print:text-slate-400">Media Liga:</span>
+                              <span className="text-xs font-bold text-white font-mono">
+                                {avgVal !== undefined
+                                  ? (def.formatType === "percentage" ? `${avgVal}%` : def.formatType === "duration" ? `${avgVal}m` : avgVal)
+                                  : "—"}
+                              </span>
+                            </div>
+                          );
+                        })()}
 
                         {compareWithPlayerHistory && playerHistoryAverages && (
                           <div className="flex items-center gap-1.5 flex-1">

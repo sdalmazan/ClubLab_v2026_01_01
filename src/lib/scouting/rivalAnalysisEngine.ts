@@ -3,6 +3,8 @@
 // Motor de análisis en memoria para scouting del rival
 // ============================================================
 
+import { isPlayedMatch, isSameClubName } from "./teamUtils";
+
 export interface RivalAnalysisResult {
   rivalName: string;
   season: string;
@@ -86,14 +88,34 @@ export function calculateRivalAnalysis(
 ): RivalAnalysisResult {
   const cleanRivalName = rivalName.toLowerCase().trim();
 
-  // 1. Filtrar y ordenar partidos del rival
+  // 1. Filtrar y ordenar partidos disputados del rival
   const rivalMatches = matches
     .filter(
       (m) =>
-        m.home_team.toLowerCase().trim() === cleanRivalName ||
-        m.away_team.toLowerCase().trim() === cleanRivalName
+        isPlayedMatch(m) &&
+        (isSameClubName(m.home_team, rivalName) || isSameClubName(m.away_team, rivalName))
     )
     .sort((a, b) => a.matchday - b.matchday);
+
+  // Pre-index lineups and events by match_id (O(N) instead of O(N^2))
+  const lineupsByMatch = new Map<string, any[]>();
+  for (const l of lineups) {
+    let list = lineupsByMatch.get(l.match_id);
+    if (!list) {
+      list = [];
+      lineupsByMatch.set(l.match_id, list);
+    }
+    list.push(l);
+  }
+  const eventsByMatch = new Map<string, any[]>();
+  for (const e of events) {
+    let list = eventsByMatch.get(e.match_id);
+    if (!list) {
+      list = [];
+      eventsByMatch.set(e.match_id, list);
+    }
+    list.push(e);
+  }
 
   const totalMatches = rivalMatches.length;
 
@@ -104,17 +126,15 @@ export function calculateRivalAnalysis(
   let goalsAgainst = 0;
 
   for (const m of rivalMatches) {
-    const isHome = m.home_team.toLowerCase().trim() === cleanRivalName;
-    const tScore = isHome ? m.home_score : m.away_score;
-    const oScore = isHome ? m.away_score : m.home_score;
+    const isHome = isSameClubName(m.home_team, rivalName);
+    const tScore = Number(isHome ? m.home_score : m.away_score);
+    const oScore = Number(isHome ? m.away_score : m.home_score);
 
-    if (tScore !== null && oScore !== null) {
-      goalsFor += tScore;
-      goalsAgainst += oScore;
-      if (tScore > oScore) wins++;
-      else if (tScore < oScore) losses++;
-      else draws++;
-    }
+    goalsFor += tScore;
+    goalsAgainst += oScore;
+    if (tScore > oScore) wins++;
+    else if (tScore < oScore) losses++;
+    else draws++;
   }
   const points = wins * 3 + draws;
 
@@ -141,8 +161,8 @@ export function calculateRivalAnalysis(
     }
 
     // 2. Mirar en lineups de la base de datos de estadísticas
-    const lp = lineups.find(
-      (l) => l.match_id === matchId && l.team_name.toLowerCase().trim() === cleanRivalName && l.player_name === playerName
+    const lp = (lineupsByMatch.get(matchId) || []).find(
+      (l) => isSameClubName(l.team_name, rivalName) && l.player_name === playerName
     );
     if (lp?.position) {
       const posUpper = lp.position.toUpperCase();
@@ -167,13 +187,8 @@ export function calculateRivalAnalysis(
 
   // Obtener onces iniciales
   const startingXIs = rivalMatches.map((m) =>
-    lineups
-      .filter(
-        (l) =>
-          l.match_id === m.id &&
-          l.team_name.toLowerCase().trim() === cleanRivalName &&
-          l.is_starter
-      )
+    (lineupsByMatch.get(m.id) || [])
+      .filter((l) => isSameClubName(l.team_name, rivalName) && l.is_starter)
       .map((l) => l.player_name)
   );
 
@@ -220,8 +235,8 @@ export function calculateRivalAnalysis(
   const totalMinutesPossible = totalMatches * 90;
   const playerMinutes: Record<string, number> = {};
   for (const m of rivalMatches) {
-    const matchLineups = lineups.filter(
-      (l) => l.match_id === m.id && l.team_name.toLowerCase().trim() === cleanRivalName
+    const matchLineups = (lineupsByMatch.get(m.id) || []).filter((l) =>
+      isSameClubName(l.team_name, rivalName)
     );
     for (const l of matchLineups) {
       playerMinutes[l.player_name] = (playerMinutes[l.player_name] || 0) + (l.minutes_on || 0);
@@ -243,8 +258,8 @@ export function calculateRivalAnalysis(
   const FW_starts: Record<string, number> = {};
 
   for (const m of rivalMatches) {
-    const starters = lineups.filter(
-      (l) => l.match_id === m.id && l.team_name.toLowerCase().trim() === cleanRivalName && l.is_starter
+    const starters = (lineupsByMatch.get(m.id) || []).filter(
+      (l) => isSameClubName(l.team_name, rivalName) && l.is_starter
     );
 
     const cbs = starters.filter((s) => getPlayerPositionCategory(s.player_name, m.id) === "DF").map((s) => s.player_name);
@@ -289,11 +304,10 @@ export function calculateRivalAnalysis(
   const subInCounts: Record<string, number> = {};
 
   for (const m of rivalMatches) {
-    const subInEvents = events
+    const subInEvents = (eventsByMatch.get(m.id) || [])
       .filter(
         (e) =>
-          e.match_id === m.id &&
-          e.team_name.toLowerCase().trim() === cleanRivalName &&
+          isSameClubName(e.team_name, rivalName) &&
           e.event_type === "substitution_in"
       )
       .sort((a, b) => a.minute - b.minute);
@@ -316,23 +330,23 @@ export function calculateRivalAnalysis(
     .sort((a, b) => b.count - a.count)
     .slice(0, 5);
 
-  // Obtener cuerpo técnico del partido más reciente
+  // Obtener cuerpo técnico del partido más reciente (override -> stat_matches fallback)
   let staff: RivalAnalysisResult["coach"]["staff"] = null;
   if (rivalMatches.length > 0) {
     const latestMatch = rivalMatches[rivalMatches.length - 1];
-    const isHome = latestMatch.home_team.toLowerCase().trim() === cleanRivalName;
+    const isHome = isSameClubName(latestMatch.home_team, rivalName);
     const matchScouting = scoutingMatches[latestMatch.id];
-    
-    if (matchScouting) {
-      const parsedStaff = isHome ? matchScouting.local_staff : matchScouting.visitor_staff;
-      if (parsedStaff) {
-        staff = {
-          coach: parsedStaff.coach || null,
-          assistant: parsedStaff.assistant || null,
-          physio: parsedStaff.physio || null,
-          fitness_coach: parsedStaff.fitness_coach || null,
-        };
-      }
+    const parsedStaff = isHome
+      ? matchScouting?.local_staff ?? latestMatch.local_staff
+      : matchScouting?.visitor_staff ?? latestMatch.visitor_staff;
+
+    if (parsedStaff) {
+      staff = {
+        coach: parsedStaff.coach || null,
+        assistant: parsedStaff.assistant || null,
+        physio: parsedStaff.physio || null,
+        fitness_coach: parsedStaff.fitness_coach || null,
+      };
     }
   }
 
@@ -363,13 +377,11 @@ export function calculateRivalAnalysis(
   const clusterEventCounts = [0, 0, 0, 0, 0, 0];
 
   for (const m of rivalMatches) {
-    const isHome = m.home_team.toLowerCase().trim() === cleanRivalName;
-    const matchEvents = events
-      .filter((e) => e.match_id === m.id)
-      .sort((a, b) => {
-        if (a.minute !== b.minute) return a.minute - b.minute;
-        return a.extra_time - b.extra_time;
-      });
+    const isHome = isSameClubName(m.home_team, rivalName);
+    const matchEvents = [...(eventsByMatch.get(m.id) || [])].sort((a, b) => {
+      if (a.minute !== b.minute) return a.minute - b.minute;
+      return a.extra_time - b.extra_time;
+    });
 
     // 1. Clusters de goles y eventos de caos
     const goalEvents = matchEvents.filter((e) =>
@@ -494,10 +506,9 @@ export function calculateRivalAnalysis(
   let lanceCards = 0;
 
   for (const m of rivalMatches) {
-    const cardEvents = events.filter(
+    const cardEvents = (eventsByMatch.get(m.id) || []).filter(
       (e) =>
-        e.match_id === m.id &&
-        e.team_name.toLowerCase().trim() === cleanRivalName &&
+        isSameClubName(e.team_name, rivalName) &&
         ["yellow_card", "red_card", "yellow_red_card"].includes(e.event_type)
     );
 

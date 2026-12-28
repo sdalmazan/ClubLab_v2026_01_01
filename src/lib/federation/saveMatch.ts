@@ -16,9 +16,44 @@ import crypto from "crypto";
 
 function parseSpanishDate(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const m = raw.match(/(\d{2})[/-](\d{2})[/-](\d{4})/);
-  if (!m) return null;
-  return `${m[3]}-${m[2]}-${m[1]}`;
+  const trimmed = raw.trim();
+  // Already ISO YYYY-MM-DD (output from parseMatchPdf.ts)
+  const iso = trimmed.match(/^(\d{4})[-/](\d{2})[-/](\d{2})/);
+  if (iso) {
+    return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  }
+  // Spanish DD/MM/YYYY or DD-MM-YYYY
+  const es = trimmed.match(/(\d{2})[/-](\d{2})[/-](\d{4})/);
+  if (es) {
+    return `${es[3]}-${es[2]}-${es[1]}`;
+  }
+  return null;
+}
+
+/**
+ * Pure in-memory score lookup at a given minute from parsed goals.
+ * Eliminates ~72 N+1 DB queries to stat_score_timeline per match.
+ */
+function computeScoreAtMinute(
+  goals: ParsedGoal[],
+  minute: number
+): { home: number; away: number } {
+  const sorted = [...goals].sort((a, b) => {
+    if (a.minute !== b.minute) return a.minute - b.minute;
+    return a.extra_time - b.extra_time;
+  });
+
+  let home = 0;
+  let away = 0;
+  for (const g of sorted) {
+    if (g.minute + g.extra_time <= minute) {
+      home = g.score_home_after;
+      away = g.score_away_after;
+    } else {
+      break;
+    }
+  }
+  return { home, away };
 }
 
 function hashText(text: string): string {
@@ -105,25 +140,6 @@ async function saveScoreTimeline(
   if (error) throw new Error(`Error guardando score_timeline: ${error.message}`);
 }
 
-// ── Obtener marcador en un minuto concreto ────────────────────
-
-async function getScoreAtMinute(
-  matchId: string,
-  minute: number,
-  supabase: SupabaseClient
-): Promise<{ home: number; away: number }> {
-  const { data } = await supabase
-    .from("stat_score_timeline")
-    .select("home_score, away_score")
-    .eq("match_id", matchId)
-    .lte("minute", minute)
-    .order("minute", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  return { home: data?.home_score ?? 0, away: data?.away_score ?? 0 };
-}
-
 // ── Guardar alineaciones ─────────────────────────────────────
 
 async function saveLineups(
@@ -135,6 +151,8 @@ async function saveLineups(
     ...parsed.local_players.map((p) => ({ ...p, team: parsed.local_team! })),
     ...parsed.visitor_players.map((p) => ({ ...p, team: parsed.visitor_team! })),
   ];
+
+  const rows: any[] = [];
 
   for (const player of allPlayers) {
     const teamSide = player.team === parsed.local_team ? "local" : "visitor";
@@ -177,30 +195,31 @@ async function saveLineups(
       (c) =>
         c.team === teamSide &&
         (c.type === "roja" || c.type === "doble amarilla") &&
-        c.player_name.toLowerCase().includes(player.name.split(" ")[0].toLowerCase())
+        matchPlayerName(player.name, c.player_name)
     );
     if (redCard && redCard.minute < subOutMin) {
       subOutMin = redCard.minute + redCard.extra_time;
     }
 
-    const { error } = await supabase.from("stat_lineups").upsert(
-      {
-        match_id: matchId,
-        team_name: player.team,
-        player_name: player.name,
-        shirt_number: player.number,
-        is_starter: player.is_starter,
-        substituted_in_min: subInMin,
-        substituted_out_min: subOutMin,
-      },
-      { onConflict: "match_id,team_name,player_name" }
-    );
+    rows.push({
+      match_id: matchId,
+      team_name: player.team,
+      player_name: player.name,
+      shirt_number: player.number,
+      is_starter: player.is_starter,
+      substituted_in_min: subInMin,
+      substituted_out_min: subOutMin,
+    });
+  }
 
-    if (error) {
-      throw new Error(
-        `Error guardando alineación de ${player.name} (${player.team}): ${error.message}`
-      );
-    }
+  if (rows.length === 0) return;
+
+  const { error } = await supabase
+    .from("stat_lineups")
+    .upsert(rows, { onConflict: "match_id,team_name,player_name" });
+
+  if (error) {
+    throw new Error(`Error guardando alineaciones (bulk): ${error.message}`);
   }
 }
 
@@ -276,150 +295,19 @@ async function saveEvents(
     });
   }
 
+  // Idempotent replace: delete existing events for this match before bulk insert
+  const { error: delError } = await supabase
+    .from("stat_events")
+    .delete()
+    .eq("match_id", matchId);
+  if (delError) {
+    throw new Error(`Error limpiando eventos previos: ${delError.message}`);
+  }
+
   if (rows.length === 0) return;
 
   const { error } = await supabase.from("stat_events").insert(rows);
   if (error) throw new Error(`Error guardando eventos: ${error.message}`);
-}
-
-// ── Calcular influencia de jugadores ─────────────────────────
-
-async function savePlayerInfluence(
-  matchId: string,
-  parsed: ParsedMatchReport,
-  supabase: SupabaseClient
-): Promise<void> {
-  // Obtener lineups guardados (necesitamos sus IDs)
-  const { data: lineups, error: lineupError } = await supabase
-    .from("stat_lineups")
-    .select("*")
-    .eq("match_id", matchId);
-
-  if (lineupError) throw new Error(`Error cargando lineups para influencia: ${lineupError.message}`);
-  if (!lineups || lineups.length === 0) return;
-
-  const rows: any[] = [];
-
-  for (const lineup of lineups) {
-    const isHome    = lineup.team_name === parsed.local_team;
-    const teamScore = isHome ? parsed.goals_local    : parsed.goals_visitor;
-    const oppScore  = isHome ? parsed.goals_visitor  : parsed.goals_local;
-    const result    = teamScore > oppScore ? "win" : teamScore < oppScore ? "loss" : "draw";
-
-    const inMin  = lineup.substituted_in_min  as number;
-    const outMin = lineup.substituted_out_min as number;
-
-    // Marcador cuando el jugador entró
-    const scoreAtEntry = await getScoreAtMinute(matchId, inMin, supabase);
-    const scoreAtExit  = await getScoreAtMinute(matchId, outMin, supabase);
-
-    // Goles a favor mientras estaba en campo
-    const goalsForOn = parsed.goals.filter(
-      (g) =>
-        (g.team === "local") === isHome &&
-        g.type !== "own_goal" &&
-        g.minute + g.extra_time >= inMin &&
-        g.minute + g.extra_time < outMin
-    ).length;
-
-    // Goles en contra mientras estaba en campo
-    const goalsAgainstOn = parsed.goals.filter(
-      (g) =>
-        ((g.team === "local") !== isHome && g.type !== "own_goal") ||
-        ((g.team === "local") === isHome && g.type === "own_goal")
-    ).filter(
-      (g) =>
-        g.minute + g.extra_time >= inMin &&
-        g.minute + g.extra_time < outMin
-    ).length;
-
-    // Goles a favor mientras NO estaba en campo
-    const goalsForOff = parsed.goals.filter(
-      (g) =>
-        (g.team === "local") === isHome &&
-        g.type !== "own_goal" &&
-        (g.minute + g.extra_time < inMin || g.minute + g.extra_time >= outMin)
-    ).length;
-
-    // Goles en contra mientras NO estaba en campo
-    const goalsAgainstOff = parsed.goals.filter(
-      (g) =>
-        ((g.team === "local") !== isHome && g.type !== "own_goal") ||
-        ((g.team === "local") === isHome && g.type === "own_goal")
-    ).filter(
-      (g) =>
-        g.minute + g.extra_time < inMin || g.minute + g.extra_time >= outMin
-    ).length;
-
-    // Goles propios del jugador
-    const goalsScored = parsed.goals.filter(
-      (g) =>
-        g.type === "normal" &&
-        g.player_name.toLowerCase().includes(lineup.player_name.split(" ")[0].toLowerCase()) &&
-        (g.team === "local") === isHome
-    ).length;
-
-    const ownGoals = parsed.goals.filter(
-      (g) =>
-        g.type === "own_goal" &&
-        g.player_name.toLowerCase().includes(lineup.player_name.split(" ")[0].toLowerCase())
-    ).length;
-
-    const penaltiesScored = parsed.goals.filter(
-      (g) =>
-        g.type === "penalty" &&
-        g.player_name.toLowerCase().includes(lineup.player_name.split(" ")[0].toLowerCase()) &&
-        (g.team === "local") === isHome
-    ).length;
-
-    // Tarjetas
-    const yellowCards = parsed.cards.filter(
-      (c) =>
-        c.type === "amarilla" &&
-        c.player_name.toLowerCase().includes(lineup.player_name.split(" ")[0].toLowerCase())
-    ).length;
-
-    const redCards = parsed.cards.filter(
-      (c) =>
-        (c.type === "roja" || c.type === "doble amarilla") &&
-        c.player_name.toLowerCase().includes(lineup.player_name.split(" ")[0].toLowerCase())
-    ).length;
-
-    rows.push({
-      match_id: matchId,
-      lineup_id: lineup.id,
-      player_name: lineup.player_name,
-      main_db_player_id: lineup.main_db_player_id ?? null,
-      team_name: lineup.team_name,
-      season: parsed.jornada ? `${parsed.jornada}` : null, // se sobreescribirá abajo
-      is_starter: lineup.is_starter,
-      minutes_on: Math.max(0, outMin - inMin),
-      substituted_in_min: inMin,
-      substituted_out_min: outMin,
-      score_home_at_entry: scoreAtEntry.home,
-      score_away_at_entry: scoreAtEntry.away,
-      score_home_at_exit: scoreAtExit.home,
-      score_away_at_exit: scoreAtExit.away,
-      goals_for_while_on: goalsForOn,
-      goals_against_while_on: goalsAgainstOn,
-      goals_for_while_off: goalsForOff,
-      goals_against_while_off: goalsAgainstOff,
-      goals_scored: goalsScored,
-      own_goals: ownGoals,
-      penalties_scored: penaltiesScored,
-      yellow_cards: yellowCards,
-      red_cards: redCards,
-      team_result: result,
-      team_goals_scored: teamScore,
-      team_goals_conceded: oppScore,
-    });
-  }
-
-  const { error } = await supabase
-    .from("stat_player_match_influence")
-    .upsert(rows, { onConflict: "match_id,lineup_id" });
-
-  if (error) throw new Error(`Error guardando influencia: ${error.message}`);
 }
 
 // ── Rollback ─────────────────────────────────────────────────
@@ -533,8 +421,8 @@ async function savePlayerInfluenceWithSeason(
     const inMin  = lineup.substituted_in_min  as number;
     const outMin = lineup.substituted_out_min as number;
 
-    const scoreAtEntry = await getScoreAtMinute(matchId, inMin, supabase);
-    const scoreAtExit  = await getScoreAtMinute(matchId, outMin, supabase);
+    const scoreAtEntry = computeScoreAtMinute(parsed.goals, inMin);
+    const scoreAtExit  = computeScoreAtMinute(parsed.goals, outMin);
 
     const goalsForOn = parsed.goals.filter(
       (g) =>
