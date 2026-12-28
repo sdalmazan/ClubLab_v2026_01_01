@@ -27,9 +27,9 @@ async function main() {
   const { runFederationScraperCore } = await import("../src/lib/federation/scraper");
   const { getSeasonConfig } = await import("../src/lib/federation/config");
 
-  // Resolver temporadas a procesar
+  // Resolver temporadas a procesar (por defecto la temporada en curso 2026/2027)
   const singleSeason = getArgValue("season");
-  const seasonsToProcess = singleSeason ? [singleSeason] : ["2025/2026", "2024/2025"];
+  const seasonsToProcess = singleSeason ? [singleSeason] : ["2026/2027"];
   
   // Resolver delay
   const delayVal = getArgValue("delay");

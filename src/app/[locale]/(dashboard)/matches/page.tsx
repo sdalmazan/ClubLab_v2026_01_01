@@ -27,6 +27,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClipExplorer } from "./ClipExplorer";
+import { TeamPerformancePanel } from "@/components/matches/TeamPerformancePanel";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { formatToDDMMAAAA } from "@/lib/utils";
@@ -67,8 +68,10 @@ export default function MatchesPage() {
   const [search, setSearch] = useState("");
   const [matchdayFilter, setMatchdayFilter] = useState("all");
 
-  // Tab control: "squad" (Partidos propios) vs "stats" (Ranking Plantilla) vs "rival" (Análisis de rival) vs "standings" (Calendario y Clasificación)
-  const [activeTab, setActiveTab] = useState<"squad" | "stats" | "rival" | "standings" | "clips">("squad");
+  // Tab control: "squad" (Partidos propios) vs "performance" (Rendimiento) vs "stats" (Ranking Plantilla) vs "rival" (Análisis de rival) vs "standings" (Calendario y Clasificación) vs "clips" (Cortes)
+  const [activeTab, setActiveTab] = useState<"squad" | "performance" | "stats" | "rival" | "standings" | "clips">("squad");
+  const [syncingCalendar, setSyncingCalendar] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [selectedRival, setSelectedRival] = useState("");
 
   // Standings and matchday navigation state
@@ -576,8 +579,39 @@ export default function MatchesPage() {
           </div>
         </div>
 
-        {/* Season Selector */}
-        <div className="flex items-center gap-2">
+        {/* Season Selector + Calendar Sync */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncingCalendar}
+            onClick={async () => {
+              setSyncingCalendar(true);
+              setSyncFeedback(null);
+              try {
+                const res = await fetch("/api/scouting/sync-calendar", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ season }),
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (res.ok) {
+                  setSyncFeedback(
+                    `Calendario sincronizado: ${payload.created ?? 0} creados · ${payload.updated ?? 0} actualizados`
+                  );
+                } else {
+                  setSyncFeedback(payload?.error || "Error al sincronizar calendario");
+                }
+              } catch {
+                setSyncFeedback("Error de red al sincronizar calendario");
+              } finally {
+                setSyncingCalendar(false);
+                setTimeout(() => setSyncFeedback(null), 6000);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 hover:bg-primary/20 px-3 py-2 text-[11px] font-mono font-bold uppercase tracking-wider text-primary transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            {syncingCalendar ? "Sincronizando..." : "Sincronizar Calendario"}
+          </button>
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Temporada:</span>
           <Select value={season} onValueChange={(val) => setSeason(val ?? season)}>
             <SelectTrigger className="w-48">
@@ -593,6 +627,12 @@ export default function MatchesPage() {
           </Select>
         </div>
       </div>
+
+      {syncFeedback && (
+        <div className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-xs font-mono text-primary">
+          {syncFeedback}
+        </div>
+      )}
 
       {/* ── PRE-MATCH BRIEFING HERO CARD (REAL UPCOMING FIXTURE) ── */}
       {(() => {
@@ -770,15 +810,33 @@ export default function MatchesPage() {
             setActiveTab("clips");
           }}
           className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
-            activeTab === "clips" ? "text-indigo-400 font-extrabold" : "text-slate-500 hover:text-slate-300"
+            activeTab === "clips" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
           }`}
         >
-          🎬 Historial de Cortes
+          Historial de Cortes
           {activeTab === "clips" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500 rounded-full" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+          )}
+        </button>
+        <button
+          onClick={() => {
+            setActiveTab("performance");
+          }}
+          className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
+            activeTab === "performance" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
+          }`}
+        >
+          Rendimiento del Club
+          {activeTab === "performance" && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
           )}
         </button>
       </div>
+
+      {/* TEAM PERFORMANCE PANEL */}
+      {activeTab === "performance" && (
+        <TeamPerformancePanel season={season} onSelectSeason={(s) => setSeason(s)} />
+      )}
 
       {/* CLIPS EXPLORER PANEL */}
       {activeTab === "clips" && (

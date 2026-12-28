@@ -105,10 +105,10 @@ export async function runFederationScraperCore(
 
   console.log(`Iniciando scraper para la temporada ${config.season}...`);
 
-  // 1. Partidos ya importados
+  // 1. Partidos ya importados con resultado oficial (los fixtures -1/-1 del calendario NO se omiten)
   const { data: existingMatches, error: existingMatchesError } = await supabase
     .from("stat_matches")
-    .select("federation_id")
+    .select("federation_id, home_score, away_score")
     .eq("season", config.season)
     .eq("competition", config.competitionName);
 
@@ -116,9 +116,19 @@ export async function runFederationScraperCore(
     throw new Error(`No se pudieron consultar los partidos existentes: ${existingMatchesError.message}`);
   }
 
-  const scrapedIds = new Set((existingMatches ?? []).map((m: any) => String(m.federation_id)));
+  const scrapedIds = new Set(
+    (existingMatches ?? [])
+      .filter(
+        (m: any) =>
+          m.home_score !== null &&
+          m.away_score !== null &&
+          Number(m.home_score) >= 0 &&
+          Number(m.away_score) >= 0
+      )
+      .map((m: any) => String(m.federation_id))
+  );
   summary.matchesExisting = scrapedIds.size;
-  console.log(`Detectados ${scrapedIds.size} partidos ya importados en la base de datos.`);
+  console.log(`Detectados ${scrapedIds.size} partidos ya disputados e importados en la base de datos.`);
 
   let targetMatchdays: number[] = [];
 
@@ -428,6 +438,17 @@ export async function runFederationScraperCore(
     }
   } catch (postErr: any) {
     console.error("  - [Post-Process] Error en recuperación de entrenadores:", postErr.message || postErr);
+  }
+
+  // Sincronización automática hacia el calendario de los equipos activos en Main DB
+  if (summary.matchesInserted > 0) {
+    try {
+      const { syncAllActiveTeamsCalendar } = await import("../scouting/calendarSync");
+      const syncRes = await syncAllActiveTeamsCalendar(config.season);
+      console.log(`  - [Calendar Sync] Sincronizados ${syncRes.teamsSynced} equipos (${syncRes.created} creados, ${syncRes.updated} actualizados).`);
+    } catch (syncErr: any) {
+      console.warn("  - [Calendar Sync] Omitido o falló:", syncErr?.message || syncErr);
+    }
   }
 
   return summary;

@@ -11,7 +11,8 @@ import {
   ChevronLeft,
   Search,
   History,
-  AlertCircle
+  AlertCircle,
+  Star,
 } from "lucide-react";
 import {
   exploreAction,
@@ -114,6 +115,140 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
   const [loadingCategoryMaxValues, setLoadingCategoryMaxValues] = useState(false);
   const [compareMode, setCompareMode] = useState<"totals" | "per90">("totals");
   const [compareMinMinutes, setCompareMinMinutes] = useState<number>(270);
+  const [shortlistItems, setShortlistItems] = useState<any[]>([]);
+  const [showShortlistOnly, setShowShortlistOnly] = useState(false);
+
+  // Load persisted scouting shortlist for the active organization
+  useEffect(() => {
+    let cancelled = false;
+    async function loadShortlist() {
+      try {
+        const res = await fetch("/api/scouting/shortlist");
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (!cancelled && Array.isArray(payload?.items)) {
+          setShortlistItems(payload.items);
+        }
+      } catch (err) {
+        console.warn("Could not load scouting shortlist:", err);
+      }
+    }
+    if (organizationId) loadShortlist();
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId]);
+
+  const shortlistedKeys = useMemo(() => {
+    const s = new Set<string>();
+    for (const item of shortlistItems) {
+      if (item?.player_name && item?.season) {
+        s.add(`${String(item.player_name).toLowerCase().trim()}|${String(item.season)}`);
+      }
+    }
+    return s;
+  }, [shortlistItems]);
+
+  const handleToggleShortlist = async (row: ExplorerRow) => {
+    const seasonVal = String(row.details?.season || activeSeasonName || "2025/2026");
+    const key = `${row.name.toLowerCase().trim()}|${seasonVal}`;
+    const alreadySaved = shortlistedKeys.has(key);
+
+    try {
+      if (alreadySaved) {
+        const res = await fetch(
+          `/api/scouting/shortlist?player_name=${encodeURIComponent(row.name)}&season=${encodeURIComponent(seasonVal)}`,
+          { method: "DELETE" }
+        );
+        if (res.ok) {
+          setShortlistItems((prev) =>
+            prev.filter(
+              (it) =>
+                !(
+                  String(it.player_name).toLowerCase().trim() === row.name.toLowerCase().trim() &&
+                  String(it.season) === seasonVal
+                )
+            )
+          );
+        }
+      } else {
+        const res = await fetch("/api/scouting/shortlist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            player_name: row.name,
+            team_name: row.details?.team_name || null,
+            season: seasonVal,
+            competition: row.details?.competition || null,
+            position: row.details?.position || null,
+            priority: "medium",
+          }),
+        });
+        if (res.ok) {
+          const payload = await res.json();
+          if (payload?.item) {
+            setShortlistItems((prev) => [payload.item, ...prev]);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Error updating shortlist:", err);
+    }
+  };
+
+  const applyScoutingPreset = (
+    presetId: "scorers" | "impact" | "revulsive" | "defense" | "ironmen"
+  ) => {
+    setShowShortlistOnly(false);
+    const keepBase = filters.rules.filter(
+      (r: any) => !r.rules && (r.field === "season" || r.field === "competition")
+    );
+    let extraRules: any[] = [];
+    let nextSort = "impact";
+    let nextOrder: "asc" | "desc" = "desc";
+
+    if (presetId === "scorers") {
+      extraRules = [
+        { field: "goals90", operator: "gte", value: 0.4 },
+        { field: "minutes", operator: "gte", value: 360 },
+      ];
+      nextSort = "goals90";
+    } else if (presetId === "impact") {
+      extraRules = [
+        { field: "impact", operator: "gte", value: 4 },
+        { field: "minutes", operator: "gte", value: 360 },
+      ];
+      nextSort = "impact";
+    } else if (presetId === "revulsive") {
+      extraRules = [{ field: "revulsiveImpact", operator: "gt", value: 0 }];
+      nextSort = "revulsiveImpact";
+    } else if (presetId === "defense") {
+      extraRules = [
+        { field: "cleanSheetRatio", operator: "gte", value: 40 },
+        { field: "minutes", operator: "gte", value: 360 },
+      ];
+      nextSort = "goalsConceded90";
+      nextOrder = "asc";
+    } else if (presetId === "ironmen") {
+      extraRules = [{ field: "minutes", operator: "gte", value: 1000 }];
+      nextSort = "minutes";
+    }
+
+    setPage(1);
+    setFilters({ condition: "AND", rules: [...keepBase, ...extraRules] });
+    setSortBy(nextSort);
+    setSortOrder(nextOrder);
+  };
+
+  const switchToFallbackSeason = (targetSeason: string) => {
+    setShowShortlistOnly(false);
+    const otherRules = filters.rules.filter((r: any) => r.field !== "season");
+    setPage(1);
+    setFilters({
+      condition: "AND",
+      rules: [{ field: "season", operator: "eq", value: targetSeason }, ...otherRules],
+    });
+  };
 
   // Stable primitive keys so effects never loop on newly allocated array references
   const selectedIdsKey = selectedRowIds.join(",");
@@ -1118,10 +1253,111 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                 </div>
               )}
 
+              {/* Scouting quick-discovery presets */}
+              {entityType === "player" && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3 no-print">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 mr-1">
+                    Filtros rápidos:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => applyScoutingPreset("scorers")}
+                    className="rounded-lg border border-slate-800 bg-slate-900 hover:border-primary/50 hover:text-white px-2.5 py-1 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer"
+                  >
+                    Goleadores top
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyScoutingPreset("impact")}
+                    className="rounded-lg border border-slate-800 bg-slate-900 hover:border-primary/50 hover:text-white px-2.5 py-1 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer"
+                  >
+                    Impacto +/-
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyScoutingPreset("revulsive")}
+                    className="rounded-lg border border-slate-800 bg-slate-900 hover:border-primary/50 hover:text-white px-2.5 py-1 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer"
+                  >
+                    Revulsivos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyScoutingPreset("defense")}
+                    className="rounded-lg border border-slate-800 bg-slate-900 hover:border-primary/50 hover:text-white px-2.5 py-1 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer"
+                  >
+                    Muro defensivo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyScoutingPreset("ironmen")}
+                    className="rounded-lg border border-slate-800 bg-slate-900 hover:border-primary/50 hover:text-white px-2.5 py-1 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer"
+                  >
+                    Indiscutibles
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowShortlistOnly((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                      showShortlistOnly
+                        ? "border-amber-400/60 bg-amber-500/15 text-amber-300"
+                        : "border-slate-800 bg-slate-900 text-slate-300 hover:border-amber-400/40"
+                    }`}
+                  >
+                    <Star className="h-3 w-3 fill-current" />
+                    En Cartera ({shortlistItems.length})
+                  </button>
+                  {showShortlistOnly && shortlistItems.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const matched = (explorerData?.rows || []).filter((r) =>
+                          shortlistedKeys.has(
+                            `${r.name.toLowerCase().trim()}|${String(r.details?.season || "")}`
+                          )
+                        );
+                        if (matched.length >= 2) {
+                          setIsComparisonMode(true);
+                          setSelectedRowIds(matched.slice(0, 4).map((r) => r.id));
+                          setManualComparePosition(null);
+                          setShowCompareModal(true);
+                        }
+                      }}
+                      className="rounded-lg border border-primary/40 bg-primary/10 hover:bg-primary/20 px-2.5 py-1 text-[11px] font-mono font-bold text-primary transition-colors cursor-pointer"
+                    >
+                      Comparar Cartera
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Helpful fallback banner when active season has 0 played stats yet */}
+              {entityType === "player" && !loading && (explorerData?.totalCount || 0) === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-xs text-amber-200 no-print">
+                  <span>
+                    La temporada seleccionada aún no tiene actas jugadas cargadas en estadísticas federativas.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => switchToFallbackSeason("2025/2026")}
+                    className="rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 font-mono text-[11px] font-bold uppercase text-amber-200 transition-colors cursor-pointer shrink-0"
+                  >
+                    Ver temporada 2025/2026 →
+                  </button>
+                </div>
+              )}
+
               <MetricsGrid
 
                 entityType={entityType}
-                rows={explorerData?.rows || []}
+                rows={
+                  showShortlistOnly && entityType === "player"
+                    ? (explorerData?.rows || []).filter((r) =>
+                        shortlistedKeys.has(
+                          `${r.name.toLowerCase().trim()}|${String(r.details?.season || "")}`
+                        )
+                      )
+                    : explorerData?.rows || []
+                }
                 averages={explorerData?.averages || {}}
                 selectedMetrics={selectedMetrics}
                 selectedRowIds={selectedRowIds}
@@ -1141,6 +1377,8 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                 onShiftMetric={handleShiftMetric}
                 clubName={clubName}
                 isComparisonMode={isComparisonMode}
+                shortlistedKeys={shortlistedKeys}
+                onToggleShortlist={handleToggleShortlist}
               />
 
               {/* Pagination footer */}

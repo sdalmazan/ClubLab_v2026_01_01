@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from "react";
-import { ArrowUpDown, ArrowUp, ArrowDown, User, Shield, Trophy, Activity } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, User, Shield, Trophy, Activity, Star } from "lucide-react";
 import { ExplorerRow, EntityType } from "@/features/analysis/types";
 import { MetricRegistry } from "@/features/analysis/registry/metrics";
 
@@ -18,6 +18,8 @@ interface MetricsGridProps {
   onShiftMetric?: (metricId: string, direction: "left" | "right") => void;
   clubName?: string;
   isComparisonMode?: boolean;
+  shortlistedKeys?: Set<string>;
+  onToggleShortlist?: (row: ExplorerRow) => void;
 }
 
 /**
@@ -40,6 +42,8 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
   onShiftMetric,
   clubName,
   isComparisonMode = false,
+  shortlistedKeys,
+  onToggleShortlist,
 }) => {
   const topScrollRef = useRef<HTMLDivElement>(null);
   const bottomScrollRef = useRef<HTMLDivElement>(null);
@@ -123,7 +127,7 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
       )}
 
       {/* 2. Sticky Table Container */}
-      <div className="w-full overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/80 shadow-2xl backdrop-blur-xl">
+      <div className="w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
         <div
           ref={bottomScrollRef}
           onScroll={handleBottomScroll}
@@ -279,8 +283,29 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
                       } ${
                         isScrolled ? "shadow-[4px_0_8px_rgba(0,0,0,0.5)]" : ""
                       }`}>
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/40">
+                        <div className="flex items-center gap-2.5">
+                          {entityType === "player" && onToggleShortlist && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleShortlist(row);
+                              }}
+                              title="Añadir o quitar de cartera de seguimiento"
+                              className="p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Star
+                                className={`h-3.5 w-3.5 ${
+                                  shortlistedKeys?.has(
+                                    `${row.name.toLowerCase().trim()}|${String(row.details?.season || "")}`
+                                  )
+                                    ? "fill-amber-400 text-amber-400"
+                                    : "text-slate-600 hover:text-amber-300"
+                                }`}
+                              />
+                            </button>
+                          )}
+                          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/40 shrink-0">
                             {getEntityIcon()}
                           </div>
                           <div className="flex flex-col max-w-[160px]">

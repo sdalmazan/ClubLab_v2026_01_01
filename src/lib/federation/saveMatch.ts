@@ -337,39 +337,83 @@ export async function saveMatchTransactional(
 ): Promise<string> {
   const matchDate = parseSpanishDate(parsed.date);
 
-  // 1. Insertar partido
-  const { data: insertedMatch, error: matchError } = await supabase
-    .from("stat_matches")
-    .insert({
-      federation_id: codActa,
-      competition: competitionName,
-      competition_code: competitionCode ?? null,
-      group_code: groupCode ?? null,
-      season,
-      matchday: jornada,
-      match_date: matchDate,
-      venue: parsed.campo ?? null,
-      home_team: parsed.local_team!,
-      away_team: parsed.visitor_team!,
-      home_score: parsed.goals_local,
-      away_score: parsed.goals_visitor,
-      home_score_ht: parsed.goals_local_ht ?? null,
-      away_score_ht: parsed.goals_visitor_ht ?? null,
-      matchday_url: matchdayUrl ?? null,
-      raw_text_hash: rawText ? hashText(rawText) : null,
-      local_staff: parsed.local_staff ?? null,
-      visitor_staff: parsed.visitor_staff ?? null,
-    })
-    .select("id")
-    .single();
+  // 1. Reutilizar UUID existente si ya existe el fixture (por federation_id o por temporada/competición/jornada/equipos)
+  let existingMatchId: string | null = null;
+  let wasExisting = false;
 
-  if (matchError || !insertedMatch) {
-    throw new Error(
-      `No se pudo insertar el partido ${codActa}: ${matchError?.message ?? "sin respuesta"}`
-    );
+  const { data: byFedId } = await supabase
+    .from("stat_matches")
+    .select("id")
+    .eq("federation_id", codActa)
+    .maybeSingle();
+
+  if (byFedId?.id) {
+    existingMatchId = byFedId.id;
+    wasExisting = true;
+  } else {
+    const { data: byFixture } = await supabase
+      .from("stat_matches")
+      .select("id")
+      .eq("season", season)
+      .eq("competition", competitionName)
+      .eq("matchday", jornada)
+      .eq("home_team", parsed.local_team!)
+      .eq("away_team", parsed.visitor_team!)
+      .maybeSingle();
+
+    if (byFixture?.id) {
+      existingMatchId = byFixture.id;
+      wasExisting = true;
+    }
   }
 
-  const matchId = insertedMatch.id;
+  const matchPayload = {
+    federation_id: codActa,
+    competition: competitionName,
+    competition_code: competitionCode ?? null,
+    group_code: groupCode ?? null,
+    season,
+    matchday: jornada,
+    match_date: matchDate,
+    venue: parsed.campo ?? null,
+    home_team: parsed.local_team!,
+    away_team: parsed.visitor_team!,
+    home_score: parsed.goals_local,
+    away_score: parsed.goals_visitor,
+    home_score_ht: parsed.goals_local_ht ?? null,
+    away_score_ht: parsed.goals_visitor_ht ?? null,
+    matchday_url: matchdayUrl ?? null,
+    raw_text_hash: rawText ? hashText(rawText) : null,
+    local_staff: parsed.local_staff ?? null,
+    visitor_staff: parsed.visitor_staff ?? null,
+    scraped_at: new Date().toISOString(),
+  };
+
+  let matchId: string;
+  if (existingMatchId) {
+    const { error: updErr } = await supabase
+      .from("stat_matches")
+      .update(matchPayload)
+      .eq("id", existingMatchId);
+
+    if (updErr) {
+      throw new Error(`No se pudo actualizar el partido ${codActa}: ${updErr.message}`);
+    }
+    matchId = existingMatchId;
+  } else {
+    const { data: insertedMatch, error: matchError } = await supabase
+      .from("stat_matches")
+      .insert(matchPayload)
+      .select("id")
+      .single();
+
+    if (matchError || !insertedMatch) {
+      throw new Error(
+        `No se pudo insertar el partido ${codActa}: ${matchError?.message ?? "sin respuesta"}`
+      );
+    }
+    matchId = insertedMatch.id;
+  }
 
   try {
     // 2. Alineaciones
@@ -382,14 +426,21 @@ export async function saveMatchTransactional(
     const maxMinute = Math.max(90, ...parsed.goals.map((g) => g.minute + g.extra_time));
     await saveScoreTimeline(matchId, parsed.goals, maxMinute, supabase);
 
-    // 5. Influencia por jugador (actualizar season en los rows)
-    // Necesitamos el season para la influencia — lo pasamos via una pequeña patch
+    // 5. Influencia por jugador
     await savePlayerInfluenceWithSeason(matchId, parsed, season, matchDate, supabase);
 
     return matchId;
   } catch (err) {
     console.error(`  ✗ Partido ${codActa} incompleto. Revirtiendo...`);
-    await rollbackMatch(matchId, supabase);
+    if (wasExisting) {
+      // Preservar la fila stat_matches preexistente (enlaces de calendario/vídeo/overrides)
+      await supabase.from("stat_player_match_influence").delete().eq("match_id", matchId);
+      await supabase.from("stat_score_timeline").delete().eq("match_id", matchId);
+      await supabase.from("stat_events").delete().eq("match_id", matchId);
+      await supabase.from("stat_lineups").delete().eq("match_id", matchId);
+    } else {
+      await rollbackMatch(matchId, supabase);
+    }
     throw err;
   }
 }

@@ -68,7 +68,7 @@ export const BenchmarkingCard: React.FC<BenchmarkingCardProps> = ({
   });
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-950/80 p-5 shadow-2xl backdrop-blur-xl">
+    <div className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-950 p-5">
       <div className="flex items-center gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 border border-emerald-500/20">
           <Trophy className="h-4.5 w-4.5 text-emerald-400" />
