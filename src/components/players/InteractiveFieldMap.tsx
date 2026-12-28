@@ -185,7 +185,7 @@ export function InteractiveFieldMap({ players = [], organizationSettings }: Inte
       const baseHeaderY = pageHeight - topMargin;
       
       // Line 1: Club Name (SD Almazán)
-      page.drawText(organizationSettings?.club_name || "SD Almazán", {
+      page.drawText(organizationSettings?.club_name || "ClubLab", {
         x: textX,
         y: baseHeaderY - 10,
         size: 14,
@@ -281,7 +281,7 @@ export function InteractiveFieldMap({ players = [], organizationSettings }: Inte
                 {/* Download Button */}
                 <a
                   href={pdfUrl}
-                  download={`Campograma_${organizationSettings?.club_name || "SD_Almazan"}_${formation}.pdf`}
+                  download={`Campograma_${organizationSettings?.club_name || "ClubLab"}_${formation}.pdf`}
                   className="flex items-center gap-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 text-xs font-bold transition-all cursor-pointer"
                 >
                   Descargar PDF
@@ -418,7 +418,7 @@ export function InteractiveFieldMap({ players = [], organizationSettings }: Inte
       <div className="hidden print:flex items-center justify-between border-b border-slate-200 pb-4 mb-6 w-full">
         <div>
           <h1 className="text-2xl font-black text-slate-900 leading-tight">
-            Campograma {organizationSettings?.club_name || "SD Almazán"}
+            Campograma {organizationSettings?.club_name || "ClubLab"}
           </h1>
           <p className="text-sm text-slate-500 font-bold mt-1">
             Temporada {activeSeasonName || "2026/2027"}

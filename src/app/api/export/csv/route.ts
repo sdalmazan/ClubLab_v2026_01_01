@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 const STAFF_ROLES = new Set([
   "super_admin",
@@ -16,7 +15,9 @@ const STAFF_ROLES = new Set([
 
 export async function GET(request: Request) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -27,9 +28,7 @@ export async function GET(request: Request) {
     const type = searchParams.get("type") || "master";
     const teamId = searchParams.get("teamId");
 
-    const adminSupabase = createAdminClient();
-
-    const { data: orgRole } = await adminSupabase
+    const { data: orgRole } = await supabase
       .from("user_organization_roles")
       .select("organization_id, role")
       .eq("user_id", user.id)
@@ -41,23 +40,66 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Fetch Players strictly scoped to caller's organization
-    let pQuery = adminSupabase
-      .from("players")
-      .select("id, first_name, last_name, sporting_name, jersey_number, primary_position")
-      .eq("organization_id", organizationId);
-    if (teamId) pQuery = pQuery.eq("team_id", teamId);
-    const { data: players } = await pQuery;
-    const playersMap = new Map((players || []).map((p) => [p.id, p]));
-    const orgPlayerIds = (players || []).map((p) => p.id);
+    // Fetch players strictly scoped to caller's organization (via RLS).
+    // Note: players table does NOT have team_id; resolve via player_team_memberships when filtering by team.
+    let teamPlayerIds: string[] | null = null;
+    if (teamId) {
+      const { data: memberships, error: memErr } = await supabase
+        .from("player_team_memberships")
+        .select("player_id")
+        .eq("team_id", teamId);
+      if (memErr) {
+        return NextResponse.json({ error: memErr.message }, { status: 500 });
+      }
+      teamPlayerIds = Array.from(
+        new Set((memberships || []).map((m: any) => m.player_id).filter(Boolean))
+      );
+    }
+
+    let players: any[] = [];
+    if (teamPlayerIds === null || teamPlayerIds.length > 0) {
+      let pQuery = supabase
+        .from("players")
+        .select("id, first_name, last_name, sporting_name, primary_position")
+        .eq("organization_id", organizationId);
+      if (teamPlayerIds !== null) {
+        pQuery = pQuery.in("id", teamPlayerIds);
+      }
+      const { data: pData, error: pErr } = await pQuery;
+      if (pErr) {
+        return NextResponse.json({ error: pErr.message }, { status: 500 });
+      }
+      players = pData || [];
+    }
+
+    const orgPlayerIds = players.map((p) => p.id);
+
+    // Fetch jersey numbers from memberships (optional enrichment)
+    const jerseyMap = new Map<string, number | string>();
+    if (orgPlayerIds.length > 0) {
+      let mQuery = supabase
+        .from("player_team_memberships")
+        .select("player_id, jersey_number")
+        .in("player_id", orgPlayerIds);
+      if (teamId) mQuery = mQuery.eq("team_id", teamId);
+      const { data: memRows } = await mQuery;
+      for (const m of memRows || []) {
+        if (m.jersey_number != null && !jerseyMap.has(m.player_id)) {
+          jerseyMap.set(m.player_id, m.jersey_number);
+        }
+      }
+    }
+
+    const playersMap = new Map(players.map((p) => [p.id, p]));
 
     let csvHeader = "";
     let csvRows: string[] = [];
 
     if (type === "wellness") {
-      csvHeader = "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Calidad Sueño (1-5);Fatiga (1-5);Ánimo (1-5);Dolor Muscular (1-5);Estrés (1-5);Peso (kg);Molestia Anatomica;Comentarios";
+      csvHeader =
+        "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Calidad Sueño (1-5);Fatiga (1-5);Ánimo (1-5);Dolor Muscular (1-5);Estrés (1-5);Peso (kg);Molestia Anatomica;Comentarios";
       if (orgPlayerIds.length > 0) {
-        const { data: wellness } = await adminSupabase
+        const { data: wellness } = await supabase
           .from("player_wellness_checkins")
           .select("*")
           .in("player_id", orgPlayerIds)
@@ -66,11 +108,14 @@ export async function GET(request: Request) {
 
         csvRows = (wellness || []).map((w) => {
           const p = playersMap.get(w.player_id);
-          const pName = p?.sporting_name || `${p?.first_name || ""} ${p?.last_name || ""}`.trim() || "Jugador";
+          const pName =
+            p?.sporting_name ||
+            `${p?.first_name || ""} ${p?.last_name || ""}`.trim() ||
+            "Jugador";
           const fullName = `${p?.first_name || ""} ${p?.last_name || ""}`.trim();
           return [
             w.date,
-            p?.jersey_number ?? "",
+            jerseyMap.get(w.player_id) ?? "",
             `"${pName}"`,
             `"${fullName}"`,
             w.sleep_quality ?? "",
@@ -85,9 +130,10 @@ export async function GET(request: Request) {
         });
       }
     } else if (type === "rpe") {
-      csvHeader = "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Sesion;Esfuerzo RPE (1-10);Sensacion Post;Notas";
+      csvHeader =
+        "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Sesion;Esfuerzo RPE (1-10);Sensacion Post;Notas";
       if (orgPlayerIds.length > 0) {
-        const { data: rpeData } = await adminSupabase
+        const { data: rpeData } = await supabase
           .from("rpe_entries")
           .select("*, training_sessions(title)")
           .in("player_id", orgPlayerIds)
@@ -96,12 +142,15 @@ export async function GET(request: Request) {
 
         csvRows = (rpeData || []).map((r) => {
           const p = playersMap.get(r.player_id);
-          const pName = p?.sporting_name || `${p?.first_name || ""} ${p?.last_name || ""}`.trim() || "Jugador";
+          const pName =
+            p?.sporting_name ||
+            `${p?.first_name || ""} ${p?.last_name || ""}`.trim() ||
+            "Jugador";
           const fullName = `${p?.first_name || ""} ${p?.last_name || ""}`.trim();
           const sTitle = (r.training_sessions as any)?.title || "Sesión Entreno";
           return [
             r.date,
-            p?.jersey_number ?? "",
+            jerseyMap.get(r.player_id) ?? "",
             `"${pName}"`,
             `"${fullName}"`,
             `"${sTitle}"`,
@@ -112,9 +161,10 @@ export async function GET(request: Request) {
         });
       }
     } else if (type === "tests") {
-      csvHeader = "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Test;Valor;Unidad;Notas";
+      csvHeader =
+        "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Test;Valor;Unidad;Notas";
       if (orgPlayerIds.length > 0) {
-        const { data: testsData } = await adminSupabase
+        const { data: testsData } = await supabase
           .from("physical_test_results")
           .select("*, physical_tests(name, unit)")
           .in("player_id", orgPlayerIds)
@@ -123,13 +173,16 @@ export async function GET(request: Request) {
 
         csvRows = (testsData || []).map((t) => {
           const p = playersMap.get(t.player_id);
-          const pName = p?.sporting_name || `${p?.first_name || ""} ${p?.last_name || ""}`.trim() || "Jugador";
+          const pName =
+            p?.sporting_name ||
+            `${p?.first_name || ""} ${p?.last_name || ""}`.trim() ||
+            "Jugador";
           const fullName = `${p?.first_name || ""} ${p?.last_name || ""}`.trim();
           const testName = (t.physical_tests as any)?.name || "Test";
           const unit = (t.physical_tests as any)?.unit || "";
           return [
             t.date,
-            p?.jersey_number ?? "",
+            jerseyMap.get(t.player_id) ?? "",
             `"${pName}"`,
             `"${fullName}"`,
             `"${testName}"`,
@@ -140,9 +193,10 @@ export async function GET(request: Request) {
         });
       }
     } else if (type === "injuries") {
-      csvHeader = "ID Jugador;Dorsal;Nombre Deportivo;Nombre Completo;Tipo Lesion;Zona Anatomica;Gravedad;Fecha Lesion;Fecha Alta Estimada;Estado Actual";
+      csvHeader =
+        "ID Jugador;Dorsal;Nombre Deportivo;Nombre Completo;Tipo Lesion;Zona Anatomica;Gravedad;Fecha Lesion;Fecha Alta Estimada;Estado Actual";
       if (orgPlayerIds.length > 0) {
-        const { data: injuries } = await adminSupabase
+        const { data: injuries } = await supabase
           .from("injuries")
           .select("*")
           .in("player_id", orgPlayerIds)
@@ -151,11 +205,14 @@ export async function GET(request: Request) {
 
         csvRows = (injuries || []).map((inj) => {
           const p = playersMap.get(inj.player_id);
-          const pName = p?.sporting_name || `${p?.first_name || ""} ${p?.last_name || ""}`.trim() || "Jugador";
+          const pName =
+            p?.sporting_name ||
+            `${p?.first_name || ""} ${p?.last_name || ""}`.trim() ||
+            "Jugador";
           const fullName = `${p?.first_name || ""} ${p?.last_name || ""}`.trim();
           return [
             inj.player_id,
-            p?.jersey_number ?? "",
+            jerseyMap.get(inj.player_id) ?? "",
             `"${pName}"`,
             `"${fullName}"`,
             `"${inj.injury_type || ""}"`,
@@ -168,31 +225,48 @@ export async function GET(request: Request) {
         });
       }
     } else {
-      // MASTER AGGREGATED CSV (strictly scoped to caller's org players)
-      csvHeader = "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Posicion;Sueño (1-5);Fatiga (1-5);Dolor Muscular (1-5);Peso (kg);RPE Post-Entreno (1-10);Resumen Tests Físicos";
+      // MASTER AGGREGATED CSV (strictly scoped to caller's org players via RLS)
+      csvHeader =
+        "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Posicion;Sueño (1-5);Fatiga (1-5);Dolor Muscular (1-5);Peso (kg);RPE Post-Entreno (1-10);Resumen Tests Físicos";
       if (orgPlayerIds.length > 0) {
-        const [{ data: wellness }, { data: rpeData }, { data: testsData }] = await Promise.all([
-          adminSupabase.from("player_wellness_checkins").select("*").in("player_id", orgPlayerIds).limit(5000),
-          adminSupabase.from("rpe_entries").select("*").in("player_id", orgPlayerIds).limit(5000),
-          adminSupabase.from("physical_test_results").select("*, physical_tests(name, unit)").in("player_id", orgPlayerIds).limit(5000),
-        ]);
+        const [{ data: wellness }, { data: rpeData }, { data: testsData }] =
+          await Promise.all([
+            supabase
+              .from("player_wellness_checkins")
+              .select("*")
+              .in("player_id", orgPlayerIds)
+              .limit(5000),
+            supabase
+              .from("rpe_entries")
+              .select("*")
+              .in("player_id", orgPlayerIds)
+              .limit(5000),
+            supabase
+              .from("physical_test_results")
+              .select("*, physical_tests(name, unit)")
+              .in("player_id", orgPlayerIds)
+              .limit(5000),
+          ]);
 
         const dateMap = new Map<string, any>();
         (wellness || []).forEach((w) => {
           const key = `${w.date}_${w.player_id}`;
-          if (!dateMap.has(key)) dateMap.set(key, { date: w.date, playerId: w.player_id });
+          if (!dateMap.has(key))
+            dateMap.set(key, { date: w.date, playerId: w.player_id });
           dateMap.get(key).wellness = w;
         });
 
         (rpeData || []).forEach((r) => {
           const key = `${r.date}_${r.player_id}`;
-          if (!dateMap.has(key)) dateMap.set(key, { date: r.date, playerId: r.player_id });
+          if (!dateMap.has(key))
+            dateMap.set(key, { date: r.date, playerId: r.player_id });
           dateMap.get(key).rpe = r;
         });
 
         (testsData || []).forEach((t) => {
           const key = `${t.date}_${t.player_id}`;
-          if (!dateMap.has(key)) dateMap.set(key, { date: t.date, playerId: t.player_id });
+          if (!dateMap.has(key))
+            dateMap.set(key, { date: t.date, playerId: t.player_id });
           const item = dateMap.get(key);
           if (!item.tests) item.tests = [];
           item.tests.push(t);
@@ -200,15 +274,23 @@ export async function GET(request: Request) {
 
         csvRows = Array.from(dateMap.values()).map((row) => {
           const p = playersMap.get(row.playerId);
-          const pName = p?.sporting_name || `${p?.first_name || ""} ${p?.last_name || ""}`.trim() || "Jugador";
+          const pName =
+            p?.sporting_name ||
+            `${p?.first_name || ""} ${p?.last_name || ""}`.trim() ||
+            "Jugador";
           const fullName = `${p?.first_name || ""} ${p?.last_name || ""}`.trim();
           const w = row.wellness || {};
           const r = row.rpe || {};
-          const testSummary = (row.tests || []).map((t: any) => `${t.physical_tests?.name || "Test"}: ${t.value}${t.physical_tests?.unit || ""}`).join(" | ");
+          const testSummary = (row.tests || [])
+            .map(
+              (t: any) =>
+                `${t.physical_tests?.name || "Test"}: ${t.value}${t.physical_tests?.unit || ""}`
+            )
+            .join(" | ");
 
           return [
             row.date,
-            p?.jersey_number ?? "",
+            jerseyMap.get(row.playerId) ?? "",
             `"${pName}"`,
             `"${fullName}"`,
             `"${p?.primary_position || ""}"`,

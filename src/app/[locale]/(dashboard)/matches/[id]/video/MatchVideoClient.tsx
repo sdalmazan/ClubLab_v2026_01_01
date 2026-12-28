@@ -749,7 +749,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
   return (
     <div className="space-y-4 animate-fade-in pb-12 text-slate-100">
       {/* ── TOP BANNER ── */}
-      <div className="bg-slate-900/90 border border-white/10 rounded-xl px-4 py-2.5 shadow-xl flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-slate-900/90 border border-white/10 rounded-xl px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="h-8 w-8 rounded-lg bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 text-sm font-black shadow-inner">
             🎬
@@ -842,7 +842,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
       {wizardStep === 1 && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start animate-fade-in">
           <div className="lg:col-span-2 space-y-3">
-            <div className="relative bg-slate-950 border border-white/10 rounded-2xl overflow-hidden shadow-xl p-2 min-h-[360px]">
+            <div className="relative bg-slate-950 border border-white/10 rounded-2xl overflow-hidden shadow-sm p-2 min-h-[360px]">
               <VideoPlayer
                 ref={playerRef}
                 url={activeVideoUrl}
@@ -933,7 +933,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
       {wizardStep === 2 && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start animate-fade-in">
           <div className="lg:col-span-2 space-y-3">
-            <div className="relative bg-slate-950 border border-white/10 rounded-2xl overflow-hidden shadow-xl p-2 min-h-[360px]">
+            <div className="relative bg-slate-950 border border-white/10 rounded-2xl overflow-hidden shadow-sm p-2 min-h-[360px]">
               <VideoPlayer
                 ref={playerRef}
                 url={activeVideoUrl}
@@ -950,7 +950,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
             </div>
 
             {/* Step 2 Timeline */}
-            <div className="bg-slate-900/90 border border-white/10 rounded-xl p-3.5 space-y-2.5 shadow-xl">
+            <div className="bg-slate-900/90 border border-white/10 rounded-xl p-3.5 space-y-2.5 shadow-sm">
               <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono font-bold">
                 <span>00:00 (Inicio 1ª Parte)</span>
                 <span className="text-white text-xs font-black">
@@ -1097,7 +1097,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
 
           {/* Right Sidebar Form & Saved Clips */}
           <div className="space-y-3">
-            <div className="bg-slate-900/90 border border-indigo-500/40 rounded-xl p-3.5 space-y-2.5 shadow-xl animate-fade-in">
+            <div className="bg-slate-900/90 border border-indigo-500/40 rounded-xl p-3.5 space-y-2.5 shadow-sm animate-fade-in">
               <div className="flex items-center justify-between border-b border-white/10 pb-2">
                 <h3 className="text-xs font-black uppercase text-white">
                   {activeEditingClip ? "Procesar Corte Activo" : "Nuevo Corte Táctico"}
@@ -1317,7 +1317,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
           {/* Main Top Display (Cover Preview OR Clip Video Player with TV Overlays) */}
           <div className="lg:col-span-2 space-y-3">
             <div 
-              className="relative bg-slate-950 border border-white/10 rounded-2xl overflow-hidden shadow-xl p-2 min-h-[380px] flex items-center justify-center"
+              className="relative bg-slate-950 border border-white/10 rounded-2xl overflow-hidden shadow-sm p-2 min-h-[380px] flex items-center justify-center"
               style={{
                 backgroundColor: (showCoverForm || activePreviewItem?.type === "cover") ? (activePreviewItem?.bgColor || coverBgColor) : undefined,
                 backgroundImage: (showCoverForm || activePreviewItem?.type === "cover") && (activePreviewItem?.bgImage || coverBgImage) ? `url(${activePreviewItem?.bgImage || coverBgImage})` : undefined,
@@ -1329,7 +1329,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
                 /* Full Main Display Cover Live Preview with Official Club Logo Badge */
                 <div className="flex flex-col items-center justify-center text-center p-8 space-y-3 animate-fade-in max-w-lg z-20" style={{ color: activePreviewItem?.textColor || coverTextColor }}>
                   {(activePreviewItem?.showBadge !== false || coverShowBadge) && (
-                    <div className="h-16 w-16 bg-white/10 rounded-full flex items-center justify-center border-2 border-white/30 shadow-2xl backdrop-blur-md">
+                    <div className="h-16 w-16 bg-white/10 rounded-full flex items-center justify-center border-2 border-white/30 shadow-sm backdrop-blur-sm">
                       {match.home_team_logo ? (
                         <img src={match.home_team_logo} alt="Escudo Club" className="h-12 w-12 object-contain" />
                       ) : (
@@ -1363,7 +1363,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
                   />
 
                   {/* Overlays: Top Pro TV Broadcast Scoreboard Header */}
-                  <div className="absolute top-4 left-4 z-20 flex flex-col gap-0.5 shadow-2xl pointer-events-none select-none">
+                  <div className="absolute top-4 left-4 z-20 flex flex-col gap-0.5 shadow-sm pointer-events-none select-none">
                     <div className="bg-white text-slate-950 px-2 py-1 rounded-t-md font-black text-xs flex items-center justify-between gap-3 shadow border border-slate-300">
                       <span className="bg-slate-950 text-white font-mono font-black px-1.5 py-0.5 rounded text-[10px]">0</span>
                       <span className="tracking-wider uppercase font-black">{match.home_team?.substring(0, 4) || "SDA"}</span>
@@ -1377,7 +1377,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
                   </div>
 
                   {/* Overlays: Bottom Left Match Date (Subtle Pill) */}
-                  <div className="absolute bottom-4 left-4 z-20 bg-slate-950/80 border border-white/10 px-2.5 py-1 rounded-md text-slate-300 text-[10px] font-mono flex items-center gap-1.5 shadow-xl backdrop-blur-sm pointer-events-none">
+                  <div className="absolute bottom-4 left-4 z-20 bg-slate-950/80 border border-white/10 px-2.5 py-1 rounded-md text-slate-300 text-[10px] font-mono flex items-center gap-1.5 shadow-sm backdrop-blur-sm pointer-events-none">
                     <Calendar className="h-3 w-3 text-primary" />
                     <span>{formattedMatchDate}</span>
                   </div>
@@ -1386,7 +1386,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
             </div>
 
             {/* Step 3 Timeline Rail (Sequence of Covers + Added Clips) */}
-            <div className="bg-slate-900/90 border border-white/10 rounded-xl p-3.5 space-y-3 shadow-xl">
+            <div className="bg-slate-900/90 border border-white/10 rounded-xl p-3.5 space-y-3 shadow-sm">
               <div className="flex flex-wrap items-center justify-between border-b border-white/10 pb-2 gap-2">
                 <div className="flex items-center gap-2">
                   <Film className="h-4 w-4 text-primary" />
@@ -1551,7 +1551,7 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
 
           {/* Right Sidebar: Step 3 Clip Library Bank with Multi-filtering & Sorting */}
           <div className="space-y-3">
-            <div className="bg-slate-900/90 border border-white/10 rounded-xl p-3.5 space-y-3 shadow-xl">
+            <div className="bg-slate-900/90 border border-white/10 rounded-xl p-3.5 space-y-3 shadow-sm">
               <div className="flex items-center justify-between border-b border-white/10 pb-2">
                 <div className="flex items-center gap-1.5">
                   <Archive className="h-4 w-4 text-indigo-400" />
@@ -1659,8 +1659,8 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
 
       {/* ── PRE-EXPORT PREVIEW MODAL BEFORE DOWNLOADING MP4 ── */}
       {showPreExportModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-6 max-w-lg w-full space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-6 max-w-lg w-full space-y-4 shadow-sm">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <Tv className="h-5 w-5 text-emerald-400" />

@@ -463,7 +463,7 @@ export function TeamRolesSettingsTab({ organizationId }: TeamRolesSettingsTabPro
                 <input
                   type="email"
                   required
-                  placeholder="ejemplo@sdalmazan.es"
+                  placeholder="usuario@tuclub.com"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   className="w-full rounded-xl bg-slate-950 border border-white/10 text-white text-xs px-3 py-2 focus:border-emerald-500 focus:outline-none"

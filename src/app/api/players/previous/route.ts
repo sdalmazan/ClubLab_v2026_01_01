@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
+import {
+  expandClubNameVariants,
+  normalizeClubCoreName,
+  toAccentTolerantPattern,
+} from "@/lib/scouting/teamUtils";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -19,10 +24,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    // 1. Get the current team context
+    // 1. Get the current team context + owning organization name
     const { data: team, error: teamErr } = await supabase
       .from("teams")
-      .select("name, club_id, season_id, seasons(start_date)")
+      .select("name, club_id, organization_id, season_id, seasons(name, start_date), organizations(name)")
       .eq("id", teamId)
       .single();
 
@@ -193,87 +198,108 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3. Query FEDERATION DATABASE for matches involving the team in the targetSeason
-    const cleanTeamName = (name: string) => {
-      const lower = name.toLowerCase();
-      if (lower.includes("almaz") || lower === "senior a" || lower === "primera plantilla" || lower === "primer equipo" || lower === "senior") {
-        return "C.D. Almazán";
-      }
-      return name;
-    };
+    // 3. Query FEDERATION DATABASE generically using the organization/team name (no club hardcode)
+    const orgRel = Array.isArray((team as any).organizations)
+      ? (team as any).organizations[0]
+      : (team as any).organizations;
+    const seasonRel = Array.isArray((team as any).seasons)
+      ? (team as any).seasons[0]
+      : (team as any).seasons;
 
-    let searchTeamName = cleanTeamName(team.name);
-    let targetSeason = "2025/2026";
-
-    // Find if we have matches in stat_matches for the targetSeason
-    let matchesQuery = statsAdmin
-      .from("stat_matches")
-      .select("id")
-      .eq("season", "2025/2026");
-
-    if (searchTeamName === "C.D. Almazán") {
-      matchesQuery = matchesQuery.or("home_team.eq.C.D. Almazán,away_team.eq.C.D. Almazán");
-    } else {
-      const cleaned = searchTeamName.replace(/S\.?D\.?/gi, "").trim();
-      matchesQuery = matchesQuery.or(`home_team.ilike.%${cleaned}%,away_team.ilike.%${cleaned}%`);
+    let searchClubName = String(orgRel?.name || "").trim();
+    if (!searchClubName) {
+      const { data: callerOrg } = await supabase
+        .from("user_organization_roles")
+        .select("organizations(name)")
+        .eq("user_id", user.id)
+        .limit(1)
+        .maybeSingle();
+      const cOrg = Array.isArray((callerOrg as any)?.organizations)
+        ? (callerOrg as any).organizations[0]
+        : (callerOrg as any)?.organizations;
+      searchClubName = String(cOrg?.name || team.name || "").trim();
     }
 
-    const { data: matches2025 } = await matchesQuery;
+    const coreClub = normalizeClubCoreName(searchClubName) || searchClubName;
+    const pattern = toAccentTolerantPattern(coreClub);
+    const expandedVariants = expandClubNameVariants(searchClubName);
 
-    // If no matches in 2025/2026, find the most recent season with matches for this team
-    if (!matches2025 || matches2025.length === 0) {
-      let seasonQuery = statsAdmin
-        .from("stat_matches")
-        .select("season");
+    // Derive preferred previous season dynamically from the team's active season (e.g. 2026/2027 -> 2025/2026)
+    let targetSeason = "";
+    const activeSeasonName = String(seasonRel?.name || "");
+    const yearMatch = activeSeasonName.match(/(\d{4})[/-](\d{2,4})/);
+    if (yearMatch) {
+      const startYr = parseInt(yearMatch[1], 10);
+      if (Number.isFinite(startYr)) {
+        targetSeason = `${startYr - 1}/${startYr}`;
+      }
+    }
 
-      if (searchTeamName === "C.D. Almazán") {
-        seasonQuery = seasonQuery.or("home_team.eq.C.D. Almazán,away_team.eq.C.D. Almazán");
-      } else {
-        const cleaned = searchTeamName.replace(/S\.?D\.?/gi, "").trim();
-        seasonQuery = seasonQuery.or(`home_team.ilike.%${cleaned}%,away_team.ilike.%${cleaned}%`);
+    const buildTeamMatchOr = () => {
+      const clauses = new Set<string>();
+      for (const v of expandedVariants) {
+        const safe = v.replace(/[,()]/g, "").trim();
+        if (safe) {
+          clauses.add(`home_team.ilike.%${safe}%`);
+          clauses.add(`away_team.ilike.%${safe}%`);
+        }
+      }
+      if (pattern) {
+        clauses.add(`home_team.ilike.%${pattern}%`);
+        clauses.add(`away_team.ilike.%${pattern}%`);
+      }
+      return Array.from(clauses).join(",");
+    };
+
+    const teamOrFilter = buildTeamMatchOr();
+    let finalMatches: any[] = [];
+
+    if (teamOrFilter) {
+      // Check preferred previous season first
+      if (targetSeason) {
+        const { data: prevMatches } = await statsAdmin
+          .from("stat_matches")
+          .select("id")
+          .eq("season", targetSeason)
+          .or(teamOrFilter);
+        if (prevMatches && prevMatches.length > 0) {
+          finalMatches = prevMatches;
+        }
       }
 
-      const { data: seasonsList } = await seasonQuery.limit(500);
-      if (seasonsList && seasonsList.length > 0) {
-        const uniqueSeasons = Array.from(new Set(seasonsList.map((s: any) => s.season))) as string[];
-        uniqueSeasons.sort((a, b) => b.localeCompare(a));
-        if (uniqueSeasons[0]) {
-          targetSeason = uniqueSeasons[0];
+      // Fallback: find the most recent season with matches for this club
+      if (finalMatches.length === 0) {
+        const { data: seasonsList } = await statsAdmin
+          .from("stat_matches")
+          .select("season")
+          .or(teamOrFilter)
+          .limit(500);
+        if (seasonsList && seasonsList.length > 0) {
+          const uniqueSeasons: string[] = Array.from(
+            new Set<string>(seasonsList.map((s: any) => String(s.season)).filter(Boolean))
+          ).sort((a, b) => b.localeCompare(a));
+          const fallbackSeason = uniqueSeasons.find((s) => s !== activeSeasonName) || uniqueSeasons[0];
+          if (fallbackSeason) {
+            targetSeason = fallbackSeason;
+            const { data: fMatches } = await statsAdmin
+              .from("stat_matches")
+              .select("id")
+              .eq("season", targetSeason)
+              .or(teamOrFilter);
+            finalMatches = fMatches || [];
+          }
         }
       }
     }
 
-    // Query match IDs for targetSeason
-    let finalMatchesQuery = statsAdmin
-      .from("stat_matches")
-      .select("id")
-      .eq("season", targetSeason);
+    const matchIds = finalMatches.map((m: any) => m.id);
 
-    if (searchTeamName === "C.D. Almazán") {
-      finalMatchesQuery = finalMatchesQuery.or("home_team.eq.C.D. Almazán,away_team.eq.C.D. Almazán");
-    } else {
-      const cleaned = searchTeamName.replace(/S\.?D\.?/gi, "").trim();
-      finalMatchesQuery = finalMatchesQuery.or(`home_team.ilike.%${cleaned}%,away_team.ilike.%${cleaned}%`);
-    }
-
-    const { data: finalMatches } = await finalMatchesQuery;
-    const matchIds = finalMatches?.map((m: any) => m.id) || [];
-
-    if (matchIds.length > 0) {
-      // Query stat_lineups for players
-      let lineupsQuery = statsAdmin
+    if (matchIds.length > 0 && pattern) {
+      const { data: lineups } = await statsAdmin
         .from("stat_lineups")
         .select("player_name, team_name")
-        .in("match_id", matchIds);
-
-      if (searchTeamName === "C.D. Almazán") {
-        lineupsQuery = lineupsQuery.eq("team_name", "C.D. Almazán");
-      } else {
-        const cleaned = searchTeamName.replace(/S\.?D\.?/gi, "").trim();
-        lineupsQuery = lineupsQuery.ilike("team_name", `%${cleaned}%`);
-      }
-
-      const { data: lineups } = await lineupsQuery;
+        .in("match_id", matchIds)
+        .ilike("team_name", `%${pattern}%`);
 
       if (lineups) {
         for (const row of lineups) {
@@ -288,7 +314,7 @@ export async function GET(request: Request) {
             if (!mergedMap[key]) {
               mergedMap[key] = {
                 name: formattedName,
-                team: row.team_name
+                team: row.team_name,
               };
             }
           }

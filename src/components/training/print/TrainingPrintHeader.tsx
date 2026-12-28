@@ -23,7 +23,7 @@ export function TrainingPrintHeader({
   if (!session) return null;
 
   const title = session.title || "Sesión de Entrenamiento";
-  const clubName = organizationSettings?.club_name || teamName || "SD ALMAZÁN";
+  const clubName = organizationSettings?.club_name || teamName || "CLUBLAB";
   const logoUrl = organizationSettings?.club_logo_url;
 
   const dateObj = session.date ? new Date(session.date) : new Date();

@@ -303,7 +303,7 @@ export default function PerformanceMonitoringPage() {
               initialSessionId={selectedGpsSessionId}
             />
           ) : (
-            <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-8 text-center space-y-4 max-w-xl mx-auto shadow-2xl">
+            <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-8 text-center space-y-4 max-w-xl mx-auto shadow-sm">
               <div className="size-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 mx-auto flex items-center justify-center">
                 <MapPin className="size-7" />
               </div>
@@ -363,7 +363,7 @@ export default function PerformanceMonitoringPage() {
           </div>
 
           {/* High-density 360° Matrix Table */}
-          <div className="bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-200">
                 <thead className="bg-white/5 border-b border-white/10 uppercase text-[10px] font-black text-slate-400 tracking-wider">
@@ -590,8 +590,8 @@ export default function PerformanceMonitoringPage() {
 
       {/* ── MODAL: FICHA EXPEDIENTE HOLÍSTICO 360° DEL JUGADOR — OPAQUE 100% ── */}
       {dossierPlayer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-white/20 rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-2xl text-white max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/20 rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-sm text-white max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-3">
                 {dossierPlayer.jerseyNumber != null && (

@@ -40,7 +40,7 @@ export default function AcademyDashboardPage() {
       {/* ── PAGE HEADER ── */}
       <PageHeader
         title="Gestión de la Academia, Metodología & Cantera"
-        description="Centro de mando de la S.D. Almazán: cuadrante de campos, cumplimiento metodológico táctico y seguimiento de cantera"
+        description="Centro de mando del club: cuadrante de campos, cumplimiento metodológico táctico y seguimiento de cantera"
       />
 
       {/* ── SUBNAV ── */}

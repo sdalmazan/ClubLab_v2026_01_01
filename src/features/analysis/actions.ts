@@ -361,7 +361,7 @@ export async function getScoutingOpportunitiesAction(organizationId: string, sea
       .eq("id", organizationId)
       .single();
 
-    const orgName = org?.name || "Almazán";
+    const orgName = org?.name || "";
     
     // Find which competition this club plays in in this season
     const statsUrl = process.env.NEXT_PUBLIC_FEDERATION_SUPABASE_URL;
@@ -376,18 +376,20 @@ export async function getScoutingOpportunitiesAction(organizationId: string, sea
     let league = "Tercera Federación - Grupo 8"; // default fallback
     
     // Scan match rows in stats DB for this season to identify our league
-    const { data: matchedRows } = await statsAdmin
-      .from("stat_matches")
-      .select("competition, home_team, away_team")
-      .eq("season", season)
-      .limit(100);
+    if (cleanOrg) {
+      const { data: matchedRows } = await statsAdmin
+        .from("stat_matches")
+        .select("competition, home_team, away_team")
+        .eq("season", season)
+        .limit(100);
 
-    for (const m of matchedRows || []) {
-      const hClean = m.home_team.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      const aClean = m.away_team.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      if (hClean.includes(cleanOrg) || aClean.includes(cleanOrg)) {
-        league = m.competition;
-        break;
+      for (const m of matchedRows || []) {
+        const hClean = m.home_team.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const aClean = m.away_team.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if (hClean.includes(cleanOrg) || aClean.includes(cleanOrg)) {
+          league = m.competition;
+          break;
+        }
       }
     }
 

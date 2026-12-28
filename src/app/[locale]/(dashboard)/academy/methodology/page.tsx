@@ -27,7 +27,7 @@ export default function AcademyMethodologyPage() {
     <div className="space-y-6 max-w-6xl mx-auto pb-12 animate-fade-in text-white">
       <PageHeader
         title="Biblioteca de Metodología del Club"
-        description="Libro de estilo metodológico y principios del juego de la S.D. Almazán por etapas de formación"
+        description="Libro de estilo metodológico y principios del juego del club por etapas de formación"
       />
       <AcademySubNav />
 

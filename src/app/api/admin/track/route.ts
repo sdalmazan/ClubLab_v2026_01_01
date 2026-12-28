@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
 
       if (orgRole) {
         organizationId = orgRole.organization_id;
-        if (orgRole.role === "super_admin" || userEmail?.toLowerCase() === "diecilo7@gmail.com") {
+        if (isSuperAdminUser(orgRole.role as any, userEmail)) {
           // Bypassed for super_admin account as requested: only track real users
           return NextResponse.json({ success: true, bypassed: "super_admin" });
         }

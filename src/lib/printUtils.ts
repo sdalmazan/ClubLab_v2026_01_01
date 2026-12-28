@@ -8,7 +8,7 @@
  */
 export function getTrainingSessionPdfFilename(session: any, clubName?: string): string {
   const rawTitle = session?.title || "Sesión de Entrenamiento";
-  const rawClub = clubName || session?.organizationSettings?.club_name || "SD Almazán";
+  const rawClub = clubName || session?.organizationSettings?.club_name || "ClubLab";
   
   let dateStr = "";
   if (session?.date) {

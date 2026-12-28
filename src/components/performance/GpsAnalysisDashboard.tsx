@@ -898,7 +898,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
   return (
     <div className="space-y-6 text-slate-100">
       {/* ── UNIFIED EXECUTIVE SESSION HEADER ── */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">
             <div className="p-3 rounded-2xl bg-slate-800 text-slate-200 border border-slate-700 shrink-0">
@@ -943,7 +943,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
                   </button>
 
                   {isSessionDropdownOpen && (
-                    <div className="absolute left-0 top-full mt-2 w-80 sm:w-96 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 space-y-1">
+                    <div className="absolute left-0 top-full mt-2 w-80 sm:w-96 bg-slate-900 border border-slate-800 rounded-2xl shadow-sm p-2 z-50 animate-in fade-in zoom-in-95 space-y-1">
                       {/* Special Season Option */}
                       <button
                         type="button"
@@ -1105,7 +1105,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
       </div>
 
       {sessions.length === 0 && !isLoading && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-4 shadow-xl">
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-4 shadow-sm">
           <div className="size-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 mx-auto flex items-center justify-center">
             <Activity className="size-7" />
           </div>
@@ -1217,7 +1217,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
         const auditRes = auditSessionHomogeneity(activeMetrics);
 
         return (
-          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
             <div className="flex items-center justify-between flex-wrap gap-3 border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
@@ -1317,7 +1317,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
 
       {/* ── MAPA TÁCTICO DE POSICIONES MEDIAS DEL EQUIPO (11 FUTBOLISTAS) ── */}
       {activeMetrics.length > 0 && (
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-3 border-b border-slate-800 pb-3">
             <div>
               <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
@@ -1386,7 +1386,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
       )}
 
       {/* Tabla de Rendimiento Individual */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xl space-y-3 p-4">
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-sm space-y-3 p-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
@@ -1548,10 +1548,10 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
 
       {/* Modal Dossier & Mapa de Calor 2D (Diseño Ultra-Minimalista & Premium) */}
       {selectedPlayerDossier && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4 animate-fade-in">
-          <div className="relative w-full max-w-5xl bg-slate-950 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-slate-100 max-h-[92vh] flex flex-col my-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-4 animate-fade-in">
+          <div className="relative w-full max-w-5xl bg-slate-950 border border-slate-800 rounded-xl shadow-sm overflow-hidden text-slate-100 max-h-[92vh] flex flex-col my-auto">
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-xl shrink-0">
+            <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-sm shrink-0">
               <div className="flex items-center gap-3">
                 <div className="size-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-sky-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-mono font-black text-sm shadow-md">
                   #{selectedPlayerDossier.players?.jersey_number || selectedPlayerDossier.gps_device_number || "—"}
@@ -1740,7 +1740,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
                 return (
                   <div className="lg:col-span-7 space-y-2.5">
                     {/* CARD 1: VOLUMEN & DISTANCIA */}
-                    <div className="bg-slate-900/60 backdrop-blur-md p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
+                    <div className="bg-slate-900/60 backdrop-blur-sm p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Activity className="size-3.5 text-emerald-400" />
@@ -1767,7 +1767,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
                     </div>
 
                     {/* CARD 2: ALTA INTENSIDAD HSR & VELOCIDAD */}
-                    <div className="bg-slate-900/60 backdrop-blur-md p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
+                    <div className="bg-slate-900/60 backdrop-blur-sm p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Zap className="size-3.5 text-amber-400" />
@@ -1794,7 +1794,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
                     </div>
 
                     {/* CARD 3: PERFIL EXPLOSIVO ACC / DEC */}
-                    <div className="bg-slate-900/60 backdrop-blur-md p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
+                    <div className="bg-slate-900/60 backdrop-blur-sm p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Flame className="size-3.5 text-purple-400" />
@@ -1823,7 +1823,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
                     </div>
 
                     {/* CARD 4: CARGA INERCIAL (PLAYERLOAD) */}
-                    <div className="bg-slate-900/60 backdrop-blur-md p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
+                    <div className="bg-slate-900/60 backdrop-blur-sm p-3 rounded-2xl border border-slate-800/80 space-y-2 shadow-sm">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Gauge className="size-3.5 text-sky-400" />
@@ -1869,8 +1869,8 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
 
       {/* ── MODAL: EDITAR SESIÓN ── */}
       {isEditingSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-sm text-white">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
                 <Edit3 className="size-4 text-sky-400" /> Editar Datos de Sesión
@@ -1897,7 +1897,7 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
                   type="text"
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  placeholder="Ej. Partido vs SD Almazán"
+                  placeholder="Ej. Partido Jornada 12"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-slate-700"
                 />
               </div>
@@ -1926,8 +1926,8 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
 
       {/* ── MODAL: CONFIRMAR ELIMINACIÓN DE SESIÓN (ESTÉTICA CLUBLAB) ── */}
       {isDeleteConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-rose-800/60 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-rose-800/60 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-sm text-white">
             <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
               <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
                 <Trash2 className="size-5" />
@@ -1980,8 +1980,8 @@ export function GpsAnalysisDashboard({ onOpenImportModal, refreshKey = 0, initia
 
       {/* ── MODAL: COMPARAR FUTBOLISTAS (JUGADOR A VS JUGADOR B) ── */}
       {isCompareModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full p-6 space-y-5 shadow-2xl text-white max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full p-6 space-y-5 shadow-sm text-white max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
                 <GitCompare className="size-4 text-emerald-400" /> Comparativa Directa entre Futbolistas

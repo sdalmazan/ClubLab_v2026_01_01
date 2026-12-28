@@ -414,7 +414,7 @@ export default function RoutinesPerformancePage() {
       {/* ── MODAL: AGILE MULTI-PLAYER ASSIGNMENT ── */}
       {assigningRoutine && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 shadow-2xl w-full max-w-lg rounded-2xl p-6 space-y-5 animate-fade-in">
+          <div className="bg-slate-900 border border-slate-800 shadow-sm w-full max-w-lg rounded-2xl p-6 space-y-5 animate-fade-in">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -517,7 +517,7 @@ export default function RoutinesPerformancePage() {
       {/* ── MODAL: GENERAR SESIÓN INDIVIDUAL DE RUTINAS ── */}
       {isIndividualSessionOpen && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 shadow-2xl w-full max-w-xl rounded-2xl p-6 space-y-5 animate-fade-in">
+          <div className="bg-slate-900 border border-slate-800 shadow-sm w-full max-w-xl rounded-2xl p-6 space-y-5 animate-fade-in">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -712,7 +712,7 @@ export default function RoutinesPerformancePage() {
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateRoutine}
-            className="bg-slate-900 border border-slate-800 shadow-2xl w-full max-w-lg rounded-2xl p-6 space-y-4 animate-fade-in"
+            className="bg-slate-900 border border-slate-800 shadow-sm w-full max-w-lg rounded-2xl p-6 space-y-4 animate-fade-in"
           >
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <h3 className="text-base font-extrabold text-white">Nueva Rutina Físico-Preventiva</h3>

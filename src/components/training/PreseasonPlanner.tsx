@@ -295,7 +295,7 @@ const DEMO_SESSIONS: PreseasonSession[] = [
   }),
   makeDemoSession("2026-08-02", "league", {
     startTime: "18:00",
-    opponent: "S.D. Almazán",
+    opponent: "Rival por definir",
     location: "Campo Virgen del Espino",
     fieldType: "Hierba Artificial",
     fieldDimensions: "100/65",
@@ -1708,7 +1708,7 @@ export function PreseasonPlanner({
           )}
           <div>
             <h1 className="text-xl font-extrabold text-white leading-tight">
-              {orgSettings?.club_name || "SD Almazán"}
+              {orgSettings?.club_name || "ClubLab"}
             </h1>
             <h2 className="text-sm font-semibold text-slate-350 mt-0.5 flex items-center gap-2">
               <span>Planning de Pretemporada</span>

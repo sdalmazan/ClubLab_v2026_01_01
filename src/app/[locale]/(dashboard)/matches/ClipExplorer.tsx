@@ -197,7 +197,7 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header & Filter Controls Bar */}
-      <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-5 space-y-4 shadow-xl">
+      <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 bg-indigo-600/20 border border-indigo-500/30 rounded-2xl flex items-center justify-center text-indigo-400">
@@ -366,7 +366,7 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
                   {hasVideoUrl ? (
                     <button
                       onClick={() => setPlayingClip(clip)}
-                      className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-xs py-2 rounded-xl flex items-center justify-center gap-1.5 shadow transition-all cursor-pointer"
+                      className="w-full bg-primary hover:bg-primary/90 text-white font-bold text-xs py-2 rounded-xl flex items-center justify-center gap-1.5 shadow transition-all cursor-pointer"
                     >
                       <Play className="h-3.5 w-3.5 fill-white" />
                       <span>Reproducir Corte</span>
@@ -400,8 +400,8 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
 
       {/* Modal Video Player for Clip Preview */}
       {playingClip && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-slate-950 border border-white/10 rounded-2xl max-w-3xl w-full p-4 space-y-3 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-slate-950 border border-white/10 rounded-2xl max-w-3xl w-full p-4 space-y-3 shadow-sm relative">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <span className="text-[10px] text-indigo-400 font-extrabold uppercase">{playingClip.category || "Corte Táctico"}</span>

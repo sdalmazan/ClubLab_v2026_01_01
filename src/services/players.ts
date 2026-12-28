@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 import type { Player, PlayerTeamMembership, PositionKey, PlayerStatus, AvailabilityStatus } from "@/types";
 import { logger } from '@/lib/logger';
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
 
 // ============================================================
 // TYPES
@@ -114,7 +115,7 @@ export async function getSquadPlayers(
           .eq("user_id", user.id)
           .maybeSingle();
 
-        const isSuperAdmin = orgRole?.role === "super_admin" || user.email === "diecilo7@gmail.com";
+        const isSuperAdmin = isSuperAdminUser(orgRole?.role as any, user.email);
         // If a simulated role is active (e.g. head_coach), evaluate activeRole as that simulated role!
         const activeRole = isSuperAdmin && roleOverride && roleOverride !== "super_admin" ? roleOverride : orgRole?.role;
 

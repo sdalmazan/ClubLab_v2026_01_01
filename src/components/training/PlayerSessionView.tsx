@@ -166,7 +166,7 @@ export function PlayerSessionView({
 
     return (
       <div className="bg-slate-950 text-white min-h-screen pb-16 flex flex-col font-sans">
-        <div className="sticky top-0 z-50 backdrop-blur-md bg-slate-950/90 border-b border-slate-800 px-4 md:px-8 py-3 flex items-center justify-between">
+        <div className="sticky top-0 z-50 backdrop-blur-sm bg-slate-950/90 border-b border-slate-800 px-4 md:px-8 py-3 flex items-center justify-between">
           <button
             type="button"
             onClick={() => router.back()}
@@ -179,7 +179,7 @@ export function PlayerSessionView({
         </div>
 
         <div className="p-4 md:p-8 max-w-xl mx-auto w-full my-auto space-y-6 text-center">
-          <div className="size-16 rounded-3xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mx-auto">
+          <div className="size-16 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mx-auto">
             <Lock className="size-8" />
           </div>
 
@@ -221,7 +221,7 @@ export function PlayerSessionView({
     <>
       <div className="bg-slate-950 text-white min-h-screen pb-16 flex flex-col font-sans selection:bg-emerald-500/30 selection:text-white print:hidden">
       {/* ── TOP NAV BAR ── */}
-      <div className="sticky top-0 z-50 backdrop-blur-md bg-slate-950/90 border-b border-slate-800 px-4 md:px-8 py-3 flex items-center justify-between">
+      <div className="sticky top-0 z-50 backdrop-blur-sm bg-slate-950/90 border-b border-slate-800 px-4 md:px-8 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -258,7 +258,7 @@ export function PlayerSessionView({
           {!isPlayer && (
             <button
               type="button"
-              onClick={() => prepareAndPrintDocument(session, orgSettings?.club_name || "SD Almazán")}
+              onClick={() => prepareAndPrintDocument(session, orgSettings?.club_name || "ClubLab")}
               className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl border border-slate-700 shadow-md transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <Printer className="h-4 w-4" />
@@ -314,7 +314,7 @@ export function PlayerSessionView({
 
         {/* ── TABLA DE CABECERA EXCLUSIVA PARA CUERPO TÉCNICO Y ADMIN ── */}
         {!isPlayerUser && (
-          <div className="border-2 border-slate-700 bg-slate-900 rounded-2xl overflow-hidden text-white font-sans text-xs shadow-2xl mb-6">
+          <div className="border-2 border-slate-700 bg-slate-900 rounded-2xl overflow-hidden text-white font-sans text-xs shadow-sm mb-6">
             {(() => {
               const nonBlock0Exercises = exercises.filter((ex: any) => ex.block_type !== 'block_0');
               const nonBlock0Duration = nonBlock0Exercises.reduce(
@@ -558,7 +558,7 @@ export function PlayerSessionView({
 
         {/* ── ENCABEZADO ESTÁNDAR PARA JUGADORES ── */}
         {isPlayerUser && (
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 shadow-xl relative overflow-hidden">
+          <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-6 shadow-sm relative overflow-hidden">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <div className="flex flex-wrap gap-2 mb-3">

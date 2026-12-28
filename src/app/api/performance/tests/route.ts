@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 const STAFF_ROLES = new Set([
   "super_admin",
@@ -26,9 +25,11 @@ async function getCallerOrgRole(supabase: any, userId: string) {
 
 export async function GET(request: Request) {
   try {
-    const supabaseAdmin = createAdminClient();
     const supabase = await createServerClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const activeOnly = searchParams.get("activeOnly") === "true";
 
-    let query = supabaseAdmin
+    let query = supabase
       .from("physical_tests")
       .select("*")
       .eq("organization_id", orgRole.organization_id)
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
     const { data: tests, error } = await query;
     if (error) throw error;
 
-    let resultList = Array.isArray(tests) ? [...tests] : [];
+    const resultList = Array.isArray(tests) ? [...tests] : [];
 
     // Ensure Antropometría ISAK Skinfold test exists in DB & response
     const hasSkinfolds = resultList.some(
@@ -74,11 +75,12 @@ export async function GET(request: Request) {
         unit: "%",
         higher_is_better: false,
         is_active: true,
-        description: "Suma de 6 pliegues cutáneos (Tríceps, Subescapular, Supraespinal, Abdominal, Muslo Anterior, Pierna Medial). Cálculo de % grasa corporal Yuhasz/Faulkner."
+        description:
+          "Suma de 6 pliegues cutáneos (Tríceps, Subescapular, Supraespinal, Abdominal, Muslo Anterior, Pierna Medial). Cálculo de % grasa corporal Yuhasz/Faulkner.",
       };
 
       try {
-        await supabaseAdmin.from("physical_tests").upsert([skinfoldTest]);
+        await supabase.from("physical_tests").upsert([skinfoldTest]);
       } catch (upsertErr) {
         console.error("Auto-upsert skinfold test error:", upsertErr);
       }
@@ -91,15 +93,20 @@ export async function GET(request: Request) {
     return NextResponse.json(resultList);
   } catch (err: any) {
     console.error("GET /api/performance/tests error:", err);
-    return NextResponse.json({ error: err.message || "Error al obtener tests" }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Error al obtener tests" },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const supabaseAdmin = createAdminClient();
     const supabase = await createServerClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -114,10 +121,13 @@ export async function POST(request: Request) {
     const { name, category, unit, higher_is_better, description } = body;
 
     if (!name?.trim()) {
-      return NextResponse.json({ error: "El nombre del test es obligatorio" }, { status: 400 });
+      return NextResponse.json(
+        { error: "El nombre del test es obligatorio" },
+        { status: 400 }
+      );
     }
 
-    const { data: newTest, error } = await supabaseAdmin
+    const { data: newTest, error } = await supabase
       .from("physical_tests")
       .insert({
         organization_id: orgRole.organization_id,
@@ -136,15 +146,20 @@ export async function POST(request: Request) {
     return NextResponse.json(newTest);
   } catch (err: any) {
     console.error("POST /api/performance/tests error:", err);
-    return NextResponse.json({ error: err.message || "Error al crear test" }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Error al crear test" },
+      { status: 500 }
+    );
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const supabaseAdmin = createAdminClient();
     const supabase = await createServerClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -170,7 +185,7 @@ export async function PUT(request: Request) {
     if (higher_is_better !== undefined) updatePayload.higher_is_better = !!higher_is_better;
     if (description !== undefined) updatePayload.description = description?.trim() || null;
 
-    const { data: updatedTest, error } = await supabaseAdmin
+    const { data: updatedTest, error } = await supabase
       .from("physical_tests")
       .update(updatePayload)
       .eq("id", id)
@@ -183,15 +198,20 @@ export async function PUT(request: Request) {
     return NextResponse.json(updatedTest);
   } catch (err: any) {
     console.error("PUT /api/performance/tests error:", err);
-    return NextResponse.json({ error: err.message || "Error al actualizar test" }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Error al actualizar test" },
+      { status: 500 }
+    );
   }
 }
 
 export async function DELETE(request: Request) {
   try {
-    const supabaseAdmin = createAdminClient();
     const supabase = await createServerClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -209,7 +229,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "ID de test obligatorio" }, { status: 400 });
     }
 
-    const { error } = await supabaseAdmin
+    const { error } = await supabase
       .from("physical_tests")
       .delete()
       .eq("id", id)
@@ -220,6 +240,9 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ success: true });
   } catch (err: any) {
     console.error("DELETE /api/performance/tests error:", err);
-    return NextResponse.json({ error: err.message || "Error al eliminar test" }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Error al eliminar test" },
+      { status: 500 }
+    );
   }
 }

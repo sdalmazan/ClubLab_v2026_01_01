@@ -1009,7 +1009,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
                         <td className="p-4 text-right space-x-2">
                           <button
                             onClick={async () => {
-                              if (confirm(`¿Aprobar el acceso definitivo de "${inv.metadata?.fullName || inv.email}" a S.D. Almazán?`)) {
+                              if (confirm(`¿Aprobar el acceso definitivo de "${inv.metadata?.fullName || inv.email}" al club?`)) {
                                 await handleAdminAction({
                                   action: "approve_registration_request",
                                   invitationId: inv.id,

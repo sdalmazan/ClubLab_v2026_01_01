@@ -19,7 +19,9 @@ export default function ScoutingPage() {
     async function loadContext() {
       try {
         const supabase = createClient();
-        const { data: { user } } = await supabase.auth.getUser();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
         if (user) {
           const { data: orgRole } = await supabase
             .from("user_organization_roles")
@@ -44,10 +46,35 @@ export default function ScoutingPage() {
             return;
           }
 
+          // Resolve active season dynamically from cookie + org seasons table
+          let activeSeasonName = "";
+          const cookieSeasonId =
+            typeof document !== "undefined"
+              ? document.cookie
+                  .split("; ")
+                  .find((row) => row.startsWith("cl_active_season_id="))
+                  ?.split("=")[1]
+              : undefined;
+
+          if (orgRole?.organization_id) {
+            const { data: seasons } = await supabase
+              .from("seasons")
+              .select("id, name")
+              .eq("organization_id", orgRole.organization_id)
+              .order("name", { ascending: false });
+
+            if (seasons && seasons.length > 0) {
+              const matched = cookieSeasonId
+                ? seasons.find((s: any) => s.id === cookieSeasonId)
+                : null;
+              activeSeasonName = String(matched?.name || seasons[0].name || "");
+            }
+          }
+
           setContext({
             userId: user.id,
-            organizationId: orgRole?.organization_id || "default-org",
-            activeSeasonName: "2026/2027",
+            organizationId: orgRole?.organization_id || "",
+            activeSeasonName,
             userRole: resolvedRole || "coach",
           });
         }
@@ -64,7 +91,9 @@ export default function ScoutingPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-muted-foreground space-y-2">
         <Loader2 className="w-6 h-6 animate-spin text-primary" />
-        <span className="text-xs font-medium">Cargando Explorador Universal de Scouting...</span>
+        <span className="text-xs font-mono uppercase tracking-wider">
+          Cargando Explorador Universal de Scouting...
+        </span>
       </div>
     );
   }
@@ -73,16 +102,22 @@ export default function ScoutingPage() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-fade-in text-white">
       <PageHeader
         title="Explorador Universal de Scouting & Análisis de Mercado"
-        description="Filtra por posición, equipo o liga. Compara métricas avanzadas (xG, ACWR, Asistencias) y genera radar gráficos de rendimiento."
+        description="Filtra por posición, equipo o liga. Compara métricas avanzadas y genera radares de rendimiento."
       />
 
-      <UniversalExplorer
-        userId={context?.userId || ""}
-        organizationId={context?.organizationId || ""}
-        activeSeasonName={context?.activeSeasonName || "2026/2027"}
-        userRole={context?.userRole || "head_coach"}
-        defaultCompetition="Tercera Federación - Grupo 8"
-      />
+      {context?.organizationId ? (
+        <UniversalExplorer
+          userId={context.userId}
+          organizationId={context.organizationId}
+          activeSeasonName={context.activeSeasonName}
+          userRole={context.userRole}
+          defaultCompetition="Tercera Federación - Grupo 8"
+        />
+      ) : (
+        <div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-center text-xs text-slate-400">
+          No se encontró ninguna organización activa asociada a tu cuenta.
+        </div>
+      )}
     </div>
   );
 }

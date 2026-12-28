@@ -93,7 +93,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute top-[54px] left-0 w-full rounded-xl border border-slate-850 bg-slate-950 shadow-2xl z-45 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
+        <div className="absolute top-[54px] left-0 w-full rounded-xl border border-slate-850 bg-slate-950 shadow-sm z-45 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
           {options.map((opt) => {
             const active = isChecked(opt.value);
             return (
@@ -617,7 +617,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 rounded-2xl border border-slate-800 bg-slate-950/80 p-5 shadow-2xl backdrop-blur-xl">
+    <div className="flex flex-col gap-6 rounded-2xl border border-slate-800 bg-slate-950/80 p-5 shadow-sm backdrop-blur-sm">
       {/* 1. Saved Views */}
       <div>
         <div className="mb-3 flex items-center gap-2 text-sm font-bold tracking-wider text-slate-400 uppercase">
@@ -698,14 +698,14 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                 if (e.target.value === "") setNameSearch(""); // Instant clear
               }}
               onFocus={() => setShowSuggestions(true)}
-              placeholder="Buscar (ej. Castillo, Almazán...)"
+              placeholder="Buscar jugador o equipo..."
               className="w-full rounded-xl border border-slate-800 bg-slate-950 pl-9 pr-3 py-2 text-sm text-white placeholder-slate-700 focus:border-primary focus:outline-none"
             />
           </form>
 
           {/* Autocomplete suggestions dropdown */}
           {showSuggestions && suggestions.length > 0 && (
-            <div className="absolute top-[52px] left-0 w-full rounded-xl border border-slate-850 bg-slate-950 shadow-2xl max-h-48 overflow-y-auto premium-scrollbar z-45 divide-y divide-slate-900">
+            <div className="absolute top-[52px] left-0 w-full rounded-xl border border-slate-850 bg-slate-950 shadow-sm max-h-48 overflow-y-auto premium-scrollbar z-45 divide-y divide-slate-900">
               {suggestions.map((sug) => {
                 const isOwnTeamPlayer = myTeamPlayers?.some(
                   (p) => p.name.toLowerCase().trim() === sug.toLowerCase().trim()
@@ -777,7 +777,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
 
             {/* Team Autocomplete suggestions dropdown */}
             {showTeamSuggestions && teamSuggestions.length > 0 && (
-              <div className="absolute top-[58px] left-0 w-full rounded-xl border border-slate-855 bg-slate-950 shadow-2xl z-45 max-h-48 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
+              <div className="absolute top-[58px] left-0 w-full rounded-xl border border-slate-855 bg-slate-950 shadow-sm z-45 max-h-48 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
                 {teamSuggestions.map((sug) => (
                   <div
                     key={sug}
@@ -863,7 +863,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       {/* Save View Modal */}
       {showSaveModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-6 shadow-sm">
             <h3 className="flex items-center gap-2 text-base font-bold text-white mb-2">
               <Sparkles className="h-4 w-4 text-amber-400" />
               <span>Guardar Configuración de Vista</span>

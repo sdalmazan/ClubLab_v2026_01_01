@@ -364,13 +364,22 @@ export async function POST(req: NextRequest) {
           }
 
           try {
+            let orgName = "tu club";
+            if (inv.organization_id) {
+              const { data: orgRow } = await supabaseAdmin
+                .from("organizations")
+                .select("name")
+                .eq("id", inv.organization_id)
+                .maybeSingle();
+              if (orgRow?.name) orgName = orgRow.name;
+            }
             const { sendEmailAlert } = await import("@/lib/email/mailer");
             await sendEmailAlert({
               to: inv.email,
               recipientName: inv.metadata?.fullName || "Futbolista",
               title: "¡Tu Solicitud de Registro ha sido APROBADA!",
               body: `Hola, el Administrador del Club ha revisado y APROBADO tu solicitud de incorporación en ClubLab.\n\n` +
-                `Ya tienes acceso completo al portal del futbolista de S.D. Almazán. Puedes iniciar sesión normalmente con tu correo y contraseña.`,
+                `Ya tienes acceso completo al portal del futbolista de ${orgName}. Puedes iniciar sesión normalmente con tu correo y contraseña.`,
               actionUrl: "/login",
               actionText: "Iniciar Sesión en ClubLab",
             });

@@ -734,7 +734,7 @@ export function PhysioWorkspace({
 
       {/* ── QUICK SUMMARY BAR OF ACTIVE INJURIES (AT-A-GLANCE) ── */}
       {/* ── QUICK SUMMARY BAR OF ACTIVE INJURIES (AT-A-GLANCE) ── */}
-      <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-4 space-y-3 text-white shadow-lg backdrop-blur-md">
+      <div className="bg-slate-900/60 border border-white/[0.08] rounded-2xl p-4 space-y-3 text-white shadow-lg backdrop-blur-sm">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <HeartPulse className="size-4 text-rose-400/90" />
@@ -899,7 +899,7 @@ export function PhysioWorkspace({
           )}
 
           {/* List of Today's Physio Appointments */}
-          <div className="bg-slate-900 rounded-lg border border-white/10 overflow-hidden shadow-xl">
+          <div className="bg-slate-900 rounded-lg border border-white/10 overflow-hidden shadow-sm">
             <div className="p-4 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Users className="size-4 text-emerald-400" />
@@ -1146,8 +1146,8 @@ export function PhysioWorkspace({
 
       {/* ── MODAL: ABRIR CONSULTA (FISIO) ── */}
       {isOpeningConsultation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-sm text-white">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Clock className="size-4 text-primary" />
@@ -1220,8 +1220,8 @@ export function PhysioWorkspace({
 
       {/* ── MODAL: APUNTAR JUGADOR MANUALMENTE (FISIO) ── */}
       {isBookingModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-sm text-white">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Plus className="size-4 text-primary" />
@@ -1276,8 +1276,8 @@ export function PhysioWorkspace({
 
       {/* ── MODAL: DICTAMEN DE TRATAMIENTO ("TRATADO") ── */}
       {treatingAppointment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fade-in">
-          <div className="bg-slate-900/95 border border-white/15 rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl text-white max-h-[92vh] overflow-y-auto backdrop-blur-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900/95 border border-white/15 rounded-xl max-w-lg w-full p-6 space-y-6 shadow-sm text-white max-h-[92vh] overflow-y-auto backdrop-blur-sm">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div className="flex items-center gap-3">
@@ -1562,8 +1562,8 @@ export function PhysioWorkspace({
 
       {/* ── MODAL: MENÚ DE LESIÓN E INFORMES CLÍNICOS (FISIO MOBILE) ── */}
       {reportingInjury && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-white/20 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-white max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/20 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-sm text-white max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
@@ -1662,8 +1662,8 @@ export function PhysioWorkspace({
 
       {/* ── MODAL: HISTÓRICO DEL JUGADOR & ENVIAR SUGERENCIA AL CUERPO TÉCNICO ── */}
       {historyPlayer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-xl w-full p-6 space-y-5 shadow-2xl text-white max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-xl w-full p-6 space-y-5 shadow-sm text-white max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <User className="size-5 text-primary" />
@@ -1771,8 +1771,8 @@ export function PhysioWorkspace({
 
       {/* ── MODAL: EDITAR CONSULTA ABIERTA (FISIO) ── */}
       {isEditingConsultation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-sm text-white">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Pencil className="size-4 text-emerald-400" />
@@ -1845,8 +1845,8 @@ export function PhysioWorkspace({
 
       {/* ── MODAL: REGISTRAR NUEVA LESIÓN ACTIVA DIRECTA ── */}
       {isNewInjuryModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-white/20 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-white/20 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-sm text-white">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <HeartPulse className="size-4 text-destructive" />

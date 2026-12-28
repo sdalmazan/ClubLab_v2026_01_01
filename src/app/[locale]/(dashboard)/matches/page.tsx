@@ -789,7 +789,7 @@ export default function MatchesPage() {
       {activeTab === "stats" && (
         <div className="space-y-6">
           {/* Header Banner */}
-          <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-500/20 p-6 rounded-2xl space-y-3 shadow-xl">
+          <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-500/20 p-6 rounded-2xl space-y-3 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
@@ -922,16 +922,16 @@ export default function MatchesPage() {
 
           {/* Ranking Table */}
           {squadStatsLoading ? (
-            <div className="flex flex-col items-center justify-center py-20 bg-white/2 border border-white/5 rounded-3xl">
+            <div className="flex flex-col items-center justify-center py-20 bg-white/2 border border-white/5 rounded-xl">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
               <p className="text-xs text-slate-500 mt-2">Compilando ranking de goles y asistencias...</p>
             </div>
           ) : squadStats.length === 0 ? (
-            <div className="text-center py-16 bg-white/2 border border-white/5 rounded-3xl text-slate-500 italic text-xs">
+            <div className="text-center py-16 bg-white/2 border border-white/5 rounded-xl text-slate-500 italic text-xs">
               No hay datos de jugadoras/es disponibles para esta temporada.
             </div>
           ) : (
-            <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xl">
+            <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
@@ -1093,12 +1093,12 @@ export default function MatchesPage() {
           </div>
 
           {rivalAnalysisLoading ? (
-            <div className="flex flex-col items-center justify-center py-24 bg-white/2 border border-white/5 rounded-3xl">
+            <div className="flex flex-col items-center justify-center py-24 bg-white/2 border border-white/5 rounded-xl">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
               <p className="text-xs text-slate-500 mt-2">Compilando métricas avanzadas e informe ejecutivo...</p>
             </div>
           ) : !rivalAnalysis ? (
-            <div className="text-center py-16 bg-white/2 border border-white/5 rounded-3xl text-slate-500 italic text-xs">
+            <div className="text-center py-16 bg-white/2 border border-white/5 rounded-xl text-slate-500 italic text-xs">
               No hay datos analíticos para el rival seleccionado. Abre actas de sus partidos y completa auditorías para generar métricas.
             </div>
           ) : (
@@ -1516,7 +1516,7 @@ export default function MatchesPage() {
       {activeTab === "standings" && (
         <div className="space-y-6 animate-fade-in">
           {/* Navigation Control Bar */}
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm">
             <div className="flex items-center gap-3 w-full md:w-auto">
               <div className="size-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
                 <Trophy className="size-5" />
@@ -1593,7 +1593,7 @@ export default function MatchesPage() {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Matchday Fixtures (5 cols) */}
-              <div className="lg:col-span-5 bg-card border border-border rounded-2xl p-4 space-y-4 shadow-xl">
+              <div className="lg:col-span-5 bg-card border border-border rounded-2xl p-4 space-y-4 shadow-sm">
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <h3 className="text-sm font-black text-white tracking-tight flex items-center gap-2">
                     <span>Encuentros Jornada {navMatchday}</span>
@@ -1678,7 +1678,7 @@ export default function MatchesPage() {
               </div>
 
               {/* Right Column: Standings Table (7 cols) */}
-              <div className="lg:col-span-7 bg-card border border-border rounded-2xl p-4 space-y-4 shadow-xl">
+              <div className="lg:col-span-7 bg-card border border-border rounded-2xl p-4 space-y-4 shadow-sm">
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <div>
                     <h3 className="text-sm font-black text-white tracking-tight">
@@ -1820,12 +1820,12 @@ export default function MatchesPage() {
 
       {/* Matches List / Table Container */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-white/2 border border-white/5 rounded-3xl">
+        <div className="flex flex-col items-center justify-center py-20 bg-white/2 border border-white/5 rounded-xl">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" />
           <p className="text-xs text-slate-500 mt-2">Cargando acta de partidos de la federación...</p>
         </div>
       ) : calculatedMatches.length === 0 ? (
-        <div className="text-center py-16 bg-white/2 border border-white/5 rounded-3xl text-slate-500 italic text-xs">
+        <div className="text-center py-16 bg-white/2 border border-white/5 rounded-xl text-slate-500 italic text-xs">
           No se encontraron partidos para los criterios seleccionados.
         </div>
       ) : (
@@ -1906,8 +1906,8 @@ export default function MatchesPage() {
 
       {/* MATCH DETAILS AND OVERRIDES MODAL */}
       {mounted && selectedMatchId && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in">
-          <div className="bg-slate-900 text-white rounded-xl border border-white/20 w-full max-w-4xl p-6 shadow-2xl relative flex flex-col max-h-[90vh] overflow-y-auto space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
+          <div className="bg-slate-900 text-white rounded-xl border border-white/20 w-full max-w-4xl p-6 shadow-sm relative flex flex-col max-h-[90vh] overflow-y-auto space-y-5">
             {/* Close Button */}
             <button
               onClick={() => {
@@ -2580,7 +2580,7 @@ export default function MatchesPage() {
                     </div>
 
                     {/* Bottom Sticky Save Action Bar */}
-                    <div className="sticky bottom-0 bg-slate-900/95 backdrop-blur-md p-4 -mx-6 -mb-6 mt-6 border-t border-white/15 shadow-2xl z-30 flex items-center justify-between gap-4">
+                    <div className="sticky bottom-0 bg-slate-900/95 backdrop-blur-sm p-4 -mx-6 -mb-6 mt-6 border-t border-white/15 shadow-sm z-30 flex items-center justify-between gap-4">
                       <span className="text-[11px] text-slate-400 font-semibold hidden sm:inline-block">
                         💡 Los cambios se sincronizarán inmediatamente con las estadísticas de la plantilla.
                       </span>

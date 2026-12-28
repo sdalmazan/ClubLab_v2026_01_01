@@ -2059,7 +2059,7 @@ export function SessionForm({
 
             {/* Interactive Campograma Selection Field */}
             <div className="flex flex-col gap-4">
-              <div className="max-w-[420px] mx-auto w-full border border-white/5 rounded-2xl overflow-hidden shadow-2xl bg-slate-950/60 p-3">
+              <div className="max-w-[420px] mx-auto w-full border border-white/5 rounded-2xl overflow-hidden shadow-sm bg-slate-950/60 p-3">
                 <FieldMap
                   assignments={playerAssignments}
                   hideMetadata={true}
@@ -2438,7 +2438,7 @@ export function SessionForm({
                           {showWarmupStaffDropdown && (
                             <>
                               <div className="fixed inset-0 z-30" onClick={() => setShowWarmupStaffDropdown(false)} />
-                              <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border border-white/10 bg-slate-950 p-3 shadow-2xl z-40 space-y-2 text-left">
+                              <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border border-white/10 bg-slate-950 p-3 shadow-sm z-40 space-y-2 text-left">
                                 <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 pb-1">Seleccionar Destinatarios:</p>
                                 <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                                   {staffList.length === 0 ? (
@@ -2626,7 +2626,7 @@ export function SessionForm({
                           {showCooldownStaffDropdown && (
                             <>
                               <div className="fixed inset-0 z-30" onClick={() => setShowCooldownStaffDropdown(false)} />
-                              <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border border-white/10 bg-slate-950 p-3 shadow-2xl z-40 space-y-2 text-left">
+                              <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border border-white/10 bg-slate-950 p-3 shadow-sm z-40 space-y-2 text-left">
                                 <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 pb-1">Seleccionar Destinatarios:</p>
                                 <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                                   {staffList.length === 0 ? (
@@ -2870,7 +2870,7 @@ export function SessionForm({
 
       {/* ── MODAL: EXERCISE LIBRARY SELECTOR ── */}
       {isLibraryOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-popover w-full max-w-lg rounded-xl border border-border flex flex-col max-h-[80vh] overflow-hidden shadow-md animate-fade-in">
             <div className="p-5 border-b border-white/5 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-white">Biblioteca de Ejercicios</h3>
@@ -3111,7 +3111,7 @@ export function SessionForm({
 
       {/* ── MODAL: PIZARRA TÁCTICA ── */}
       {whiteboardExerciseIndex !== null && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-popover w-full max-w-4xl rounded-xl border border-border flex flex-col max-h-[95vh] overflow-hidden shadow-md">
             <div className="p-5 border-b border-white/5 flex items-center justify-between">
               <div>
@@ -3185,7 +3185,7 @@ export function SessionForm({
       {isPrintPreview && (
         <div className="fixed inset-0 z-50 bg-slate-950 overflow-y-auto text-white p-6 md:p-10 no-scrollbar print:static print:p-0 print:m-0 print:bg-white print:z-auto print:overflow-visible print:text-black">
           {/* Preview Navigation Header */}
-          <div className="max-w-5xl mx-auto flex items-center justify-between bg-slate-900 border border-white/10 rounded-2xl p-4 mb-8 shadow-2xl flex-wrap gap-4 print:hidden">
+          <div className="max-w-5xl mx-auto flex items-center justify-between bg-slate-900 border border-white/10 rounded-2xl p-4 mb-8 shadow-sm flex-wrap gap-4 print:hidden">
             <div>
               <h3 className="font-extrabold text-sm text-white">Vista Previa del Entrenamiento</h3>
               <p className="text-[10px] text-slate-400">Visualiza el informe en formato A4 Vertical o Móvil antes de exportar</p>
@@ -3229,7 +3229,7 @@ export function SessionForm({
                 type="button"
                 onClick={() => prepareAndPrintDocument(
                   { title: title || "Sesión de Entrenamiento", date, start_time: startTime },
-                  organizationSettings?.club_name || "SD Almazán"
+                  organizationSettings?.club_name || "ClubLab"
                 )}
                 className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg cursor-pointer flex items-center gap-1"
               >
@@ -3241,7 +3241,7 @@ export function SessionForm({
 
           {/* ── TABLET / A4 PREVIEW CONTAINER ── */}
           {previewMode === 'tablet' && (
-            <div className="max-w-4xl mx-auto bg-white text-slate-900 rounded-2xl p-2 shadow-2xl border border-slate-100 font-sans overflow-hidden print:p-0 print:m-0 print:shadow-none print:border-none print:rounded-none">
+            <div className="max-w-4xl mx-auto bg-white text-slate-900 rounded-2xl p-2 shadow-sm border border-slate-100 font-sans overflow-hidden print:p-0 print:m-0 print:shadow-none print:border-none print:rounded-none">
               <SessionPrintReport
                 session={{
                   title: title || "Sesión de Entrenamiento",
@@ -3271,7 +3271,7 @@ export function SessionForm({
 
           {/* ── PORTRAIT MOBILE VIEW (JUGADOR) ── */}
           {previewMode === 'mobile' && (
-            <div className="print-mobile-container max-w-[390px] w-full bg-slate-900 text-white rounded-[40px] p-5 shadow-2xl border-[10px] border-slate-800 min-h-[680px] mx-auto flex flex-col justify-between font-sans relative overflow-hidden">
+            <div className="print-mobile-container max-w-[390px] w-full bg-slate-900 text-white rounded-[40px] p-5 shadow-sm border-[10px] border-slate-800 min-h-[680px] mx-auto flex flex-col justify-between font-sans relative overflow-hidden">
               <style dangerouslySetInnerHTML={{ __html: `
                 @media print {
                   .print-mobile-container {
@@ -3413,7 +3413,7 @@ export function SessionForm({
       {/* ── MODAL: PREVIEW DE SESIÓN CON DIBUJOS TÁCTICOS ── */}
       {previewSessionModalData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-slate-900 border border-white/10 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-sm overflow-hidden">
             {/* Modal Header */}
             <div className="p-5 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">
               <div className="flex items-center gap-3">

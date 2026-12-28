@@ -223,9 +223,8 @@ export async function recalculateAndSaveSessionMetrics(teamId: string, supabase:
 
 /**
  * Obtiene todas las sesiones de la organización (opcionalmente filtrado por equipo).
+ * Strictly scoped via RLS (training_sessions_select_org) — no cross-tenant admin fallback.
  */
-import { createAdminClient } from "@/lib/supabase/admin";
-
 export async function getSessions(teamId?: string): Promise<TrainingSession[]> {
   const supabase = await createClient();
   let query = supabase
@@ -237,28 +236,8 @@ export async function getSessions(teamId?: string): Promise<TrainingSession[]> {
     query = query.eq("team_id", teamId);
   }
 
-  let { data, error } = await query;
-
-  if (error || !data || data.length === 0) {
-    try {
-      const adminSb = createAdminClient();
-      let adminQuery = adminSb
-        .from("training_sessions")
-        .select("*")
-        .order("date", { ascending: false });
-
-      if (teamId) {
-        adminQuery = adminQuery.eq("team_id", teamId);
-      }
-
-      const { data: adminData } = await adminQuery;
-      if (adminData && adminData.length > 0) {
-        data = adminData;
-      }
-    } catch (e) {}
-  }
-
-  if (!data || data.length === 0) return [];
+  const { data, error } = await query;
+  if (error || !data || data.length === 0) return [];
 
   return enrichSessionsWithMetrics(data);
 }

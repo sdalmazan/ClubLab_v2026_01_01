@@ -15,12 +15,16 @@ export async function getPlayerNotificationSettings(playerId: string) {
   const adminSupabase = createAdminClient();
   const { data: player } = await adminSupabase
     .from("players")
-    .select("id, email, phone_number, notification_channel, email_verified, whatsapp_verified, first_name, last_name")
+    .select("id, email, phone_number, notification_channel, email_verified, whatsapp_verified, first_name, last_name, organizations(name)")
     .eq("id", playerId)
     .limit(1)
     .maybeSingle();
 
   if (!player) return null;
+
+  const orgRel = Array.isArray((player as any).organizations)
+    ? (player as any).organizations[0]
+    : (player as any).organizations;
 
   return {
     playerId: player.id,
@@ -30,6 +34,7 @@ export async function getPlayerNotificationSettings(playerId: string) {
     emailVerified: !!player.email_verified,
     whatsappVerified: !!player.whatsapp_verified,
     fullName: [player.first_name, player.last_name].filter(Boolean).join(" ") || "Jugador",
+    orgName: String(orgRel?.name || "").trim(),
   };
 }
 
@@ -49,7 +54,7 @@ export async function dispatchClubNotification({
     return { success: false, channelUsed: "email", error: "Jugador no encontrado" };
   }
 
-  const { channel, email, phoneNumber, fullName } = settings;
+  const { channel, email, phoneNumber, fullName, orgName } = settings;
 
   // ROUTE TO WHATSAPP IF ACTIVE CHANNEL IS WHATSAPP AND PHONE IS PRESENT
   if (channel === "whatsapp" && phoneNumber) {
@@ -64,7 +69,7 @@ export async function dispatchClubNotification({
           to: digitsOnly,
           type: "text",
           text: {
-            body: `[ClubLab - S.D. Almazán]\n*${title}*\n\n${body}${actionUrl ? `\n\nAcceder: ${actionUrl}` : ""}`,
+            body: `[ClubLab${orgName ? ` - ${orgName}` : ""}]\n*${title}*\n\n${body}${actionUrl ? `\n\nAcceder: ${actionUrl}` : ""}`,
           },
         };
 

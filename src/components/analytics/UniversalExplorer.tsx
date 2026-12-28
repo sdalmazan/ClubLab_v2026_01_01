@@ -1101,7 +1101,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
 
           {/* Metrics Grid Area */}
           {loading ? (
-            <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/80 p-6 text-center text-slate-400 shadow-xl">
+            <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/80 p-6 text-center text-slate-400 shadow-sm">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="text-sm font-bold tracking-wide text-white animate-pulse">Cargando datos...</p>
               <p className="text-xs text-slate-400">Buscando y procesando información en la base de datos de scouting...</p>
@@ -1192,8 +1192,8 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
 
       {/* 3. COMPARISON MODAL */}
       {showCompareModal && compData && (
-        <div className="compare-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 print:p-0 print:bg-white print:relative print:z-auto">
-          <div id="compare-modal-content" className="w-full max-w-4xl rounded-2xl border border-slate-800 bg-slate-950 p-6 shadow-2xl print:border-none print:shadow-none print:bg-slate-950 print:text-white print:max-w-full">
+        <div className="compare-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 print:p-0 print:bg-white print:relative print:z-auto">
+          <div id="compare-modal-content" className="w-full max-w-4xl rounded-2xl border border-slate-800 bg-slate-950 p-6 shadow-sm print:border-none print:shadow-none print:bg-slate-950 print:text-white print:max-w-full">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-4 no-print">
               <div className="flex items-center gap-2">
@@ -1261,7 +1261,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                     </button>
 
                     {activeSeasonSelectorPlayerId === ent.id && (
-                      <div className="absolute top-[34px] left-0 w-60 rounded-xl border border-slate-800 bg-slate-950 shadow-2xl z-60 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
+                      <div className="absolute top-[34px] left-0 w-60 rounded-xl border border-slate-800 bg-slate-950 shadow-sm z-60 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
                         {loadingPlayerSeasons ? (
                           <div className="px-3 py-2.5 text-xxs text-slate-500 italic text-center flex items-center justify-center gap-1.5">
                             <Loader2 className="h-3 w-3 animate-spin text-primary" />
@@ -1382,7 +1382,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                   </div>
 
                   {showCompareSuggestions && (
-                    <div className="absolute right-0 top-[38px] w-80 rounded-xl border border-slate-850 bg-slate-950 shadow-2xl z-55 max-h-64 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
+                    <div className="absolute right-0 top-[38px] w-80 rounded-xl border border-slate-850 bg-slate-950 shadow-sm z-55 max-h-64 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
                       {/* Section: Your Team */}
                       {myTeamPlayers.length > 0 && !compareSearchQuery.trim() && (
                         <div>

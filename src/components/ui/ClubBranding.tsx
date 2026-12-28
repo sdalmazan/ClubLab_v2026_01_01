@@ -13,7 +13,7 @@ interface ClubBrandingProps {
 
 export function ClubBranding({
   logoUrl,
-  clubName = "S.D. Almazán",
+  clubName = "ClubLab",
   size = "md",
   className = "",
   showName = false,

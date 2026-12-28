@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 const STAFF_ROLES = new Set([
   "super_admin",
@@ -16,15 +15,16 @@ const STAFF_ROLES = new Set([
 
 export async function GET(request: Request) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    const adminSupabase = createAdminClient();
-    const { data: orgRole } = await adminSupabase
+    const { data: orgRole } = await supabase
       .from("user_organization_roles")
       .select("organization_id, role")
       .eq("user_id", user.id)
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     const date = searchParams.get("date");
     const teamId = searchParams.get("teamId");
 
-    let query = adminSupabase
+    let query = supabase
       .from("physical_test_results")
       .select("*")
       .eq("organization_id", orgRole.organization_id);
@@ -59,7 +59,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -69,9 +71,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { teamId, date, entries } = body;
 
-    const adminSupabase = createAdminClient();
-
-    const { data: orgRole } = await adminSupabase
+    const { data: orgRole } = await supabase
       .from("user_organization_roles")
       .select("organization_id, role")
       .eq("user_id", user.id)
@@ -84,21 +84,19 @@ export async function POST(request: Request) {
     }
 
     // Load valid player IDs belonging to caller's organization to prevent cross-tenant writes
-    const { data: orgPlayers } = await adminSupabase
+    const { data: orgPlayers } = await supabase
       .from("players")
       .select("id")
       .eq("organization_id", organizationId);
     const validPlayerIds = new Set((orgPlayers || []).map((p: any) => p.id));
 
-    // Process each test result entry
     for (const entry of entries || []) {
       const { playerId, testId, testName, unit, value } = entry;
       if (!playerId || value == null) continue;
       if (!validPlayerIds.has(playerId)) continue;
 
-      // 1. Ensure test exists in physical_tests
       let testRecordId = testId;
-      const { data: existingTest } = await adminSupabase
+      const { data: existingTest } = await supabase
         .from("physical_tests")
         .select("id")
         .eq("organization_id", organizationId)
@@ -109,7 +107,7 @@ export async function POST(request: Request) {
       if (existingTest) {
         testRecordId = existingTest.id;
       } else {
-        const { data: newTest } = await adminSupabase
+        const { data: newTest } = await supabase
           .from("physical_tests")
           .insert({
             organization_id: organizationId,
@@ -123,9 +121,8 @@ export async function POST(request: Request) {
         if (newTest) testRecordId = newTest.id;
       }
 
-      // 2. Insert or update result
       if (testRecordId) {
-        await adminSupabase.from("physical_test_results").upsert({
+        await supabase.from("physical_test_results").upsert({
           organization_id: organizationId,
           player_id: playerId,
           test_id: testRecordId,

@@ -476,7 +476,7 @@ export default function ImageAdjusterModal({ file, onClose, onConfirm }: ImageAd
                   </div>
                   <div className="min-w-0">
                     <span className="text-[9px] text-slate-500 uppercase font-bold tracking-wider">Menú Lateral</span>
-                    <h5 className="text-[11px] font-bold text-white truncate">S.D. Almazán</h5>
+                    <h5 className="text-[11px] font-bold text-white truncate">Tu Club</h5>
                   </div>
                 </div>
 
@@ -507,7 +507,7 @@ export default function ImageAdjusterModal({ file, onClose, onConfirm }: ImageAd
                   <div className="min-w-0 flex-1 border-l border-slate-200 pl-3">
                     <span className="text-[8px] text-slate-500 font-bold uppercase tracking-wider block">Cabecera de Informe PDF</span>
                     <h5 className="text-[10px] font-extrabold text-slate-800 leading-none">CLUB LAB - INFORME OFICIAL</h5>
-                    <p className="text-[8px] text-slate-400 mt-0.5 font-bold uppercase">S.D. ALMAZÁN</p>
+                    <p className="text-[8px] text-slate-400 mt-0.5 font-bold uppercase">TU CLUB</p>
                   </div>
                   <div className="shrink-0 text-slate-400">
                     <FileText className="h-5 w-5" />

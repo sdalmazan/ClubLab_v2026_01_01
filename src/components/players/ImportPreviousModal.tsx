@@ -283,7 +283,7 @@ export function ImportPreviousModal({
                     <div className="rounded-2xl bg-emerald-500/5 border border-emerald-500/10 px-4 py-3 flex items-start gap-3 text-left">
                       <span className="text-emerald-400 mt-0.5">💡</span>
                       <div>
-                        <p className="text-xs font-bold text-white">Jugadores de la S.D. Almazán ({foundSeason})</p>
+                        <p className="text-xs font-bold text-white">Jugadores de la temporada anterior ({foundSeason})</p>
                         <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
                           Se han recuperado {players.length} jugadores de las alineaciones oficiales de la liga correspondientes a la temporada {foundSeason}.
                         </p>

@@ -307,8 +307,8 @@ export default function TestingPerformancePage() {
 
       {/* ── MODAL: LISTA COMPLETA DE RESULTADOS DE UN TEST ESPECÍFICO ── */}
       {expandedTest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl text-white max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-sm text-white max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -421,7 +421,7 @@ export default function TestingPerformancePage() {
       {/* ── MODAL: PLAYER TEST EVOLUTION ── */}
       {selectedPlayerResult && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 shadow-2xl w-full max-w-xl rounded-2xl p-6 space-y-5 animate-fade-in relative">
+          <div className="bg-slate-900 border border-slate-800 shadow-sm w-full max-w-xl rounded-2xl p-6 space-y-5 animate-fade-in relative">
             {/* Modal Header */}
             <div className="flex justify-between items-start border-b border-slate-800 pb-4">
               <div className="flex items-center gap-3">

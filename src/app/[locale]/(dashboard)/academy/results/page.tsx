@@ -1,73 +1,169 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { AcademySubNav } from "@/components/academy/AcademySubNav";
-import { Trophy, Calendar, CheckCircle2, Shield } from "lucide-react";
+import { Trophy, Loader2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
-const YOUTH_RESULTS = [
-  {
-    category: "Juvenil A (Liga Nacional)",
-    lastMatch: "S.D. Almazán 2 - 1 C.D. Numancia B",
-    position: "Puesto #3",
-    points: 38,
-    status: "Victoria 🟩"
-  },
-  {
-    category: "Cadete Regional",
-    lastMatch: "Real Ávila 1 - 1 S.D. Almazán",
-    position: "Puesto #5",
-    points: 31,
-    status: "Empate 🟨"
-  },
-  {
-    category: "Infantil Provincial",
-    lastMatch: "S.D. Almazán 3 - 0 Arandina C.F.",
-    position: "Puesto #2",
-    points: 42,
-    status: "Victoria 🟩"
-  },
-  {
-    category: "Alevín A (Fútbol 7)",
-    lastMatch: "S.D. Almazán 4 - 2 Burgos Promesas",
-    position: "Puesto #1 (Líder)",
-    points: 45,
-    status: "Victoria 🟩"
-  }
-];
+interface TeamResultRow {
+  teamId: string;
+  teamName: string;
+  category: string | null;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  points: number;
+  lastMatchLabel: string | null;
+}
 
 export default function AcademyResultsPage() {
+  const [rows, setRows] = useState<TeamResultRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadResults() {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const { data: orgRole } = await supabase
+          .from("user_organization_roles")
+          .select("organization_id")
+          .eq("user_id", user.id)
+          .limit(1)
+          .maybeSingle();
+
+        if (!orgRole?.organization_id) return;
+
+        const { data: teams } = await supabase
+          .from("teams")
+          .select("id, name, category")
+          .eq("organization_id", orgRole.organization_id)
+          .order("name", { ascending: true });
+
+        if (!teams || teams.length === 0) return;
+
+        const teamIds = teams.map((t: any) => t.id);
+        const { data: matches } = await supabase
+          .from("matches")
+          .select("team_id, opponent, match_date, goals_for, goals_against, is_home")
+          .in("team_id", teamIds)
+          .order("match_date", { ascending: false });
+
+        const built: TeamResultRow[] = teams.map((team: any) => {
+          const teamMatches = (matches || []).filter(
+            (m: any) =>
+              m.team_id === team.id &&
+              m.goals_for !== null &&
+              m.goals_against !== null
+          );
+          let wins = 0;
+          let draws = 0;
+          let losses = 0;
+          for (const m of teamMatches) {
+            if (m.goals_for > m.goals_against) wins++;
+            else if (m.goals_for < m.goals_against) losses++;
+            else draws++;
+          }
+          const last = teamMatches[0] || null;
+          const lastMatchLabel = last
+            ? last.is_home
+              ? `${team.name} ${last.goals_for} - ${last.goals_against} ${last.opponent || "Rival"}`
+              : `${last.opponent || "Rival"} ${last.goals_against} - ${last.goals_for} ${team.name}`
+            : null;
+
+          return {
+            teamId: team.id,
+            teamName: team.name,
+            category: team.category || null,
+            played: teamMatches.length,
+            wins,
+            draws,
+            losses,
+            points: wins * 3 + draws,
+            lastMatchLabel,
+          };
+        });
+
+        if (!cancelled) {
+          setRows(built);
+        }
+      } catch (err) {
+        console.error("Error cargando resultados de cantera:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadResults();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12 animate-fade-in text-white">
       <PageHeader
         title="Resultados & Clasificaciones de la Cantera"
-        description="Resumen unificado de jornadas, marcadores y posiciones de los equipos de la S.D. Almazán"
+        description="Resumen unificado de jornadas, marcadores y rendimiento de los equipos del club"
       />
       <AcademySubNav />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {YOUTH_RESULTS.map((res, i) => (
-          <div key={i} className="bg-slate-900 border border-white/10 rounded-2xl p-5 space-y-3 shadow-xl">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase text-slate-200 flex items-center gap-1.5">
-                <Trophy className="size-4 text-amber-400" /> {res.category}
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {res.status}
-              </span>
-            </div>
+      {loading ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-xs font-mono text-slate-400">
+          <Loader2 className="size-4 animate-spin text-primary" />
+          Cargando resultados reales...
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="bg-slate-900 border border-white/10 rounded-xl p-10 text-center space-y-2">
+          <Trophy className="size-6 text-slate-500 mx-auto" />
+          <p className="text-sm font-semibold text-white">Sin equipos ni resultados registrados</p>
+          <p className="text-xs text-slate-400">
+            Cuando se creen equipos y se registren marcadores oficiales en el club, aparecerán aquí automáticamente.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {rows.map((res) => (
+            <div
+              key={res.teamId}
+              className="bg-slate-900 border border-white/10 rounded-xl p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase text-slate-200 flex items-center gap-1.5">
+                  <Trophy className="size-3.5 text-primary" /> {res.teamName}
+                </span>
+                {res.category && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 text-slate-300 border border-white/10 uppercase">
+                    {res.category}
+                  </span>
+                )}
+              </div>
 
-            <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
-              <span className="text-[10px] text-slate-400 font-medium block">Último Resultado:</span>
-              <span className="text-sm font-black text-white block">{res.lastMatch}</span>
-            </div>
+              <div className="p-3 bg-slate-950 rounded-lg border border-white/10 space-y-1">
+                <span className="text-[10px] font-mono uppercase text-slate-500 block">
+                  Último Resultado:
+                </span>
+                <span className="text-sm font-semibold text-white block">
+                  {res.lastMatchLabel || "Sin partidos disputados"}
+                </span>
+              </div>
 
-            <div className="flex items-center justify-between text-xs pt-1 border-t border-white/5 font-mono">
-              <span className="text-slate-400">Posición: <strong className="text-amber-400">{res.position}</strong></span>
-              <span className="text-white font-bold">{res.points} pts</span>
+              <div className="flex items-center justify-between text-xs pt-2 border-t border-white/10 font-mono tabular-nums">
+                <span className="text-slate-400">
+                  PJ {res.played} · {res.wins}G {res.draws}E {res.losses}P
+                </span>
+                <span className="text-white font-bold">{res.points} pts</span>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

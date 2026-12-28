@@ -101,7 +101,7 @@ export function RequestTalkModal({
                 {senderType === "player" ? "Míster / Cuerpo Técnico" : playerName}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400 italic">S.D. Almazán</span>
+            <span className="text-[10px] text-slate-400 italic">Tu Club</span>
           </div>
 
           {/* Topic Selector */}
