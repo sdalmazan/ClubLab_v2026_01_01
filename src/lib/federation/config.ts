@@ -19,6 +19,23 @@ export const SEASON_CONFIGS: Record<
 > = {
   "2026/2027": {
     "Tercera Federación - Grupo 8": { competicion: "24218932", grupo: "24218933", temporada: "22", region: DEFAULT_REGION },
+    "1ª División Regional Aficionados - Grupo A": { competicion: "24218938", grupo: "24218939", temporada: "22", region: DEFAULT_REGION },
+    "1ª División Regional Aficionados - Grupo B": { competicion: "24218938", grupo: "24218940", temporada: "22", region: DEFAULT_REGION },
+    "Liga Nacional Juvenil": { competicion: "24218934", grupo: "24218935", temporada: "22", region: DEFAULT_REGION },
+    "Juvenil Regional - Grupo A": { competicion: "24218960", grupo: "24218961", temporada: "22", region: DEFAULT_REGION },
+    "Juvenil Regional - Grupo B": { competicion: "24218960", grupo: "24218962", temporada: "22", region: DEFAULT_REGION },
+    "División de Honor - Grupo 1": { competicion: "33836116", grupo: "33836117", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160070" },
+    "División de Honor - Grupo 2": { competicion: "33836116", grupo: "33836118", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160070" },
+    "División de Honor - Grupo 3": { competicion: "33836116", grupo: "33836119", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160070" },
+    "División de Honor - Grupo 4": { competicion: "33836116", grupo: "33836120", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160070" },
+    "División de Honor - Grupo 5": { competicion: "33836116", grupo: "33836121", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160070" },
+    "Segunda Federación - Grupo 1": { competicion: "33836091", grupo: "33836092", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160074" },
+    "Segunda Federación - Grupo 2": { competicion: "33836091", grupo: "33836093", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160074" },
+    "Segunda Federación - Grupo 3": { competicion: "33836091", grupo: "33836094", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160074" },
+    "Segunda Federación - Grupo 4": { competicion: "33836091", grupo: "33836095", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160074" },
+    "Segunda Federación - Grupo 5": { competicion: "33836091", grupo: "33836096", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160074" },
+    "Primera Federación - Grupo 1": { competicion: "33836088", grupo: "33836089", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160074" },
+    "Primera Federación - Grupo 2": { competicion: "33836088", grupo: "33836090", temporada: "22", region: "Nacional", domain: "marcadores.rfef.es", codAgrupacion: "900160074" },
   },
   "2025/2026": {
     "Tercera Federación - Grupo 8": { competicion: "22911126", grupo: "22911127", temporada: "21", region: DEFAULT_REGION },

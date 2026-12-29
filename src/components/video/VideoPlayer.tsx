@@ -70,8 +70,10 @@ interface VideoPlayerProps {
   muted?: boolean;
 }
 
+const EMPTY_ANNOTATIONS: VideoAnnotation[] = [];
+
 export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
-  ({ url, onTimeUpdate, onDurationChange, annotations = [], onAnnotationsChange, readOnly = false, onStartCut, onStopCut, onRetroactiveCut, isCutting = false, cutStart = null, isBoardActive: isBoardActiveProp, onBoardActiveChange, onPlayStateChange, onToggleManualForm, activeTool: activeToolProp, onActiveToolChange, hideControls = false, hideToolbar = false, drawColor: drawColorProp, onDrawColorChange, onSelectedIdChange, stepSize = 1.0, largeStepSize = 5.0, muted = false }, ref) => {
+  ({ url, onTimeUpdate, onDurationChange, annotations = EMPTY_ANNOTATIONS, onAnnotationsChange, readOnly = false, onStartCut, onStopCut, onRetroactiveCut, isCutting = false, cutStart = null, isBoardActive: isBoardActiveProp, onBoardActiveChange, onPlayStateChange, onToggleManualForm, activeTool: activeToolProp, onActiveToolChange, hideControls = false, hideToolbar = false, drawColor: drawColorProp, onDrawColorChange, onSelectedIdChange, stepSize = 1.0, largeStepSize = 5.0, muted = false }, ref) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -122,11 +124,22 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
     const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
     const [selectedId, setSelectedId] = useState<string | null>(null);
 
+    const callbacksRef = useRef({
+      onTimeUpdate,
+      onDurationChange,
+      onPlayStateChange,
+      onSelectedIdChange,
+    });
+    callbacksRef.current = {
+      onTimeUpdate,
+      onDurationChange,
+      onPlayStateChange,
+      onSelectedIdChange,
+    };
+
     useEffect(() => {
-      if (onSelectedIdChange) {
-        onSelectedIdChange(selectedId);
-      }
-    }, [selectedId, onSelectedIdChange]);
+      callbacksRef.current.onSelectedIdChange?.(selectedId);
+    }, [selectedId]);
 
     // Undo/Redo Stacks
     const [undoStack, setUndoStack] = useState<VideoAnnotation[][]>([]);
@@ -205,10 +218,8 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       const primary = selectedIds.length > 0 ? selectedIds[selectedIds.length - 1] : null;
       setSelectedId(primary);
       selectedIdRef.current = primary;
-      if (onSelectedIdChange) {
-        onSelectedIdChange(primary);
-      }
-    }, [selectedIds, onSelectedIdChange]);
+      callbacksRef.current.onSelectedIdChange?.(primary);
+    }, [selectedIds]);
 
     useEffect(() => {
       interactionStateRef.current = interactionState;
@@ -225,9 +236,13 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       interactionStateRef.current = state;
     };
 
-    // Sync local state when prop changes, but only if not currently interacting
+    // Sync local state when prop changes, guarded by content signature to prevent infinite loops
+    const lastSyncedAnnotationsRef = useRef<string>("[]");
     useEffect(() => {
-      if (interactionState.mode === "none") {
+      if (interactionState.mode !== "none") return;
+      const sig = annotations.length === 0 ? "[]" : JSON.stringify(annotations);
+      if (sig !== lastSyncedAnnotationsRef.current) {
+        lastSyncedAnnotationsRef.current = sig;
         setLocalAnnotations(annotations);
       }
     }, [annotations, interactionState.mode]);
@@ -1309,9 +1324,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       const handleTimeUpdate = () => {
         const time = video.currentTime;
         setCurrentTime(time);
-        if (onTimeUpdate) {
-          onTimeUpdate(time);
-        }
+        callbacksRef.current.onTimeUpdate?.(time);
 
         // Freeze frame logic during playback
         if (!video.paused) {
@@ -1338,14 +1351,14 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
             activeFreezeTimeRef.current = annToFreeze.startTime;
             video.pause();
             setIsPlaying(false);
-            if (onPlayStateChange) onPlayStateChange(false);
+            callbacksRef.current.onPlayStateChange?.(false);
 
             setTimeout(() => {
               activeFreezeTimeRef.current = null;
               if (videoRef.current && videoRef.current.paused) {
                 videoRef.current.play().catch(() => {});
                 setIsPlaying(true);
-                if (onPlayStateChange) onPlayStateChange(true);
+                callbacksRef.current.onPlayStateChange?.(true);
               }
             }, annToFreeze.freezeDuration! * 1000);
           }
@@ -1353,19 +1366,17 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       };
 
       const handleDurationChange = () => {
-        if (onDurationChange) {
-          onDurationChange(video.duration);
-        }
+        callbacksRef.current.onDurationChange?.(video.duration);
       };
 
       const handlePlay = () => {
         setIsPlaying(true);
-        if (onPlayStateChange) onPlayStateChange(true);
+        callbacksRef.current.onPlayStateChange?.(true);
       };
 
       const handlePause = () => {
         setIsPlaying(false);
-        if (onPlayStateChange) onPlayStateChange(false);
+        callbacksRef.current.onPlayStateChange?.(false);
       };
 
       video.addEventListener("timeupdate", handleTimeUpdate);
@@ -1379,7 +1390,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         video.removeEventListener("play", handlePlay);
         video.removeEventListener("pause", handlePause);
       };
-    }, [playerType, onTimeUpdate, onDurationChange, onPlayStateChange]);
+    }, [playerType]);
 
     useImperativeHandle(ref, () => ({
       seekTo: (seconds: number, play: boolean = false) => {

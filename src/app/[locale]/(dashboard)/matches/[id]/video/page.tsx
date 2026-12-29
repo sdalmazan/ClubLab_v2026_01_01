@@ -3,7 +3,7 @@ import { getSquadPlayers } from "@/services/players";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { cookies } from "next/headers";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 import { ArrowLeft, Video, Film, Trash2, Calendar, MapPin, Award } from "lucide-react";
 import { MatchVideoClient } from "./MatchVideoClient";
 
@@ -100,9 +100,10 @@ export default async function MatchVideoPage({ params }: Props) {
         <div className="flex items-center gap-3">
           <Link
             href="/matches"
-            className="h-9 w-9 bg-slate-900 border border-white/5 hover:bg-white/5 rounded-xl flex items-center justify-center text-slate-400 hover:text-white transition-colors"
+            className="h-9 px-3 bg-slate-900 border border-white/10 hover:bg-white/10 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors shrink-0"
           >
             <ArrowLeft className="h-4 w-4" />
+            <span>Volver a Partidos</span>
           </Link>
           <div>
             <div className="flex items-center gap-2">

@@ -16,18 +16,24 @@ import {
   Gauge,
   Clock,
   Flame,
-  Sparkles,
   CheckCircle2,
   AlertCircle,
   Save,
   ShieldCheck,
   UserCheck,
   AlertTriangle,
+  RefreshCw,
+  ArrowLeftRight,
+  CircleDot,
+  Award,
+  FileText,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClipExplorer } from "./ClipExplorer";
 import { TeamPerformancePanel } from "@/components/matches/TeamPerformancePanel";
+import { TacticalReportGrid } from "@/components/matches/TacticalReportGrid";
+import { LeagueLeadersPanel } from "@/components/matches/LeagueLeadersPanel";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { formatToDDMMAAAA } from "@/lib/utils";
@@ -78,9 +84,12 @@ export default function MatchesPage() {
   const [standingsData, setStandingsData] = useState<any>(null);
   const [standingsLoading, setStandingsLoading] = useState(false);
   const [navMatchday, setNavMatchday] = useState<number>(1);
+  const [leagueLeaders, setLeagueLeaders] = useState<any>(null);
+  const [leagueLeadersLoading, setLeagueLeadersLoading] = useState(false);
 
-  // Sub-tabs for Rival Analysis Dashboard
-  const [scoutingTab, setScoutingTab] = useState<"squad" | "coach" | "dynamics" | "discipline">("squad");
+  // Own-team tactical analysis state (for Ranking Plantilla tab)
+  const [ownTeamAnalysis, setOwnTeamAnalysis] = useState<any>(null);
+  const [ownTeamAnalysisLoading, setOwnTeamAnalysisLoading] = useState(false);
 
   // Match detail modal states
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
@@ -292,11 +301,57 @@ export default function MatchesPage() {
     }
   };
 
+  const fetchLeagueLeaders = async () => {
+    try {
+      setLeagueLeadersLoading(true);
+      const res = await fetch(
+        `/api/scouting/league-leaders?season=${encodeURIComponent(season)}&competition=${encodeURIComponent("Tercera Federación - Grupo 8")}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setLeagueLeaders(data);
+      } else {
+        setLeagueLeaders(null);
+      }
+    } catch {
+      setLeagueLeaders(null);
+    } finally {
+      setLeagueLeadersLoading(false);
+    }
+  };
+
+  const fetchOwnTeamAnalysis = async () => {
+    if (!clubName) return;
+    try {
+      setOwnTeamAnalysisLoading(true);
+      const res = await fetch(
+        `/api/scouting/rival-analysis?rivalName=${encodeURIComponent(clubName)}&season=${encodeURIComponent(season)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setOwnTeamAnalysis(data && data.matchesPlayed > 0 ? data : null);
+      } else {
+        setOwnTeamAnalysis(null);
+      }
+    } catch {
+      setOwnTeamAnalysis(null);
+    } finally {
+      setOwnTeamAnalysisLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === "standings") {
       fetchStandings();
+      fetchLeagueLeaders();
     }
   }, [season, activeTab]);
+
+  useEffect(() => {
+    if (activeTab === "stats" && clubName) {
+      fetchOwnTeamAnalysis();
+    }
+  }, [season, activeTab, clubName]);
 
   // Auto-scroll to active matchday row in Partidos Propios (squad) tab
   useEffect(() => {
@@ -843,43 +898,45 @@ export default function MatchesPage() {
         <ClipExplorer allMatches={matches} squadPlayers={squadPlayers} season={season} />
       )}
 
-      {/* SQUAD STATS (GOALS & ASSISTS RANKING) PANEL */}
+      {/* SQUAD STATS (GOALS & ASSISTS RANKING + OWN-TEAM TACTICAL ANALYSIS) PANEL */}
       {activeTab === "stats" && (
         <div className="space-y-6">
-          {/* Header Banner */}
-          <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-500/20 p-6 rounded-2xl space-y-3 shadow-sm">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          {/* Editorial Carbon Header & KPI Strip */}
+          <div className="bg-slate-900 border border-white/10 p-5 rounded-xl space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-black uppercase tracking-wider">
-                    Estadísticas Oficiales & Auditoría del Cuerpo Técnico
+                  <span className="px-2 py-0.5 rounded bg-white/5 text-slate-300 border border-white/10 text-[10px] font-mono uppercase tracking-wider">
+                    Estadísticas oficiales
                   </span>
-                  <span className="text-[10px] text-slate-400 font-semibold">
-                    Temporada {season}
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {season}
                   </span>
                 </div>
-                <h2 className="text-xl font-black text-white tracking-tight">
-                  Ranking de Plantilla: Goleadores y Asistentes
+                <h2 className="text-lg font-bold text-white tracking-tight">
+                  Plantilla y rendimiento del equipo
                 </h2>
-                <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
-                  Estadísticas acumuladas de la plantilla actualizadas en tiempo real. Incluye las asistencias y autoria de goles validadas o editadas por el cuerpo técnico en las actas de partido.
+                <p className="text-xs text-slate-400 max-w-2xl">
+                  Acumulados de la plantilla con autoría de goles y asistencias auditadas en las actas, junto al análisis táctico colectivo.
                 </p>
               </div>
 
               <button
-                onClick={fetchSquadStats}
-                disabled={squadStatsLoading}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 self-start md:self-auto cursor-pointer"
+                type="button"
+                onClick={() => {
+                  fetchSquadStats();
+                  fetchOwnTeamAnalysis();
+                }}
+                disabled={squadStatsLoading || ownTeamAnalysisLoading}
+                className="px-3.5 py-2 bg-slate-950 hover:bg-white/5 border border-white/10 text-slate-200 rounded-lg text-xs font-mono uppercase tracking-wider transition-colors flex items-center gap-2 self-start md:self-auto cursor-pointer disabled:opacity-50"
               >
-                {squadStatsLoading ? (
-                  <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white" />
-                ) : (
-                  <span>🔄 Actualizar Estadísticas</span>
-                )}
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${squadStatsLoading || ownTeamAnalysisLoading ? "animate-spin text-primary" : "text-slate-400"}`}
+                />
+                <span>Actualizar</span>
               </button>
             </div>
 
-            {/* KPI Summary Cards */}
             {(() => {
               const totalTeamGoals = squadStats.reduce((acc, p) => acc + (p.goals || 0), 0);
               const totalTeamAssists = squadStats.reduce((acc, p) => acc + (p.assists || 0), 0);
@@ -887,40 +944,54 @@ export default function MatchesPage() {
               const topAssistant = squadStats.slice().sort((a, b) => (b.assists || 0) - (a.assists || 0))[0];
 
               return (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-white/10">
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10 space-y-0.5">
-                    <span className="text-[9px] font-extrabold uppercase tracking-wider text-emerald-400 block">
-                      Goles Totales Equipo
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="p-3.5 bg-slate-950 rounded-lg border border-white/10">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                      Goles equipo
                     </span>
-                    <span className="text-2xl font-black text-white block">
-                      ⚽ {totalTeamGoals}
-                    </span>
-                  </div>
-
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10 space-y-0.5">
-                    <span className="text-[9px] font-extrabold uppercase tracking-wider text-indigo-400 block">
-                      Asistencias Asignadas
-                    </span>
-                    <span className="text-2xl font-black text-white block">
-                      🅰️ {totalTeamAssists}
+                    <span className="text-2xl font-mono font-bold text-white tabular-nums block mt-1">
+                      {totalTeamGoals}
                     </span>
                   </div>
 
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10 space-y-0.5">
-                    <span className="text-[9px] font-extrabold uppercase tracking-wider text-amber-400 block">
-                      Pichihi / Máximo Goleador
+                  <div className="p-3.5 bg-slate-950 rounded-lg border border-white/10">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                      Asistencias
                     </span>
-                    <span className="text-sm font-black text-white truncate block">
-                      👑 {topScorer && topScorer.goals > 0 ? `${topScorer.player_name} (${topScorer.goals})` : "—"}
+                    <span className="text-2xl font-mono font-bold text-white tabular-nums block mt-1">
+                      {totalTeamAssists}
                     </span>
                   </div>
 
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10 space-y-0.5">
-                    <span className="text-[9px] font-extrabold uppercase tracking-wider text-purple-400 block">
-                      Máximo Asistente
+                  <div className="p-3.5 bg-slate-950 rounded-lg border border-white/10">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                      Máximo goleador
                     </span>
-                    <span className="text-sm font-black text-white truncate block">
-                      🎯 {topAssistant && topAssistant.assists > 0 ? `${topAssistant.player_name} (${topAssistant.assists})` : "—"}
+                    <span className="text-sm font-semibold text-white truncate block mt-1.5">
+                      {topScorer && topScorer.goals > 0 ? (
+                        <>
+                          {topScorer.player_name}{" "}
+                          <span className="font-mono text-primary tabular-nums">({topScorer.goals})</span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 bg-slate-950 rounded-lg border border-white/10">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                      Máximo asistente
+                    </span>
+                    <span className="text-sm font-semibold text-white truncate block mt-1.5">
+                      {topAssistant && topAssistant.assists > 0 ? (
+                        <>
+                          {topAssistant.player_name}{" "}
+                          <span className="font-mono text-primary tabular-nums">({topAssistant.assists})</span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </span>
                   </div>
                 </div>
@@ -928,79 +999,71 @@ export default function MatchesPage() {
             })()}
           </div>
 
+          {/* Own-Team Tactical Analysis (Rival-report style) */}
+          {ownTeamAnalysisLoading ? (
+            <div className="bg-slate-900 border border-white/10 rounded-xl p-8 flex items-center justify-center gap-2 text-xs font-mono text-slate-400">
+              <RefreshCw className="h-4 w-4 animate-spin text-primary" />
+              <span>Calculando análisis táctico del equipo...</span>
+            </div>
+          ) : ownTeamAnalysis ? (
+            <TacticalReportGrid
+              analysis={ownTeamAnalysis}
+              title={`Análisis técnico · ${clubName || "Equipo"}`}
+            />
+          ) : null}
+
           {/* Filters Bar */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border">
-            <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-              <button
-                onClick={() => setSquadStatsFilter("all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  squadStatsFilter === "all"
-                    ? "bg-primary text-primary-foreground shadow"
-                    : "bg-white/5 text-slate-400 hover:text-white"
-                }`}
-              >
-                Todos ({squadStats.length})
-              </button>
-              <button
-                onClick={() => setSquadStatsFilter("scorers")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  squadStatsFilter === "scorers"
-                    ? "bg-emerald-600 text-white shadow"
-                    : "bg-white/5 text-slate-400 hover:text-white"
-                }`}
-              >
-                ⚽ Goleadores ({squadStats.filter((p) => p.goals > 0).length})
-              </button>
-              <button
-                onClick={() => setSquadStatsFilter("assistants")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  squadStatsFilter === "assistants"
-                    ? "bg-indigo-600 text-white shadow"
-                    : "bg-white/5 text-slate-400 hover:text-white"
-                }`}
-              >
-                🅰️ Asistentes ({squadStats.filter((p) => p.assists > 0).length})
-              </button>
-              <button
-                onClick={() => setSquadStatsFilter("combined")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  squadStatsFilter === "combined"
-                    ? "bg-purple-600 text-white shadow"
-                    : "bg-white/5 text-slate-400 hover:text-white"
-                }`}
-              >
-                🌟 Líderes G+A ({squadStats.filter((p) => p.total_contributions > 0).length})
-              </button>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-900 p-3 rounded-xl border border-white/10">
+            <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto p-0.5 bg-slate-950 rounded-lg border border-white/10">
+              {[
+                { id: "all", label: `Todos (${squadStats.length})` },
+                { id: "scorers", label: `Goleadores (${squadStats.filter((p) => p.goals > 0).length})` },
+                { id: "assistants", label: `Asistentes (${squadStats.filter((p) => p.assists > 0).length})` },
+                { id: "combined", label: `G+A (${squadStats.filter((p) => p.total_contributions > 0).length})` },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSquadStatsFilter(opt.id as any)}
+                  className={`px-3 py-1.5 rounded-md text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                    squadStatsFilter === opt.id
+                      ? "bg-primary text-primary-foreground"
+                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
 
-            <span className="text-[10px] text-slate-400 italic">
-              💡 Haz clic en una acta de partido para editar o añadir asistencias del encuentro.
+            <span className="text-[11px] text-slate-500">
+              Abre cualquier acta para auditar autoría de goles o añadir asistencias.
             </span>
           </div>
 
           {/* Ranking Table */}
           {squadStatsLoading ? (
-            <div className="flex flex-col items-center justify-center py-20 bg-white/2 border border-white/5 rounded-xl">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-              <p className="text-xs text-slate-500 mt-2">Compilando ranking de goles y asistencias...</p>
+            <div className="flex flex-col items-center justify-center py-20 bg-slate-900 border border-white/10 rounded-xl">
+              <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
+              <p className="text-xs font-mono text-slate-500 mt-3">Compilando ranking de plantilla...</p>
             </div>
           ) : squadStats.length === 0 ? (
-            <div className="text-center py-16 bg-white/2 border border-white/5 rounded-xl text-slate-500 italic text-xs">
-              No hay datos de jugadoras/es disponibles para esta temporada.
+            <div className="text-center py-16 bg-slate-900 border border-white/10 rounded-xl text-slate-500 text-xs">
+              No hay datos de jugadores disponibles para esta temporada.
             </div>
           ) : (
-            <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+            <div className="bg-slate-900 border border-white/10 rounded-xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-white/5 border-b border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    <tr className="bg-slate-950 border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-500">
                       <th className="py-3 px-4 w-12 text-center">#</th>
-                      <th className="py-3 px-4">Jugador / Dorsal</th>
-                      <th className="py-3 px-4 text-center">PJ (Titular)</th>
-                      <th className="py-3 px-4 text-center text-emerald-400">Goles (⚽)</th>
-                      <th className="py-3 px-4 text-center text-indigo-400">Asistencias (🅰️)</th>
-                      <th className="py-3 px-4 text-center text-purple-400">Participación (G+A)</th>
-                      <th className="py-3 px-4">Impacto Ofensivo</th>
+                      <th className="py-3 px-4">Jugador</th>
+                      <th className="py-3 px-4 text-center">PJ (Tit.)</th>
+                      <th className="py-3 px-4 text-center">Goles</th>
+                      <th className="py-3 px-4 text-center">Asist.</th>
+                      <th className="py-3 px-4 text-center text-white">G+A</th>
+                      <th className="py-3 px-4 min-w-[160px]">Aportación</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
@@ -1013,76 +1076,54 @@ export default function MatchesPage() {
                       const maxContribution = Math.max(...squadStats.map((p) => p.total_contributions || 0), 1);
 
                       return filtered.map((player: any, idx: number) => {
-                        const isTopThree = idx < 3 && player.total_contributions > 0;
-                        const rankBadgeClass =
-                          idx === 0
-                            ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                            : idx === 1
-                            ? "bg-slate-400/20 text-slate-200 border-slate-400/40"
-                            : idx === 2
-                            ? "bg-amber-700/20 text-amber-400 border-amber-700/40"
-                            : "bg-white/5 text-slate-400 border-white/10";
-
                         const pct = Math.min(100, Math.round((player.total_contributions / maxContribution) * 100));
 
                         return (
-                          <tr key={player.player_name} className="hover:bg-white/3 transition-colors">
-                            <td className="py-3 px-4 text-center font-black">
-                              <span
-                                className={`inline-flex items-center justify-center size-6 rounded-lg border text-[10px] ${rankBadgeClass}`}
-                              >
-                                {idx === 0 && player.total_contributions > 0 ? "👑" : idx + 1}
-                              </span>
+                          <tr key={player.player_name} className="hover:bg-white/[0.02] transition-colors">
+                            <td className="py-3 px-4 text-center font-mono text-slate-500 tabular-nums">
+                              {idx + 1}
                             </td>
-                            <td className="py-3 px-4 font-bold text-white">
-                              <div className="flex items-center gap-2">
-                                {player.shirt_number ? (
-                                  <span className="size-6 rounded-full bg-primary/20 text-primary border border-primary/30 flex items-center justify-center text-[10px] font-black shrink-0">
-                                    {player.shirt_number}
-                                  </span>
-                                ) : (
-                                  <span className="size-6 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center text-[10px] font-bold shrink-0">
-                                    —
-                                  </span>
-                                )}
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2.5">
+                                <span className="size-6 rounded bg-slate-950 text-slate-300 border border-white/10 flex items-center justify-center text-[10px] font-mono font-bold tabular-nums shrink-0">
+                                  {player.shirt_number ?? "—"}
+                                </span>
                                 <div>
-                                  <span className="block">{player.player_name}</span>
+                                  <span className="font-medium text-white block">{player.player_name}</span>
                                   {player.penalty_goals > 0 && (
-                                    <span className="text-[9px] text-amber-400 font-normal">
-                                      ({player.penalty_goals} de penalti)
+                                    <span className="text-[10px] font-mono text-slate-500">
+                                      {player.penalty_goals} pen.
                                     </span>
                                   )}
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3 px-4 text-center text-slate-300 font-medium">
-                              {player.matches_played} <span className="text-[9px] text-slate-500">({player.starts}T)</span>
+                            <td className="py-3 px-4 text-center font-mono text-slate-300 tabular-nums">
+                              {player.matches_played} ({player.starts})
                             </td>
-                            <td className="py-3 px-4 text-center font-black text-emerald-400 text-sm">
-                              {player.goals > 0 ? `⚽ ${player.goals}` : <span className="text-slate-600 font-normal">0</span>}
+                            <td className="py-3 px-4 text-center font-mono font-bold tabular-nums text-emerald-400">
+                              {player.goals > 0 ? player.goals : <span className="text-slate-600 font-normal">0</span>}
                             </td>
-                            <td className="py-3 px-4 text-center font-black text-indigo-400 text-sm">
-                              {player.assists > 0 ? `🅰️ ${player.assists}` : <span className="text-slate-600 font-normal">0</span>}
+                            <td className="py-3 px-4 text-center font-mono font-bold tabular-nums text-sky-400">
+                              {player.assists > 0 ? player.assists : <span className="text-slate-600 font-normal">0</span>}
                             </td>
-                            <td className="py-3 px-4 text-center font-black text-purple-400 text-base">
+                            <td className="py-3 px-4 text-center font-mono font-bold tabular-nums text-white">
                               {player.total_contributions > 0 ? (
-                                <span>{player.total_contributions}</span>
+                                player.total_contributions
                               ) : (
-                                <span className="text-slate-600 font-normal text-xs">0</span>
+                                <span className="text-slate-600 font-normal">0</span>
                               )}
                             </td>
-                            <td className="py-3 px-4 min-w-[160px]">
-                              <div className="space-y-1">
-                                <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2">
+                                <div className="h-1.5 flex-1 bg-slate-800 rounded-full overflow-hidden">
                                   <div
-                                    className="h-full bg-gradient-to-r from-emerald-500 via-indigo-500 to-purple-500 rounded-full transition-all duration-300"
+                                    className="h-full bg-primary rounded-full transition-all duration-300"
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
-                                <span className="text-[9px] text-slate-400 font-medium block">
-                                  {player.total_contributions > 0
-                                    ? `${player.goals} Goles + ${player.assists} Asistencias`
-                                    : "Sin incidencias registradas"}
+                                <span className="text-[10px] font-mono text-slate-500 tabular-nums w-8 text-right">
+                                  {pct}%
                                 </span>
                               </div>
                             </td>
@@ -1102,10 +1143,10 @@ export default function MatchesPage() {
       {activeTab === "rival" && (
         <div className="space-y-6">
           {/* Rival selector header */}
-          <div className="bg-card p-5 rounded-xl border border-border flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-md">
-            <div className="space-y-1 w-full md:max-w-xs">
-              <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                Seleccionar Rival a Analizar:
+          <div className="bg-slate-900 p-5 rounded-xl border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5 w-full md:max-w-xs">
+              <label className="text-[10px] text-slate-500 font-mono uppercase tracking-wider block">
+                Rival a analizar
               </label>
               <Select value={selectedRival} onValueChange={(val) => setSelectedRival(val ?? "")}>
                 <SelectTrigger className="w-full">
@@ -1121,29 +1162,41 @@ export default function MatchesPage() {
               </Select>
             </div>
 
-            {rivalAnalysis && (
-              <div className="flex gap-6 items-center text-xs">
-                <div className="flex flex-col justify-center">
-                  <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">PJ</span>
-                  <span className="text-lg font-black text-white mt-0.5">{rivalAnalysis.matchesPlayed}</span>
-                </div>
-                <div className="h-6 w-px bg-white/15" />
-                <div className="flex flex-col justify-center">
-                  <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Rendimiento</span>
-                  <span className="text-lg font-black text-white mt-0.5">{rivalAnalysis.points} Pts</span>
-                </div>
-                <div className="h-6 w-px bg-white/15" />
-                <div className="flex flex-col justify-center">
-                  <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Goles (F-C)</span>
-                  <span className="text-lg font-black text-white mt-0.5">
-                    {rivalAnalysis.goalsFor} - {rivalAnalysis.goalsAgainst}
+            {rivalAnalysis && rivalAnalysis.matchesPlayed > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="bg-slate-950 border border-white/10 rounded-lg px-3.5 py-2.5">
+                  <span className="text-[9px] font-mono text-slate-500 uppercase block">PJ</span>
+                  <span className="text-lg font-mono font-bold text-white tabular-nums">
+                    {rivalAnalysis.matchesPlayed}
                   </span>
                 </div>
-                <div className="h-6 w-px bg-white/15" />
-                <div className="flex flex-col justify-center">
-                  <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Balance</span>
-                  <span className={`text-lg font-black mt-0.5 ${rivalAnalysis.wins >= rivalAnalysis.losses ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    V: {rivalAnalysis.wins} E: {rivalAnalysis.draws} D: {rivalAnalysis.losses}
+                <div className="bg-slate-950 border border-white/10 rounded-lg px-3.5 py-2.5">
+                  <span className="text-[9px] font-mono text-slate-500 uppercase block">Puntos</span>
+                  <span className="text-lg font-mono font-bold text-primary tabular-nums">
+                    {rivalAnalysis.points}{" "}
+                    <span className="text-[10px] text-slate-500 font-normal">
+                      ({(rivalAnalysis.points / Math.max(1, rivalAnalysis.matchesPlayed)).toFixed(2)}/p)
+                    </span>
+                  </span>
+                </div>
+                <div className="bg-slate-950 border border-white/10 rounded-lg px-3.5 py-2.5">
+                  <span className="text-[9px] font-mono text-slate-500 uppercase block">Balance</span>
+                  <span className="text-base font-mono font-bold tabular-nums">
+                    <span className="text-emerald-400">{rivalAnalysis.wins}</span>
+                    <span className="text-slate-600">-</span>
+                    <span className="text-amber-400">{rivalAnalysis.draws}</span>
+                    <span className="text-slate-600">-</span>
+                    <span className="text-rose-400">{rivalAnalysis.losses}</span>
+                  </span>
+                </div>
+                <div className="bg-slate-950 border border-white/10 rounded-lg px-3.5 py-2.5">
+                  <span className="text-[9px] font-mono text-slate-500 uppercase block">Goles (DG)</span>
+                  <span className="text-base font-mono font-bold text-white tabular-nums">
+                    {rivalAnalysis.goalsFor}:{rivalAnalysis.goalsAgainst}{" "}
+                    <span className="text-[11px] text-slate-400 font-normal">
+                      ({rivalAnalysis.goalsFor - rivalAnalysis.goalsAgainst >= 0 ? "+" : ""}
+                      {rivalAnalysis.goalsFor - rivalAnalysis.goalsAgainst})
+                    </span>
                   </span>
                 </div>
               </div>
@@ -1151,38 +1204,43 @@ export default function MatchesPage() {
           </div>
 
           {rivalAnalysisLoading ? (
-            <div className="flex flex-col items-center justify-center py-24 bg-white/2 border border-white/5 rounded-xl">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-              <p className="text-xs text-slate-500 mt-2">Compilando métricas avanzadas e informe ejecutivo...</p>
+            <div className="flex flex-col items-center justify-center py-24 bg-slate-900 border border-white/10 rounded-xl">
+              <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
+              <p className="text-xs font-mono text-slate-500 mt-3">Compilando informe técnico del rival...</p>
             </div>
-          ) : !rivalAnalysis ? (
-            <div className="text-center py-16 bg-white/2 border border-white/5 rounded-xl text-slate-500 italic text-xs">
-              No hay datos analíticos para el rival seleccionado. Abre actas de sus partidos y completa auditorías para generar métricas.
+          ) : !rivalAnalysis || !rivalAnalysis.executiveReport ? (
+            <div className="text-center py-16 bg-slate-900 border border-white/10 rounded-xl text-slate-500 text-xs">
+              No hay datos suficientes para el rival seleccionado en {season}.
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-              {/* Executive Report column */}
-              <div className="lg:col-span-2 bg-card p-6 rounded-xl border border-border shadow-md flex flex-col space-y-4">
-                <div className="flex items-center gap-2 border-b border-white/5 pb-3">
-                  <Sparkles className="h-4 w-4 text-amber-400" />
-                  <h3 className="text-xs font-black uppercase text-white tracking-wider">
-                    Resumen Ejecutivo (Informe IA)
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Technical Scouting Report column */}
+              <div className="lg:col-span-5 bg-slate-900 p-5 rounded-xl border border-white/10 flex flex-col space-y-4">
+                <div className="flex items-center gap-2 border-b border-white/10 pb-3">
+                  <FileText className="h-4 w-4 text-primary" />
+                  <h3 className="text-xs font-mono font-bold uppercase text-white tracking-wider">
+                    Informe técnico de scouting
                   </h3>
                 </div>
-                <div className="prose prose-invert max-w-none text-slate-300 text-[11px] leading-relaxed max-h-[500px] overflow-y-auto pr-1 space-y-4 font-medium whitespace-pre-wrap">
+                <div className="text-slate-300 text-xs leading-relaxed max-h-[540px] overflow-y-auto pr-1 space-y-3 whitespace-pre-wrap">
                   {rivalAnalysis.executiveReport.split("\n\n").map((para: string, idx: number) => {
                     if (para.startsWith("#")) {
                       return (
-                        <h4 key={idx} className="text-xs font-black uppercase text-primary tracking-wider mt-3 mb-1 border-b border-primary/20 pb-1">
+                        <h4
+                          key={idx}
+                          className="text-[11px] font-mono font-bold uppercase text-primary tracking-wider pt-2 first:pt-0 border-b border-white/5 pb-1"
+                        >
                           {para.replace(/#/g, "").trim()}
                         </h4>
                       );
                     }
                     if (para.startsWith("-")) {
                       return (
-                        <ul key={idx} className="list-disc pl-4 space-y-1">
+                        <ul key={idx} className="space-y-1.5 pl-3 border-l border-white/10">
                           {para.split("\n").map((li, lidx) => (
-                            <li key={lidx}>{li.replace(/^-/, "").trim()}</li>
+                            <li key={lidx} className="text-slate-300">
+                              {li.replace(/^-/, "").trim()}
+                            </li>
                           ))}
                         </ul>
                       );
@@ -1192,378 +1250,9 @@ export default function MatchesPage() {
                 </div>
               </div>
 
-              {/* Advanced metrics tabs */}
-              <div className="lg:col-span-3 flex flex-col space-y-4">
-                {/* Secondary tabs */}
-                <div className="flex gap-1 p-0.5 bg-slate-950/80 rounded-xl border border-white/5 w-fit">
-                  {[
-                    { id: "squad", label: "Plantilla", icon: Users },
-                    { id: "coach", label: "Entrenador", icon: UserCheck },
-                    { id: "dynamics", label: "Dinámicas", icon: Gauge },
-                    { id: "discipline", label: "Disciplina y Ataque", icon: ShieldAlert },
-                  ].map((tab) => {
-                    const Icon = tab.icon;
-                    return (
-                      <button
-                        key={tab.id}
-                        onClick={() => setScoutingTab(tab.id as any)}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-[9px] font-black uppercase rounded-lg cursor-pointer transition-all ${
-                          scoutingTab === tab.id
-                            ? "bg-primary text-slate-950 shadow-md font-extrabold"
-                            : "text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        <Icon className="h-3.5 w-3.5" />
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Sub-tab contents */}
-                <div className="bg-card p-6 rounded-xl border border-border shadow-md flex-1 flex flex-col justify-start">
-                  {scoutingTab === "squad" && (
-                    <div className="space-y-6">
-                      {/* Big KPI Grid */}
-                      <div className="grid grid-cols-3 gap-4">
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">IRC (Rotaciones)</span>
-                          <div className="text-xl font-black text-primary">{rivalAnalysis.squad.irc}</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">cambios/jornada</span>
-                        </div>
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">IJI (Jerarquía)</span>
-                          <div className="text-xl font-black text-primary">{rivalAnalysis.squad.iji}%</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">de minutos en top 11</span>
-                        </div>
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">RFO (Once Base)</span>
-                          <div className="text-xl font-black text-primary">{rivalAnalysis.squad.rfo}%</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">frecuencia del once</span>
-                        </div>
-                      </div>
-
-                      {/* Stable Pairs */}
-                      <div className="space-y-3">
-                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                          Estructura y Parejas Habituales
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div className="bg-slate-950/20 border border-white/5 p-3.5 rounded-xl text-xs space-y-1.5">
-                            <span className="text-[9px] font-bold text-slate-400 uppercase block">Centrales</span>
-                            {rivalAnalysis.squad.stablePairs.centrales ? (
-                              <div>
-                                <div className="font-extrabold text-white truncate">
-                                  {rivalAnalysis.squad.stablePairs.centrales.players.join(" & ")}
-                                </div>
-                                <span className="text-[9px] text-slate-455">
-                                  Inician: {rivalAnalysis.squad.stablePairs.centrales.startsTogether} partidos ({rivalAnalysis.squad.stablePairs.centrales.percentage}%)
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-slate-500 italic block">No se detecta pareja</span>
-                            )}
-                          </div>
-
-                          <div className="bg-slate-950/20 border border-white/5 p-3.5 rounded-xl text-xs space-y-1.5">
-                            <span className="text-[9px] font-bold text-slate-400 uppercase block">Pivotes / Mediocampo</span>
-                            {rivalAnalysis.squad.stablePairs.pivotes ? (
-                              <div>
-                                <div className="font-extrabold text-white truncate">
-                                  {rivalAnalysis.squad.stablePairs.pivotes.players.join(" & ")}
-                                </div>
-                                <span className="text-[9px] text-slate-455">
-                                  Inician: {rivalAnalysis.squad.stablePairs.pivotes.startsTogether} partidos ({rivalAnalysis.squad.stablePairs.pivotes.percentage}%)
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-slate-500 italic block">No se detecta pareja</span>
-                            )}
-                          </div>
-
-                          <div className="bg-slate-950/20 border border-white/5 p-3.5 rounded-xl text-xs space-y-1.5">
-                            <span className="text-[9px] font-bold text-slate-400 uppercase block">Delanteros</span>
-                            {rivalAnalysis.squad.stablePairs.delanteros ? (
-                              <div>
-                                <div className="font-extrabold text-white truncate">
-                                  {rivalAnalysis.squad.stablePairs.delanteros.players.join(" & ")}
-                                </div>
-                                <span className="text-[9px] text-slate-455">
-                                  Inician: {rivalAnalysis.squad.stablePairs.delanteros.startsTogether} partidos ({rivalAnalysis.squad.stablePairs.delanteros.percentage}%)
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-slate-500 italic block">No se detecta pareja</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Intocables */}
-                      <div className="space-y-2.5">
-                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                          Intocables (Jugadores con más carga de minutos)
-                        </h4>
-                        {rivalAnalysis.squad.intocables.length === 0 ? (
-                          <div className="text-[10px] text-slate-500 italic">No hay jugadores con más del 80% de minutos acumulados.</div>
-                        ) : (
-                          <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1">
-                            {rivalAnalysis.squad.intocables.map((p: any, idx: number) => (
-                              <div key={idx} className="space-y-1">
-                                <div className="flex justify-between text-xs font-bold">
-                                  <span>{p.name}</span>
-                                  <span className="text-primary">{p.minutes} min ({p.percentage}%)</span>
-                                </div>
-                                <div className="w-full h-1.5 bg-slate-950/60 rounded-full overflow-hidden border border-white/5">
-                                  <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, p.percentage)}%` }} />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {scoutingTab === "coach" && (
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Ventana de Reacción</span>
-                          <div className="text-xl font-black text-indigo-400">{rivalAnalysis.coach.reactionWindow}'</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">minuto del 1er cambio</span>
-                        </div>
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Uso de Banquillo</span>
-                          <div className="text-xl font-black text-indigo-400">{rivalAnalysis.coach.benchUsage} / 5</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">cambios de media</span>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Technical Staff */}
-                        <div className="space-y-2">
-                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Cuerpo Técnico Actual</h4>
-                          {rivalAnalysis.coach.staff ? (
-                            <div className="bg-slate-950/20 border border-white/5 p-4 rounded-2xl text-xs space-y-2 text-slate-300 font-bold">
-                              <div className="flex justify-between border-b border-white/5 pb-1">
-                                <span className="text-slate-500">Entrenador:</span>
-                                <span className="text-white">{rivalAnalysis.coach.staff.coach || "—"}</span>
-                              </div>
-                              <div className="flex justify-between border-b border-white/5 pb-1">
-                                <span className="text-slate-500">2º Entrenador:</span>
-                                <span className="text-white">{rivalAnalysis.coach.staff.assistant || "—"}</span>
-                              </div>
-
-                              <div className="flex justify-between border-b border-white/5 pb-1">
-                                <span className="text-slate-500">P. Físico:</span>
-                                <span className="text-white">{rivalAnalysis.coach.staff.fitness_coach || "—"}</span>
-                              </div>
-                              <div className="flex justify-between">
-                                <span className="text-slate-500">Fisioterapeuta:</span>
-                                <span className="text-white">{rivalAnalysis.coach.staff.physio || "—"}</span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="text-[10px] text-slate-500 italic bg-slate-950/20 border border-white/5 p-4 rounded-2xl text-center">
-                              No hay registros de cuerpo técnico. Configura e importa las actas.
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Frequent Substitutes */}
-                        <div className="space-y-2">
-                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Suplentes Habituales (Revulsivos)</h4>
-                          {rivalAnalysis.coach.frequentSubs.length === 0 ? (
-                            <div className="text-[10px] text-slate-500 italic bg-slate-950/20 border border-white/5 p-4 rounded-2xl text-center">No hay suplentes registrados.</div>
-                          ) : (
-                            <div className="bg-slate-950/20 border border-white/5 p-4 rounded-2xl space-y-2 text-xs">
-                              {rivalAnalysis.coach.frequentSubs.map((s: any, idx: number) => (
-                                <div key={idx} className="flex justify-between items-center">
-                                  <span className="font-bold">{s.name}</span>
-                                  <span className="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded font-black text-[9px]">
-                                    {s.count} PARTIDOS
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {scoutingTab === "dynamics" && (
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-3 gap-4">
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Resiliencia</span>
-                          <div className="text-xl font-black text-emerald-400">{rivalAnalysis.dynamics.resilienceIndex}%</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">pts tras recibir el 1º</span>
-                        </div>
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Remontadas</span>
-                          <div className="text-xl font-black text-emerald-400">{rivalAnalysis.dynamics.comebacks}</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">de ir perdiendo a ganar</span>
-                        </div>
-                        <div className="bg-slate-950/40 border border-white/5 p-4 rounded-2xl text-center space-y-1">
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Tramo de Caos</span>
-                          <div className="text-xl font-black text-rose-400">{rivalAnalysis.dynamics.chaosMinutes}</div>
-                          <span className="text-[8px] text-slate-455 block font-semibold">pico de incidencias</span>
-                        </div>
-                      </div>
-
-                      {/* Time Leading */}
-                      <div className="space-y-2 text-xs">
-                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                          Distribución de Estados en el Marcador (% Minutos)
-                        </h4>
-                        <div className="w-full h-6 bg-slate-950 border border-white/5 rounded-xl overflow-hidden flex font-black text-[9px] text-center leading-6 select-none shadow-inner">
-                          {rivalAnalysis.dynamics.timeLeading.winning > 0 && (
-                            <div className="bg-emerald-500 text-slate-950 transition-all" style={{ width: `${rivalAnalysis.dynamics.timeLeading.winning}%` }} title={`Ganando: ${rivalAnalysis.dynamics.timeLeading.winning}%`}>
-                              V: {rivalAnalysis.dynamics.timeLeading.winning}%
-                            </div>
-                          )}
-                          {rivalAnalysis.dynamics.timeLeading.drawing > 0 && (
-                            <div className="bg-slate-500 text-slate-900 transition-all" style={{ width: `${rivalAnalysis.dynamics.timeLeading.drawing}%` }} title={`Empatando: ${rivalAnalysis.dynamics.timeLeading.drawing}%`}>
-                              E: {rivalAnalysis.dynamics.timeLeading.drawing}%
-                            </div>
-                          )}
-                          {rivalAnalysis.dynamics.timeLeading.losing > 0 && (
-                            <div className="bg-rose-500 text-white transition-all" style={{ width: `${rivalAnalysis.dynamics.timeLeading.losing}%` }} title={`Perdiendo: ${rivalAnalysis.dynamics.timeLeading.losing}%`}>
-                              D: {rivalAnalysis.dynamics.timeLeading.losing}%
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Goal clusters */}
-                      <div className="space-y-2.5">
-                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                          Distribución de Goles por Intervalo de Tiempo
-                        </h4>
-                        <div className="grid grid-cols-6 gap-2 text-center text-[10px] font-bold">
-                          {["0-15'", "16-30'", "31-45'", "46-60'", "61-75'", "76-90+'"].map((label, idx) => {
-                            const gf = rivalAnalysis.dynamics.goalClusters.scored[idx] || 0;
-                            const gc = rivalAnalysis.dynamics.goalClusters.conceded[idx] || 0;
-
-                            return (
-                              <div key={idx} className="bg-slate-950/20 border border-white/5 p-2 rounded-xl flex flex-col justify-between space-y-1">
-                                <span className="text-slate-500 text-[8px] font-black uppercase tracking-wider">{label}</span>
-                                <div className="flex justify-center gap-1.5">
-                                  <span className="text-emerald-450" title="Goles a favor">{gf}</span>
-                                  <span className="text-slate-600">:</span>
-                                  <span className="text-rose-400" title="Goles en contra">{gc}</span>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {scoutingTab === "discipline" && (
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-2 gap-6 items-start">
-                        {/* Discipline */}
-                        <div className="space-y-3">
-                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Disciplina y Comportamiento</h4>
-                          <div className="bg-slate-950/20 border border-white/5 p-4 rounded-2xl text-xs space-y-3">
-                            <div className="flex justify-between font-bold text-slate-300">
-                              <span>Tarjetas 1ª Parte:</span>
-                              <span className="text-white">{rivalAnalysis.discipline.cardsFirstHalf}</span>
-                            </div>
-                            <div className="flex justify-between font-bold text-slate-300">
-                              <span>Tarjetas 2ª Parte:</span>
-                              <span className="text-white">{rivalAnalysis.discipline.cardsSecondHalf}</span>
-                            </div>
-
-                            <div className="h-px bg-white/5 my-2" />
-
-                            <div className="space-y-1.5">
-                              <div className="flex justify-between font-black text-[9px] uppercase tracking-wider">
-                                <span className="text-slate-500">Ratio de Protestas</span>
-                                <span className="text-yellow-450">{rivalAnalysis.discipline.protestRatio}%</span>
-                              </div>
-                              <div className="w-full h-1.5 bg-slate-950/60 rounded-full overflow-hidden border border-white/5">
-                                <div className="h-full bg-yellow-500 rounded-full" style={{ width: `${rivalAnalysis.discipline.protestRatio}%` }} />
-                              </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <div className="flex justify-between font-black text-[9px] uppercase tracking-wider">
-                                <span className="text-slate-500">Conducta Violenta</span>
-                                <span className="text-rose-455">{rivalAnalysis.discipline.violenceRatio}%</span>
-                              </div>
-                              <div className="w-full h-1.5 bg-slate-950/60 rounded-full overflow-hidden border border-white/5">
-                                <div className="h-full bg-rose-500 rounded-full" style={{ width: `${rivalAnalysis.discipline.violenceRatio}%` }} />
-                              </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <div className="flex justify-between font-black text-[9px] uppercase tracking-wider">
-                                <span className="text-slate-500">Lances de Juego / Tácticas</span>
-                                <span className="text-slate-450">{rivalAnalysis.discipline.lanceRatio}%</span>
-                              </div>
-                              <div className="w-full h-1.5 bg-slate-950/60 rounded-full overflow-hidden border border-white/5">
-                                <div className="h-full bg-slate-500 rounded-full" style={{ width: `${rivalAnalysis.discipline.lanceRatio}%` }} />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Attack and scoring */}
-                        <div className="space-y-3">
-                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Línea Ofensiva y Goles</h4>
-                          <div className="bg-slate-950/20 border border-white/5 p-4 rounded-2xl text-xs space-y-3">
-                            <div className="space-y-2">
-                              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Goles por Posición</span>
-                              <div className="flex justify-between font-bold text-slate-300">
-                                <span>Delanteros:</span>
-                                <span className="text-emerald-400">{rivalAnalysis.attack.goalscorerDistribution.forwards}</span>
-                              </div>
-                              <div className="flex justify-between font-bold text-slate-300">
-                                <span>Mediocampistas:</span>
-                                <span className="text-emerald-400">{rivalAnalysis.attack.goalscorerDistribution.midfielders}</span>
-                              </div>
-                              <div className="flex justify-between font-bold text-slate-300">
-                                <span>Defensores:</span>
-                                <span className="text-emerald-400">{rivalAnalysis.attack.goalscorerDistribution.defenders}</span>
-                              </div>
-                            </div>
-
-                            <div className="h-px bg-white/5 my-2" />
-
-                            <div className="space-y-2">
-                              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Goleador Dependencia</span>
-                              {rivalAnalysis.attack.goalDependency.top1 ? (
-                                <div className="space-y-1.5">
-                                  <div className="flex justify-between font-bold text-slate-300">
-                                    <span className="truncate max-w-[120px]">{rivalAnalysis.attack.goalDependency.top1.name} (Top 1):</span>
-                                    <span className="text-indigo-400 font-extrabold">
-                                      {rivalAnalysis.attack.goalDependency.top1.goals} G ({rivalAnalysis.attack.goalDependency.top1.percentage}%)
-                                    </span>
-                                  </div>
-                                  {rivalAnalysis.attack.goalDependency.top2 && (
-                                    <div className="flex justify-between font-bold text-slate-300">
-                                      <span>Máximos 2 (Top 2):</span>
-                                      <span className="text-indigo-455 font-extrabold">
-                                        {rivalAnalysis.attack.goalDependency.top2.percentage}%
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-[10px] text-slate-500 italic">Sin goles registrados</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              {/* Clean editorial Tactical Grid */}
+              <div className="lg:col-span-7">
+                <TacticalReportGrid analysis={rivalAnalysis} />
               </div>
             </div>
           )}
@@ -1840,6 +1529,13 @@ export default function MatchesPage() {
               </div>
             </div>
           )}
+
+          {/* League Leaders Panel */}
+          <LeagueLeadersPanel
+            data={leagueLeaders}
+            loading={leagueLeadersLoading}
+            clubName={clubName}
+          />
         </div>
       )}
 
@@ -1853,7 +1549,7 @@ export default function MatchesPage() {
             placeholder={activeTab === "squad" ? `Buscar partidos${clubName ? ` de ${clubName}` : ""}...` : "Buscar rival o partidos..."}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-2xl bg-slate-905 border border-white/5 pl-10 pr-4 py-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-slate-500 animate-transition-all"
+            className="w-full rounded-xl bg-slate-950 border border-white/10 pl-10 pr-4 py-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-slate-500 transition-colors"
           />
         </div>
 
@@ -1972,7 +1668,7 @@ export default function MatchesPage() {
                 setSelectedMatchId(null);
                 setMatchDetail(null);
               }}
-              className="absolute top-4 right-4 text-slate-455 hover:text-white transition-colors cursor-pointer"
+              className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -1984,26 +1680,40 @@ export default function MatchesPage() {
               </div>
             ) : (
               <div className="space-y-6">
-                {/* Scoreboard Header */}
-                <div className="text-center space-y-1.5 border-b border-white/5 pb-4">
-                  <div className="text-[10px] text-emerald-450 font-black uppercase tracking-wider">
-                    {matchDetail.match.competition} — Jornada {matchDetail.match.matchday}
+                {/* Editorial Match-Sheet Scoreboard Header */}
+                <div className="bg-slate-950 border border-white/10 rounded-xl p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    <span>{matchDetail.match.competition}</span>
+                    <span>Jornada {matchDetail.match.matchday}</span>
                   </div>
-                  <div className="flex items-center justify-center gap-6">
-                    <span className="text-lg font-black text-blue-400">
-                      {displayTeamName(matchDetail.match.home_team)}
-                    </span>
-                    <span className="text-3xl font-black font-mono tabular-nums text-emerald-400 bg-slate-950/80 px-4 py-1.5 rounded-2xl border border-white/5">
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                    <div className="text-right">
+                      <span className={`text-sm sm:text-base font-bold block ${isOwnClub(matchDetail.match.home_team) ? "text-primary" : "text-white"}`}>
+                        {displayTeamName(matchDetail.match.home_team)}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 uppercase">Local</span>
+                    </div>
+                    <div className="px-4 py-2 bg-slate-900 border border-white/10 rounded-lg text-2xl sm:text-3xl font-mono font-bold tabular-nums text-white tracking-tight">
                       {isPlayedMatch(matchDetail.match)
-                        ? `${matchDetail.match.home_score} - ${matchDetail.match.away_score}`
+                        ? `${matchDetail.match.home_score} – ${matchDetail.match.away_score}`
                         : "vs"}
-                    </span>
-                    <span className="text-lg font-black text-emerald-455">
-                      {displayTeamName(matchDetail.match.away_team)}
-                    </span>
+                    </div>
+                    <div className="text-left">
+                      <span className={`text-sm sm:text-base font-bold block ${isOwnClub(matchDetail.match.away_team) ? "text-primary" : "text-white"}`}>
+                        {displayTeamName(matchDetail.match.away_team)}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 uppercase">Visitante</span>
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-455 leading-relaxed">
-                    Fecha: {matchDetail.match.match_date || "—"} | Campo: {matchDetail.match.venue || "—"}
+                  <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-400 border-t border-white/5 pt-2.5">
+                    <span className="flex items-center gap-1.5 font-mono">
+                      <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                      {matchDetail.match.match_date ? formatToDDMMAAAA(matchDetail.match.match_date) : "—"}
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-slate-500" />
+                      {matchDetail.match.venue || "—"}
+                    </span>
                   </div>
                 </div>
 
@@ -2034,100 +1744,91 @@ export default function MatchesPage() {
                 </div>
 
                 {modalTab === "details" ? (
-                  /* OFFICIAL REPORT VIEW */
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                  /* OFFICIAL EDITORIAL MATCH SHEET VIEW */
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
                     {/* Lineups */}
-                    <div className="space-y-4">
-                      <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                        Alineación y Plantillas
+                    <div className="space-y-3">
+                      <h3 className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">
+                        Alineaciones
                       </h3>
 
-                      <div className="grid grid-cols-2 gap-4">
-                        {/* Home team */}
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between border-b border-blue-500/20 pb-1">
-                            <h4 className="text-xs font-extrabold text-blue-400 truncate">
-                              {displayTeamName(matchDetail.match.home_team)}
-                            </h4>
-                            <span className="text-[8px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1 py-0.5 rounded font-black">
-                              LOCAL
-                            </span>
-                          </div>
-                          <div className="space-y-1 text-[9px] max-h-[500px] overflow-y-auto pr-1">
-                            {matchDetail.lineups
-                              .filter((l: any) => l.team_name === matchDetail.match.home_team)
-                              .map((l: any) => {
-                                const manualPos = overridePlayerPositions[l.player_name];
-                                const cardClass = l.is_starter
-                                  ? "bg-blue-500/15 border border-blue-500/25 text-blue-100 font-bold"
-                                  : "bg-blue-950/20 border border-blue-500/5 text-blue-450/70 opacity-75";
-                                return (
-                                  <div
-                                    key={l.id}
-                                    className={`flex justify-between items-center py-1 px-1.5 rounded transition-all ${cardClass}`}
-                                  >
-                                    <span>
-                                      {l.shirt_number ? `${l.shirt_number}. ` : ""}
-                                      {l.player_name}
-                                    </span>
-                                    <span className="text-[8px] font-black text-blue-500 uppercase flex gap-1 items-center">
-                                      {manualPos && <span className="bg-primary/20 text-primary border border-primary/20 px-1 py-0.2 rounded text-[7px]">{manualPos}</span>}
-                                      {l.is_starter ? "TIT" : "SUPL"}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                          </div>
-                        </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {[
+                          { name: matchDetail.match.home_team, label: "Local" },
+                          { name: matchDetail.match.away_team, label: "Visitante" },
+                        ].map((side) => {
+                          const teamLineup = (matchDetail.lineups || []).filter(
+                            (l: any) => l.team_name === side.name
+                          );
+                          const starters = teamLineup.filter((l: any) => l.is_starter);
+                          const subs = teamLineup.filter((l: any) => !l.is_starter);
+                          const ownSide = isOwnClub(side.name);
 
-                        {/* Away team */}
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between border-b border-emerald-500/20 pb-1">
-                            <h4 className="text-xs font-extrabold text-emerald-455 truncate">
-                              {displayTeamName(matchDetail.match.away_team)}
-                            </h4>
-                            <span className="text-[8px] bg-emerald-500/10 text-emerald-455 border border-emerald-500/20 px-1 py-0.5 rounded font-black">
-                              VISITANTE
-                            </span>
-                          </div>
-                          <div className="space-y-1 text-[9px] max-h-[500px] overflow-y-auto pr-1">
-                            {matchDetail.lineups
-                              .filter((l: any) => l.team_name === matchDetail.match.away_team)
-                              .map((l: any) => {
-                                const manualPos = overridePlayerPositions[l.player_name];
-                                const cardClass = l.is_starter
-                                  ? "bg-emerald-500/15 border border-emerald-500/25 text-emerald-100 font-bold"
-                                  : "bg-emerald-950/20 border border-emerald-500/5 text-emerald-455/75 opacity-75";
-                                return (
-                                  <div
-                                    key={l.id}
-                                    className={`flex justify-between items-center py-1 px-1.5 rounded transition-all ${cardClass}`}
-                                  >
-                                    <span>
-                                      {l.shirt_number ? `${l.shirt_number}. ` : ""}
-                                      {l.player_name}
-                                    </span>
-                                    <span className="text-[8px] font-black text-emerald-500 uppercase flex gap-1 items-center">
-                                      {manualPos && <span className="bg-primary/20 text-primary border border-primary/20 px-1 py-0.2 rounded text-[7px]">{manualPos}</span>}
-                                      {l.is_starter ? "TIT" : "SUPL"}
-                                    </span>
+                          const renderRow = (l: any) => {
+                            const manualPos = overridePlayerPositions[l.player_name];
+                            return (
+                              <div
+                                key={l.id}
+                                className={`flex items-center justify-between gap-2 py-1.5 px-2.5 text-[11px] bg-slate-950 border-b border-white/5 last:border-b-0 ${
+                                  ownSide ? "border-l-2 border-l-primary" : "border-l-2 border-l-white/10"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-mono text-[10px] text-slate-500 w-5 text-right tabular-nums shrink-0">
+                                    {l.shirt_number ?? "–"}
+                                  </span>
+                                  <span className={`truncate ${l.is_starter ? "text-white font-medium" : "text-slate-400"}`}>
+                                    {l.player_name}
+                                  </span>
+                                </div>
+                                {manualPos && (
+                                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-slate-300 border border-white/10 shrink-0">
+                                    {manualPos}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          };
+
+                          return (
+                            <div
+                              key={side.label}
+                              className="bg-slate-950/60 border border-white/10 rounded-lg overflow-hidden"
+                            >
+                              <div className="flex items-center justify-between px-3 py-2 bg-slate-950 border-b border-white/10">
+                                <span className={`text-xs font-semibold truncate ${ownSide ? "text-primary" : "text-white"}`}>
+                                  {displayTeamName(side.name)}
+                                </span>
+                                <span className="text-[9px] font-mono text-slate-500 uppercase shrink-0 ml-2">
+                                  {side.label}
+                                </span>
+                              </div>
+                              <div className="px-2.5 py-1 text-[9px] font-mono uppercase tracking-wider text-slate-500 bg-white/[0.02] border-b border-white/5">
+                                Titulares ({starters.length})
+                              </div>
+                              <div>{starters.map(renderRow)}</div>
+                              {subs.length > 0 && (
+                                <>
+                                  <div className="px-2.5 py-1 text-[9px] font-mono uppercase tracking-wider text-slate-500 bg-white/[0.02] border-y border-white/5">
+                                    Suplentes ({subs.length})
                                   </div>
-                                );
-                              })}
-                          </div>
-                        </div>
+                                  <div>{subs.map(renderRow)}</div>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
                     {/* Events Timeline */}
-                    <div className="space-y-4">
-                      <div className="flex flex-col gap-2">
-                        <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                          Incidencias y Cronología
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">
+                          Incidencias
                         </h3>
 
-                        {/* Sub-tab event filter */}
-                        <div className="flex gap-1 p-0.5 bg-slate-950/80 rounded-lg border border-white/5 w-fit">
+                        <div className="flex gap-1 p-0.5 bg-slate-950 rounded-md border border-white/10">
                           {[
                             { id: "all", label: "Todo" },
                             { id: "goals", label: "Goles" },
@@ -2136,135 +1837,105 @@ export default function MatchesPage() {
                           ].map((btn) => (
                             <button
                               key={btn.id}
+                              type="button"
                               onClick={() => setMatchEventFilter(btn.id as any)}
-                              className={`px-2 py-1 text-[9px] font-black uppercase rounded cursor-pointer transition-all ${
+                              className={`px-2 py-1 text-[9px] font-mono font-bold uppercase rounded cursor-pointer transition-colors ${
                                 matchEventFilter === btn.id
-                                  ? "bg-emerald-500 text-white shadow-sm"
+                                  ? "bg-primary text-primary-foreground"
                                   : "text-slate-400 hover:text-white"
                               }`}
                             >
-                                {btn.label}
+                              {btn.label}
                             </button>
                           ))}
                         </div>
                       </div>
 
                       {getFilteredMatchEvents().length === 0 ? (
-                        <div className="text-center py-10 bg-white/2 border border-white/5 rounded-2xl text-slate-500 italic text-xs">
-                          No hay incidencias reportadas en esta categoría.
+                        <div className="text-center py-10 bg-slate-950 border border-white/10 rounded-lg text-slate-500 text-xs">
+                          No hay incidencias registradas en esta categoría.
                         </div>
                       ) : (
-                        <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1">
+                        <div className="bg-slate-950 border border-white/10 rounded-lg divide-y divide-white/5 max-h-[520px] overflow-y-auto">
                           {getFilteredMatchEvents().map((e: any, idx: number) => {
                             const isGoal = ["goal", "own_goal", "penalty_goal"].includes(e.event_type);
                             const isSub = e.event_type.includes("substitution");
                             const isHomeTeam = e.team_name === matchDetail.match.home_team;
-                            const teamBorderColor = isHomeTeam
-                              ? "border-blue-500/20 bg-blue-500/5 text-blue-300"
-                              : "border-emerald-500/20 bg-emerald-500/5 text-emerald-355";
                             const isOwnGoal = e.event_type === "own_goal";
                             const isPenalty = e.event_type === "penalty_goal";
 
-                            // Comprobar clasificación de tarjetas
                             const cardKey = `${e.player_name}-${e.minute}`;
                             const cardCls = overrideCards[cardKey] || overrideCards[e.player_name];
-
-                            // Buscar si tiene asistencia registrada
                             const assist = overrideAssists[e.id || `${e.player_name}-${e.minute}`];
 
                             return (
                               <div
                                 key={idx}
-                                className={`flex items-center gap-2 p-1.5 px-2.5 rounded-lg border transition-colors ${teamBorderColor}`}
+                                className={`flex items-center gap-3 px-3 py-2 text-xs ${
+                                  isHomeTeam ? "border-l-2 border-l-white/25" : "border-l-2 border-l-primary/60"
+                                }`}
                               >
-                                <span
-                                  className={`font-extrabold bg-slate-950/80 px-1.5 py-0.5 rounded text-[9px] shrink-0 ${
-                                    isHomeTeam ? "text-blue-400" : "text-emerald-455"
-                                  }`}
-                                >
+                                <span className="font-mono text-[10px] font-bold text-slate-400 w-9 tabular-nums shrink-0">
                                   {e.minute}
-                                  {e.extra_time ? `+${e.extra_time}` : ""}'
+                                  {e.extra_time ? `+${e.extra_time}` : ""}&apos;
                                 </span>
 
-                                {isGoal && (
-                                  <span
-                                    className={
-                                      isOwnGoal
-                                        ? "text-rose-500 text-xs filter drop-shadow-[0_0_3px_rgba(244,63,94,0.6)] font-bold shrink-0"
-                                        : "text-emerald-400 text-xs filter drop-shadow-[0_0_3px_rgba(16,185,129,0.6)] font-bold shrink-0"
-                                    }
-                                    title={isOwnGoal ? "Autogol" : isPenalty ? "Gol de Penalti" : "Gol"}
-                                  >
-                                    ⚽
-                                  </span>
-                                )}
-                                {e.event_type === "yellow_card" && (
-                                  <span
-                                    className="w-2 h-3 rounded-xs inline-block shadow-sm border shrink-0"
-                                    style={{ backgroundColor: "#eab308", borderColor: "#ca8a04" }}
-                                    title="Tarjeta Amarilla"
-                                  />
-                                )}
-                                {e.event_type === "red_card" && (
-                                  <span
-                                    className="w-2 h-3 rounded-xs inline-block shadow-sm border shrink-0"
-                                    style={{ backgroundColor: "#e11d48", borderColor: "#be123c" }}
-                                    title="Tarjeta Roja"
-                                  />
-                                )}
-                                {e.event_type === "yellow_red_card" && (
-                                  <span
-                                    className="w-2 h-3 rounded-xs inline-block shadow-sm border shrink-0"
-                                    style={{ backgroundColor: "#f97316", borderColor: "#ea580c" }}
-                                    title="Doble Amarilla"
-                                  />
-                                )}
-                                {isSub && (
-                                  <span
-                                    className="text-sky-400 text-xs filter drop-shadow-[0_0_3px_rgba(56,189,248,0.6)] shrink-0"
-                                    title="Sustitución"
-                                  >
-                                    🔄
-                                  </span>
-                                )}
+                                <div className="w-4 flex items-center justify-center shrink-0">
+                                  {isGoal && (
+                                    <CircleDot
+                                      className={`h-3.5 w-3.5 ${isOwnGoal ? "text-rose-400" : "text-emerald-400"}`}
+                                      aria-label={isOwnGoal ? "Autogol" : isPenalty ? "Penalti" : "Gol"}
+                                    />
+                                  )}
+                                  {e.event_type === "yellow_card" && (
+                                    <span className="w-2.5 h-3.5 rounded-[2px] bg-amber-400 inline-block" title="Amarilla" />
+                                  )}
+                                  {e.event_type === "red_card" && (
+                                    <span className="w-2.5 h-3.5 rounded-[2px] bg-rose-500 inline-block" title="Roja" />
+                                  )}
+                                  {e.event_type === "yellow_red_card" && (
+                                    <span className="w-2.5 h-3.5 rounded-[2px] bg-orange-500 inline-block" title="Doble amarilla" />
+                                  )}
+                                  {isSub && (
+                                    <ArrowLeftRight className="h-3.5 w-3.5 text-slate-400" aria-label="Cambio" />
+                                  )}
+                                </div>
 
-                                <div className="flex-1 leading-tight flex items-center gap-1.5 overflow-hidden text-[10px]">
-                                  <span
-                                    className={`text-[7px] font-black uppercase px-1 py-0.2 rounded shrink-0 ${
-                                      isHomeTeam
-                                        ? "bg-blue-500/15 text-blue-400 border border-blue-500/25"
-                                        : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25"
-                                    }`}
-                                  >
-                                    {isHomeTeam ? "L" : "V"}
-                                  </span>
-                                  <div className="truncate">
-                                    <strong className="text-white font-bold">{e.player_name}</strong>
-                                    <span className="text-[8px] text-slate-500">
-                                      {" "}
-                                      ({displayTeamName(e.team_name)})
+                                <div className="flex-1 min-w-0 leading-snug">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[9px] font-mono uppercase text-slate-500 shrink-0">
+                                      {isHomeTeam ? "L" : "V"}
                                     </span>
-                                    {e.detail && (
-                                      <span className="text-slate-455 block text-[8px] font-bold mt-0.2">
-                                        {e.detail}
-                                      </span>
+                                    <span className="font-medium text-white truncate">{e.player_name}</span>
+                                    {isPenalty && (
+                                      <span className="text-[9px] font-mono text-amber-400 shrink-0">(p)</span>
                                     )}
-                                    {cardCls && (
-                                      <span className="text-[7px] uppercase tracking-wider font-extrabold bg-primary/10 border border-primary/20 text-primary px-1 py-0.2 rounded mt-0.2 inline-block">
-                                        Motivo: {cardCls}
-                                      </span>
-                                    )}
-                                    {assist && (
-                                      <span className="text-[7px] uppercase tracking-wider font-extrabold bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 px-1 py-0.2 rounded mt-0.2 inline-block">
-                                        Asistencia: {assist}
-                                      </span>
+                                    {isOwnGoal && (
+                                      <span className="text-[9px] font-mono text-rose-400 shrink-0">(p.p.)</span>
                                     )}
                                   </div>
+                                  {e.detail && (
+                                    <span className="text-[10px] text-slate-500 block truncate">{e.detail}</span>
+                                  )}
+                                  {(cardCls || assist) && (
+                                    <div className="flex flex-wrap gap-1.5 mt-0.5">
+                                      {cardCls && (
+                                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300 uppercase">
+                                          {cardCls}
+                                        </span>
+                                      )}
+                                      {assist && (
+                                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-primary/10 border border-primary/20 text-primary">
+                                          Asist: {assist}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
 
                                 {isGoal && e.score_home_after !== null && (
-                                  <span className="text-[9px] font-black text-slate-355 ml-auto bg-slate-950/80 px-1.5 py-0.5 rounded border border-white/5 shrink-0">
-                                    {e.score_home_after} - {e.score_away_after}
+                                  <span className="font-mono font-bold text-[11px] tabular-nums text-white bg-slate-900 border border-white/10 px-2 py-0.5 rounded shrink-0">
+                                    {e.score_home_after}–{e.score_away_after}
                                   </span>
                                 )}
                               </div>
@@ -2376,7 +2047,7 @@ export default function MatchesPage() {
 
                           {/* Visitor Staff */}
                           <div className="bg-slate-950/20 border border-white/5 p-4 rounded-2xl space-y-3">
-                            <h5 className="text-[10px] font-bold text-emerald-455 uppercase border-b border-white/5 pb-1">
+                            <h5 className="text-[10px] font-bold text-primary uppercase border-b border-white/5 pb-1">
                               Staff Visitante ({displayTeamName(matchDetail.match.away_team)})
                             </h5>
                             <div className="space-y-2 text-[10px] font-bold">
@@ -2464,18 +2135,18 @@ export default function MatchesPage() {
                                     <div key={gidx} className="p-3 bg-white/3 border border-white/5 rounded-xl space-y-2">
                                       <div className="flex items-center justify-between gap-2 text-xs">
                                         <div className="flex items-center gap-2">
-                                          <span className="font-black text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px]">
-                                            ⚽ Minuto {goal.minute}'
+                                          <span className="font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px]">
+                                            Min {goal.minute}&apos;
                                           </span>
                                           <span className="text-slate-400 text-[10px] truncate max-w-[120px]">
                                             {displayTeamName(goal.team_name)}
                                           </span>
                                         </div>
                                         <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-300">
-                                          <span>⚽ {currentScorer}</span>
+                                          <span>{currentScorer}</span>
                                           {currentAssist ? (
-                                            <span className="text-indigo-400 font-extrabold bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
-                                              🅰️ {currentAssist}
+                                            <span className="text-primary font-mono font-bold bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
+                                              Asist: {currentAssist}
                                             </span>
                                           ) : (
                                             <span className="text-slate-500 italic text-[9px]">(Sin Asistencia)</span>
@@ -2526,7 +2197,7 @@ export default function MatchesPage() {
                                               <SelectItem value="">Sin Asistencia (Ninguno)</SelectItem>
                                               {teammates.map((t: any) => (
                                                 <SelectItem key={t.player_name} value={t.player_name}>
-                                                  🅰️ {t.player_name}
+                                                  {t.player_name}
                                                 </SelectItem>
                                               ))}
                                             </SelectContent>
@@ -2639,8 +2310,8 @@ export default function MatchesPage() {
 
                     {/* Bottom Sticky Save Action Bar */}
                     <div className="sticky bottom-0 bg-slate-900/95 backdrop-blur-sm p-4 -mx-6 -mb-6 mt-6 border-t border-white/15 shadow-sm z-30 flex items-center justify-between gap-4">
-                      <span className="text-[11px] text-slate-400 font-semibold hidden sm:inline-block">
-                        💡 Los cambios se sincronizarán inmediatamente con las estadísticas de la plantilla.
+                      <span className="text-[11px] text-slate-400 hidden sm:inline-block">
+                        Los cambios se sincronizan inmediatamente con las estadísticas de la plantilla.
                       </span>
 
                       <div className="flex items-center gap-3 ml-auto">
@@ -2649,17 +2320,17 @@ export default function MatchesPage() {
                             setSelectedMatchId(null);
                             setMatchDetail(null);
                           }}
-                          className="px-4 py-2.5 border border-white/15 hover:bg-white/10 rounded-xl text-xs font-black uppercase text-slate-300 hover:text-white cursor-pointer transition-all"
+                          className="px-4 py-2 border border-white/15 hover:bg-white/10 rounded-lg text-xs font-mono uppercase text-slate-300 hover:text-white cursor-pointer transition-colors"
                         >
                           Cancelar
                         </button>
                         <button
                           onClick={handleSaveOverrides}
                           disabled={savingOverrides}
-                          className="px-6 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all transform active:scale-95"
+                          className="px-5 py-2 bg-primary hover:opacity-90 text-primary-foreground rounded-lg text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
                         >
-                          <Save className="h-4 w-4" />
-                          {savingOverrides ? "Guardando Ajustes..." : "💾 Guardar Cambios en Acta"}
+                          <Save className="h-3.5 w-3.5" />
+                          {savingOverrides ? "Guardando..." : "Guardar cambios"}
                         </button>
                       </div>
                     </div>

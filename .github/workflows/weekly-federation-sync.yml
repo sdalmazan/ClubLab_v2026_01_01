@@ -1,15 +1,27 @@
-name: Weekly Federation Sync (Tercera Grupo VIII)
+name: Weekly Federation Sync (2026/2027)
 
 on:
   schedule:
     # 01:00 UTC los lunes = 02:00 AM CET (invierno) / 03:00 AM CEST (verano)
+    # También puede dispararse desde Vercel Schedule (02:00 Europe/Madrid exacto) vía workflow_dispatch
     - cron: '0 1 * * 1'
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 'Ámbito de competiciones (all | rfcylf | rfef | tercera)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - rfcylf
+          - rfef
+          - tercera
 
 jobs:
-  scrape-tercera:
+  scrape-federation:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Check required secrets
         id: check_secrets
@@ -21,7 +33,7 @@ jobs:
         run: |
           if [ -z "$STATS_URL" ] || [ -z "$STATS_KEY" ] || [ -z "$MAIN_URL" ] || [ -z "$MAIN_KEY" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Faltan secretos de Supabase en GitHub Actions (STATS_SUPABASE_URL, STATS_SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY). El backup en la nube se omite limpiamente."
+            echo "::notice::Faltan secretos de Supabase en GitHub Actions (STATS_SUPABASE_URL, STATS_SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY). El sync en la nube se omite limpiamente."
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
@@ -45,11 +57,17 @@ jobs:
         if: steps.check_secrets.outputs.configured == 'true'
         run: npx playwright install --with-deps chromium
 
-      - name: Run Tercera Federación Grupo VIII scraper + calendar sync
+      - name: Run 2026/2027 Federation scraper + calendar sync
         if: steps.check_secrets.outputs.configured == 'true'
         env:
           STATS_SUPABASE_URL: ${{ secrets.STATS_SUPABASE_URL }}
           STATS_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STATS_SUPABASE_SERVICE_ROLE_KEY }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: npx tsx scripts/scrape-tercera.ts --season=2026/2027 --delay=4000
+          SYNC_SCOPE: ${{ inputs.scope || 'all' }}
+        run: |
+          if [ "$SYNC_SCOPE" = "tercera" ]; then
+            npx tsx scripts/scrape-tercera.ts --season=2026/2027 --delay=3500
+          else
+            npx tsx scripts/scrape-all-2026-2027.ts --scope="$SYNC_SCOPE" --delay=3000
+          fi

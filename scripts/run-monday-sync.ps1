@@ -12,12 +12,12 @@ $LogFile = Join-Path $LogDir "monday-sync.log"
 
 $Timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 "============================================================" | Out-File -FilePath $LogFile -Append -Encoding utf8
-"[$Timestamp] Inicio sincronización semanal Tercera Grupo VIII (2026/2027)" | Out-File -FilePath $LogFile -Append -Encoding utf8
+"[$Timestamp] Inicio sincronización semanal multi-liga (2026/2027)" | Out-File -FilePath $LogFile -Append -Encoding utf8
 
 Set-Location $ProjectRoot
 
-# Ejecutar scraper (mode: all omite los partidos ya guardados y sincroniza calendarios al final)
-& npx.cmd tsx scripts/scrape-tercera.ts --season=2026/2027 --delay=3500 2>&1 | Tee-Object -FilePath $LogFile -Append
+# Ejecutar scraper unificado (omite partidos ya guardados y sincroniza calendarios al final)
+& npx.cmd tsx scripts/scrape-all-2026-2027.ts --scope=all --delay=2500 2>&1 | Tee-Object -FilePath $LogFile -Append
 $ExitCode = $LASTEXITCODE
 
 $EndTimestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"

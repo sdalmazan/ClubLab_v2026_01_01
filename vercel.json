@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/schedules/federation-sync/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "weekly-federation-sync": {
+      "schedule": "0 2 * * 1",
+      "timezone": "Europe/Madrid",
+      "jitter": 15,
+      "function": "api/schedules/federation-sync"
+    }
+  }
+}
