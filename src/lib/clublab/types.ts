@@ -243,6 +243,54 @@ export interface VideoClip {
   scoreboardOverlay?: ClipScoreboardOverlay;
 }
 
+export interface TrackingPlayerMapping {
+  trackId: number;
+  team: "home" | "away" | "referee";
+  role: "outfield" | "gk" | "referee";
+  shirtNumber: number | null;
+  playerName: string;
+  playerId?: string | null;
+}
+
+export interface VideoTrackingFrame {
+  t: number;
+  ball?: {
+    x: number;
+    y: number;
+    state?: "home" | "away" | "contested" | "paused";
+  } | null;
+  players: Array<{
+    id: number;
+    team: "home" | "away" | "referee";
+    role?: "outfield" | "gk" | "referee";
+    shirtNumber?: number | null;
+    x: number;
+    y: number;
+  }>;
+}
+
+export interface VideoTrackingAnalysis {
+  version: "1.0";
+  matchId: string;
+  videoFilename: string;
+  source: "local-cv-agent" | "pitch-replay" | "gegen" | "manual";
+  generatedAt: string;
+  pitchDimensions: { lengthM: number; widthM: number };
+  sampleFps: number;
+  halves: [number, number][];
+  teamColors: { home: string; away: string };
+  playerMappings: TrackingPlayerMapping[];
+  summary: {
+    possessionPct: { home: number; away: number };
+    possessionSec: { home: number; away: number; contested: number; paused: number };
+    passesCompleted: { home: number; away: number };
+    duelsWon: { home: number; away: number };
+    recoveries: { home: number; away: number };
+    distanceMByTrack?: Record<string, number>;
+  };
+  frames: VideoTrackingFrame[];
+}
+
 export interface VideoItem {
   id: string;
   type: "own" | "rival";
@@ -252,6 +300,7 @@ export interface VideoItem {
   uploadStatus?: string;
   halves?: [number, number][];
   isFinalized?: boolean;
+  tracking?: VideoTrackingAnalysis;
 }
 
 export interface VideoMontageItem {

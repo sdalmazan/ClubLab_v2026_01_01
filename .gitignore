@@ -47,4 +47,8 @@ next-env.d.ts
 # browser profiles (playwright / automation)
 scripts/.rfcylf-browser-profile/
 
+# local CV agent venv & outputs
+scripts/cv-local-agent/.venv/
+scripts/cv-local-agent/output/
+
 .vercel

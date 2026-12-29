@@ -31,9 +31,15 @@ async function main() {
   const singleSeason = getArgValue("season");
   const seasonsToProcess = singleSeason ? [singleSeason] : ["2026/2027"];
   
-  // Resolver delay
+  // Resolver delay y rango opcional (--from=1 --to=3)
   const delayVal = getArgValue("delay");
   const delayMatch = delayVal ? parseInt(delayVal) : 8000;
+  const fromVal = getArgValue("from");
+  const toVal = getArgValue("to");
+  const modeConfig =
+    fromVal && toVal
+      ? { mode: "range" as const, desde: parseInt(fromVal, 10), hasta: parseInt(toVal, 10) }
+      : { mode: "all" as const };
 
   const competitionName = "Tercera Federación - Grupo 8";
 
@@ -94,7 +100,7 @@ async function main() {
       const summary = await runFederationScraperCore(
         compConfig,
         scraperOptions,
-        { mode: "all" },
+        modeConfig,
         statsAdmin,
         session
       );

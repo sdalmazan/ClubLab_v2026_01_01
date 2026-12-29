@@ -44,22 +44,30 @@ export default async function MatchVideoPage({ params }: Props) {
   }
 
   // 2. Fetch matches scoped strictly to the same season & competition (lightweight columns)
-  const { data: allMatches } = await statsAdmin
-    .from("stat_matches")
-    .select(
-      "id, matchday, match_date, home_team, away_team, home_score, away_score, venue, season, competition"
-    )
-    .eq("season", match.season)
-    .eq("competition", match.competition)
-    .order("match_date", { ascending: false });
-
-  // 2b. Fetch match sheet events (acta del partido)
-  const { data: matchEvents } = await statsAdmin
-    .from("stat_events")
-    .select("*")
-    .eq("match_id", matchId)
-    .order("minute", { ascending: true })
-    .order("extra_time", { ascending: true });
+  // + match events + official lineups (for dorsal <-> trackId mapping) in parallel
+  const [{ data: allMatches }, { data: matchEvents }, { data: matchLineups }] = await Promise.all([
+    statsAdmin
+      .from("stat_matches")
+      .select(
+        "id, matchday, match_date, home_team, away_team, home_score, away_score, venue, season, competition"
+      )
+      .eq("season", match.season)
+      .eq("competition", match.competition)
+      .order("match_date", { ascending: false }),
+    statsAdmin
+      .from("stat_events")
+      .select("*")
+      .eq("match_id", matchId)
+      .order("minute", { ascending: true })
+      .order("extra_time", { ascending: true }),
+    statsAdmin
+      .from("stat_lineups")
+      .select("team_name, shirt_number, player_name, is_starter, substituted_in_min, substituted_out_min")
+      .eq("match_id", matchId)
+      .order("team_name", { ascending: true })
+      .order("is_starter", { ascending: false })
+      .order("shirt_number", { ascending: true }),
+  ]);
 
   // 3. Retrieve active team context and players
   const { data: { user } } = await supabase.auth.getUser();
@@ -141,6 +149,7 @@ export default async function MatchVideoPage({ params }: Props) {
         players={players}
         allMatches={allMatches || []}
         matchEvents={matchEvents || []}
+        matchLineups={matchLineups || []}
       />
     </div>
   );

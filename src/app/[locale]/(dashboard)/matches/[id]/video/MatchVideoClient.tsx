@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { VideoPlayer, type VideoPlayerRef } from "@/components/video/VideoPlayer";
+import { TacticalTrackingPanel } from "@/components/video/TacticalTrackingPanel";
 import { saveLocalVideoToIDB, getLocalVideoFromIDB } from "@/lib/clublab/idbVideo";
 import { compileAndDownloadMontageMP4 } from "@/lib/clublab/videoCompiler";
 import type { 
@@ -92,6 +93,7 @@ interface MatchVideoClientProps {
   players: Player[];
   allMatches: any[];
   matchEvents?: any[];
+  matchLineups?: any[];
 }
 
 function secondsToMMSS(seconds: number): string {
@@ -127,7 +129,7 @@ function formatSpanishMatchDate(dateStr?: string): string {
   }
 }
 
-export function MatchVideoClient({ match, players = [], allMatches = [], matchEvents = [] }: MatchVideoClientProps) {
+export function MatchVideoClient({ match, players = [], allMatches = [], matchEvents = [], matchLineups = [] }: MatchVideoClientProps) {
   const router = useRouter();
   const playerRef = useRef<VideoPlayerRef>(null);
 
@@ -1093,6 +1095,48 @@ export function MatchVideoClient({ match, players = [], allMatches = [], matchEv
                 </div>
               </div>
             </div>
+
+            {activeVideo && (
+              <TacticalTrackingPanel
+                matchId={String(match.id)}
+                homeTeam={match.home_team || "Local"}
+                awayTeam={match.away_team || "Visitante"}
+                videoFilename={activeVideo.title || ""}
+                halves={activeVideo.halves || [[t1Start, t1End], [t2Start, t2End]]}
+                currentTime={currentTime}
+                matchLineups={matchLineups}
+                activeVideo={activeVideo}
+                onTrackingChange={(tracking) => {
+                  setVideoData((prev) => ({
+                    ...prev,
+                    videos: prev.videos.map((v) =>
+                      v.id === activeVideo.id ? { ...v, tracking } : v
+                    ),
+                  }));
+                }}
+                onImportFullPackage={(pkg) => {
+                  setVideoData((prev) => ({
+                    ...prev,
+                    videos: prev.videos.map((v) => {
+                      if (v.id !== activeVideo.id) return v;
+                      return {
+                        ...v,
+                        halves: Array.isArray(pkg?.halves) ? pkg.halves : v.halves,
+                        clips: Array.isArray(pkg?.clips) ? pkg.clips : v.clips,
+                        tracking: pkg?.tracking || v.tracking,
+                      };
+                    }),
+                  }));
+                  if (Array.isArray(pkg?.halves) && pkg.halves.length >= 2) {
+                    setT1Start(Number(pkg.halves[0][0]) || 0);
+                    setT1End(Number(pkg.halves[0][1]) || 0);
+                    setT2Start(Number(pkg.halves[1][0]) || 0);
+                    setT2End(Number(pkg.halves[1][1]) || 0);
+                  }
+                }}
+                onSaveRequested={handleSave}
+              />
+            )}
           </div>
 
           {/* Right Sidebar Form & Saved Clips */}

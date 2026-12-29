@@ -351,18 +351,31 @@ export async function saveMatchTransactional(
     existingMatchId = byFedId.id;
     wasExisting = true;
   } else {
-    const { data: byFixture } = await supabase
+    // Match existing calendar fixture even when team names differ slightly (e.g. quotes around "B" or S.D./C.D.)
+    const { data: candidates } = await supabase
       .from("stat_matches")
-      .select("id")
+      .select("id, home_team, away_team")
       .eq("season", season)
       .eq("competition", competitionName)
-      .eq("matchday", jornada)
-      .eq("home_team", parsed.local_team!)
-      .eq("away_team", parsed.visitor_team!)
-      .maybeSingle();
+      .eq("matchday", jornada);
 
-    if (byFixture?.id) {
-      existingMatchId = byFixture.id;
+    const norm = (s: string) =>
+      s
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/["'.,\s]/g, "");
+
+    const targetHome = norm(parsed.local_team!);
+    const targetAway = norm(parsed.visitor_team!);
+    const matched = (candidates || []).find(
+      (c: any) =>
+        norm(String(c.home_team || "")) === targetHome &&
+        norm(String(c.away_team || "")) === targetAway
+    );
+
+    if (matched?.id) {
+      existingMatchId = matched.id;
       wasExisting = true;
     }
   }
