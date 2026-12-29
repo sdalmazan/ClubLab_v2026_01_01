@@ -222,10 +222,33 @@ export async function parseMatchPdf(
       if (mE) report.campo = cleanText(mE[1]);
     }
     if (!report.local_team && line.includes("Fecha:") && line.includes("Temporada")) {
-      if (lines[i + 1]) report.local_team = cleanText(lines[i + 1]);
+      for (let off = 1; off <= 3; off++) {
+        const candidate = lines[i + off] ? cleanText(lines[i + off]) : "";
+        if (
+          candidate &&
+          !/^\d{4}\s*[-/]\s*\d{4}$/.test(candidate) &&
+          !/^\d+$/.test(candidate) &&
+          !/^(temporada|fecha|hora|ciudad|estadio|campo|jornada|grupo)/i.test(candidate)
+        ) {
+          report.local_team = candidate;
+          break;
+        }
+      }
     }
-    if (!report.visitor_team && line.includes("Ciudad:") && lines[i + 1]) {
-      report.visitor_team = cleanText(lines[i + 1]);
+    if (!report.visitor_team && line.includes("Ciudad:")) {
+      for (let off = 1; off <= 3; off++) {
+        const candidate = lines[i + off] ? cleanText(lines[i + off]) : "";
+        if (
+          candidate &&
+          !/^\d{4}\s*[-/]\s*\d{4}$/.test(candidate) &&
+          !/^\d+$/.test(candidate) &&
+          !/^(temporada|fecha|hora|ciudad|estadio|campo|jornada|grupo)/i.test(candidate) &&
+          candidate !== report.local_team
+        ) {
+          report.visitor_team = candidate;
+          break;
+        }
+      }
     }
   }
 

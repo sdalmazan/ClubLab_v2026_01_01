@@ -140,17 +140,24 @@ async function main() {
   const delayVal = getArgValue("delay");
   const delayMatch = delayVal ? parseInt(delayVal, 10) : 2000;
   const season = getArgValue("season") || "2026/2027";
+  const filterVal = (getArgValue("filter") || "").toLowerCase().trim();
   const skipTercera = process.argv.includes("--skip-tercera");
 
   const { statsAdmin } = await import("../src/lib/supabase/stats-admin");
   const { runFederationScraperCore } = await import("../src/lib/federation/scraper");
   const { getSeasonConfig } = await import("../src/lib/federation/config");
 
+  const matchesFilter = (name: string) =>
+    !filterVal || name.toLowerCase().includes(filterVal);
+
   const rfcylfList =
     scope === "all" || scope === "rfcylf"
-      ? RFCYLF_COMPETITIONS.filter((c) => !(skipTercera && c === "Tercera Federación - Grupo 8"))
+      ? RFCYLF_COMPETITIONS.filter(
+          (c) => !(skipTercera && c === "Tercera Federación - Grupo 8") && matchesFilter(c)
+        )
       : [];
-  const rfefList = scope === "all" || scope === "rfef" ? RFEF_COMPETITIONS : [];
+  const rfefList =
+    scope === "all" || scope === "rfef" ? RFEF_COMPETITIONS.filter(matchesFilter) : [];
 
   await runDomainBatch("www.rfcylf.es", rfcylfList, season, delayMatch, getSeasonConfig, runFederationScraperCore, statsAdmin);
   await runDomainBatch("marcadores.rfef.es", rfefList, season, delayMatch, getSeasonConfig, runFederationScraperCore, statsAdmin);
