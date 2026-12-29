@@ -157,7 +157,7 @@ export default function PerformanceDashboardPage() {
     <div className="space-y-6 max-w-6xl mx-auto pb-12 animate-fade-in text-white">
       {/* ── PAGE HEADER ── */}
       <PageHeader
-        title="Performance & Readiness Center"
+        title="Rendimiento Físico"
         description="Centro de mando del Preparador Físico: semáforo matutino de disponibilidad, control de cargas y sugerencias de Enfermería"
       />
 

@@ -14,7 +14,7 @@ export default function PerformancePage() {
   return (
     <div className="flex h-screen items-center justify-center gap-2.5 bg-slate-950 text-slate-400">
       <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
-      <span className="text-sm font-semibold tracking-wide">Redirigiendo a Performance Command Center...</span>
+      <span className="text-sm font-semibold tracking-wide">Redirigiendo a Rendimiento Físico...</span>
     </div>
   );
 }

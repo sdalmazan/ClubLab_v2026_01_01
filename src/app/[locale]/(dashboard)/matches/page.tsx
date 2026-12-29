@@ -826,7 +826,7 @@ export default function MatchesPage() {
             activeTab === "stats" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
           }`}
         >
-          Ranking Plantilla (Goles & Asistencias)
+          Estadísticas Plantilla
           {activeTab === "stats" && (
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
           )}
@@ -919,7 +919,7 @@ export default function MatchesPage() {
                   </span>
                 </div>
                 <h2 className="text-lg font-bold text-white tracking-tight">
-                  Plantilla y rendimiento del equipo
+                  Estadísticas de la plantilla
                 </h2>
                 <p className="text-xs text-slate-400 max-w-2xl">
                   Acumulados de la plantilla con autoría de goles y asistencias auditadas en las actas, junto al análisis táctico colectivo.
@@ -1098,7 +1098,7 @@ export default function MatchesPage() {
           {squadStatsLoading ? (
             <div className="flex flex-col items-center justify-center py-20 bg-slate-900 border border-white/10 rounded-xl">
               <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
-              <p className="text-xs font-mono text-slate-500 mt-3">Compilando ranking de plantilla...</p>
+              <p className="text-xs font-mono text-slate-500 mt-3">Compilando estadísticas de plantilla...</p>
             </div>
           ) : squadStats.length === 0 ? (
             <div className="text-center py-16 bg-slate-900 border border-white/10 rounded-xl text-slate-500 text-xs">
