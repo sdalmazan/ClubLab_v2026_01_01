@@ -13,21 +13,15 @@ interface Player {
 }
 import { VideoPlayer } from "@/components/video/VideoPlayer";
 import { getLocalVideoFromIDB, saveLocalVideoToIDB } from "@/lib/clublab/idbVideo";
-import { 
-  Search, 
-  Filter, 
-  Film, 
-  Play, 
-  User, 
-  Tag, 
-  Calendar, 
-  FileVideo, 
-  UploadCloud, 
-  RefreshCw, 
-  Trash2, 
+import {
+  Search,
+  Film,
+  Play,
+  User,
+  UploadCloud,
   ExternalLink,
-  ChevronDown,
-  Layers
+  X,
+  MessageSquare,
 } from "lucide-react";
 
 interface MatchClipWrapper extends VideoClip {
@@ -57,6 +51,7 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
 
   // Active playing clip in preview modal/player
   const [playingClip, setPlayingClip] = useState<MatchClipWrapper | null>(null);
+  const [linkFeedback, setLinkFeedback] = useState<string | null>(null);
 
   const blobUrlsRef = useRef<string[]>([]);
 
@@ -188,45 +183,53 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
         setPlayingClip(prev => prev ? { ...prev, videoItem: { ...prev.videoItem, url: newBlobUrl } } : null);
       }
 
-      alert(`¡Vídeo local ${file.name} vinculado correctamente para este partido!`);
+      setLinkFeedback(`Vídeo local ${file.name} vinculado correctamente.`);
+      setTimeout(() => setLinkFeedback(null), 5000);
     } catch (err) {
       console.error("Error re-linking video:", err);
+      setLinkFeedback("No se pudo vincular el vídeo local.");
+      setTimeout(() => setLinkFeedback(null), 5000);
     }
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-5">
       {/* Header & Filter Controls Bar */}
-      <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-5 space-y-4 shadow-sm">
+      <div className="bg-slate-900 border border-white/10 rounded-xl p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 bg-indigo-600/20 border border-indigo-500/30 rounded-2xl flex items-center justify-center text-indigo-400">
-              <Film className="h-5 w-5" />
+            <div className="h-9 w-9 bg-slate-950 border border-white/10 rounded-lg flex items-center justify-center text-primary shrink-0">
+              <Film className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white">Historial General de Cortes Tácticos</h2>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                Archivo táctico
+              </span>
+              <h2 className="text-base font-bold text-white tracking-tight">
+                Historial de cortes tácticos
+              </h2>
               <p className="text-xs text-slate-400">
-                Explora y filtra todos los clips editados de la temporada por partido, jugador, tipo de acción o descriptor.
+                Filtra los clips editados de la temporada por partido, jugador, acción o descriptor.
               </p>
             </div>
           </div>
 
-          <span className="bg-slate-950 border border-white/10 text-indigo-300 font-extrabold text-xs px-3.5 py-1.5 rounded-xl self-start md:self-auto">
-            {filteredClips.length} cortes encontrados
+          <span className="bg-slate-950 border border-white/10 text-slate-300 font-mono text-[11px] tabular-nums px-3 py-1 rounded-lg self-start md:self-auto">
+            {filteredClips.length} cortes
           </span>
         </div>
 
         {/* Filters Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 pt-1">
           {/* Keyword Search */}
           <div className="relative">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
             <input
               type="text"
               placeholder="Buscar título o nota..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-950 border border-white/10 text-xs text-white placeholder-slate-500 rounded-xl pl-9 pr-3 py-2 focus:outline-none focus:border-indigo-500 font-medium"
+              className="w-full bg-slate-950 border border-white/10 text-xs text-white placeholder-slate-500 rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:border-primary/50"
             />
           </div>
 
@@ -234,9 +237,9 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
           <select
             value={selectedMatchId}
             onChange={(e) => setSelectedMatchId(e.target.value)}
-            className="bg-slate-950 border border-white/10 text-xs text-slate-200 font-semibold rounded-xl px-3 py-2 focus:outline-none cursor-pointer"
+            className="bg-slate-950 border border-white/10 text-xs text-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-primary/50 cursor-pointer"
           >
-            <option value="all">Todos los Partidos ({allMatches.length})</option>
+            <option value="all">Todos los partidos ({allMatches.length})</option>
             {allMatches.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.home_team} vs {m.away_team}
@@ -248,9 +251,9 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="bg-slate-950 border border-white/10 text-xs text-slate-200 font-semibold rounded-xl px-3 py-2 focus:outline-none cursor-pointer"
+            className="bg-slate-950 border border-white/10 text-xs text-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-primary/50 cursor-pointer"
           >
-            <option value="all">Todas las Acciones ({categoriesList.length})</option>
+            <option value="all">Todas las acciones ({categoriesList.length})</option>
             {categoriesList.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
@@ -262,9 +265,9 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
           <select
             value={selectedPlayerId}
             onChange={(e) => setSelectedPlayerId(e.target.value)}
-            className="bg-slate-950 border border-white/10 text-xs text-slate-200 font-semibold rounded-xl px-3 py-2 focus:outline-none cursor-pointer"
+            className="bg-slate-950 border border-white/10 text-xs text-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-primary/50 cursor-pointer"
           >
-            <option value="all">Todos los Jugadores ({squadPlayers.length})</option>
+            <option value="all">Todos los jugadores ({squadPlayers.length})</option>
             {squadPlayers.map((p) => (
               <option key={p.id} value={p.id}>
                 #{p.shirt_number || "-"} {p.first_name} {p.last_name}
@@ -276,9 +279,9 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
           <select
             value={selectedDescriptor}
             onChange={(e) => setSelectedDescriptor(e.target.value)}
-            className="bg-slate-950 border border-white/10 text-xs text-slate-200 font-semibold rounded-xl px-3 py-2 focus:outline-none cursor-pointer"
+            className="bg-slate-950 border border-white/10 text-xs text-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-primary/50 cursor-pointer"
           >
-            <option value="all">Todos los Descriptores ({descriptorsList.length})</option>
+            <option value="all">Todos los descriptores ({descriptorsList.length})</option>
             {descriptorsList.map((desc) => (
               <option key={desc} value={desc}>
                 {desc}
@@ -288,24 +291,32 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
         </div>
       </div>
 
+      {linkFeedback && (
+        <div className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-xs font-mono text-primary">
+          {linkFeedback}
+        </div>
+      )}
+
       {/* Loading Spin State */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-400">
-          <div className="h-8 w-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-bold uppercase tracking-wider">Cargando historial completo de cortes...</span>
+        <div className="flex flex-col items-center justify-center py-16 gap-3 bg-slate-900 border border-white/10 rounded-xl text-slate-400">
+          <div className="h-6 w-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-mono text-slate-500">Cargando historial de cortes...</span>
         </div>
       ) : filteredClips.length === 0 ? (
         /* Empty State */
-        <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-12 text-center text-slate-400 max-w-md mx-auto space-y-3 shadow-inner">
-          <Film className="h-10 w-10 text-slate-600 mx-auto stroke-[1.5]" />
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">No se encontraron cortes con este filtro</h3>
-          <p className="text-xs text-slate-500 leading-relaxed">
+        <div className="bg-slate-900 border border-white/10 rounded-xl p-12 text-center text-slate-400 space-y-2">
+          <Film className="h-8 w-8 text-slate-600 mx-auto stroke-[1.5]" />
+          <h3 className="text-xs font-mono font-bold text-slate-200 uppercase tracking-wider">
+            Sin cortes para este filtro
+          </h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
             Prueba a cambiar el partido, jugador o descriptor seleccionado para explorar otros cortes guardados.
           </p>
         </div>
       ) : (
         /* Clip Cards Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredClips.map((clip) => {
             const hasVideoUrl = Boolean(clip.videoItem?.url);
             const taggedPlayerObjs = squadPlayers.filter(p => clip.tagged_players?.includes(p.id));
@@ -313,24 +324,24 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
             return (
               <div
                 key={clip.id}
-                className="bg-slate-900/90 border border-white/10 rounded-2xl p-4 space-y-3.5 shadow-lg hover:border-indigo-500/40 transition-all flex flex-col justify-between"
+                className="bg-slate-900 border border-white/10 hover:border-white/20 rounded-xl p-4 space-y-3 transition-colors flex flex-col justify-between"
               >
                 <div className="space-y-2.5">
                   {/* Top Bar: Match & Category */}
-                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-                    <span className="bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full">
-                      {clip.category || "Jugada relevante"}
+                  <div className="flex items-center justify-between gap-2 border-b border-white/5 pb-2">
+                    <span className="bg-white/5 text-slate-200 border border-white/10 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded">
+                      {clip.category || "Jugada"}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono font-bold">
-                      {Math.floor(clip.start / 60)}:{(Math.floor(clip.start) % 60).toString().padStart(2, "0")} - {Math.floor(clip.end / 60)}:{(Math.floor(clip.end) % 60).toString().padStart(2, "0")}
+                    <span className="text-[10px] text-slate-400 font-mono tabular-nums">
+                      {Math.floor(clip.start / 60)}:{(Math.floor(clip.start) % 60).toString().padStart(2, "0")}–{Math.floor(clip.end / 60)}:{(Math.floor(clip.end) % 60).toString().padStart(2, "0")}
                     </span>
                   </div>
 
                   {/* Clip Title & Match */}
                   <div>
-                    <h4 className="text-xs font-black text-white truncate">{clip.title}</h4>
-                    <p className="text-[10px] text-slate-400 font-semibold truncate mt-0.5 flex items-center gap-1">
-                      <span>{clip.matchTitle}</span>
+                    <h4 className="text-xs font-semibold text-white truncate">{clip.title}</h4>
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      {clip.matchTitle}
                     </p>
                   </div>
 
@@ -340,7 +351,7 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
                       {clip.descriptors.map((desc, idx) => (
                         <span
                           key={idx}
-                          className="bg-slate-950 border border-white/10 text-slate-300 text-[9px] font-extrabold px-2 py-0.5 rounded-lg"
+                          className="bg-slate-950 border border-white/10 text-slate-400 text-[10px] font-mono px-2 py-0.5 rounded"
                         >
                           {desc}
                         </span>
@@ -350,10 +361,13 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
 
                   {/* Tagged Players */}
                   {taggedPlayerObjs.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 pt-1">
-                      <User className="h-3 w-3 text-slate-500" />
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      <User className="h-3 w-3 text-slate-500 shrink-0" />
                       {taggedPlayerObjs.map(p => (
-                        <span key={p.id} className="bg-slate-950 text-indigo-300 text-[9px] font-bold px-1.5 py-0.5 rounded">
+                        <span
+                          key={p.id}
+                          className="bg-slate-950 border border-white/10 text-primary/90 text-[10px] font-mono px-1.5 py-0.5 rounded"
+                        >
                           #{p.shirt_number || "-"} {p.first_name}
                         </span>
                       ))}
@@ -362,19 +376,19 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
                 </div>
 
                 {/* Bottom Actions: Play vs Re-link */}
-                <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-2">
+                <div className="pt-2.5 border-t border-white/5 flex items-center justify-between gap-2">
                   {hasVideoUrl ? (
                     <button
                       onClick={() => setPlayingClip(clip)}
-                      className="w-full bg-primary hover:bg-primary/90 text-white font-bold text-xs py-2 rounded-xl flex items-center justify-center gap-1.5 shadow transition-all cursor-pointer"
+                      className="w-full bg-primary hover:opacity-90 text-primary-foreground font-mono font-bold text-[11px] uppercase tracking-wider py-2 rounded-lg flex items-center justify-center gap-1.5 transition-opacity cursor-pointer"
                     >
-                      <Play className="h-3.5 w-3.5 fill-white" />
-                      <span>Reproducir Corte</span>
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>Reproducir corte</span>
                     </button>
                   ) : (
-                    <label className="w-full bg-slate-950 border border-amber-500/40 text-amber-300 hover:bg-amber-950/40 font-bold text-[10px] uppercase py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer text-center">
+                    <label className="w-full bg-slate-950 border border-amber-500/35 text-amber-300 hover:bg-amber-500/10 font-mono font-bold text-[10px] uppercase tracking-wider py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-center">
                       <UploadCloud className="h-3.5 w-3.5" />
-                      <span>Vincular Vídeo Local</span>
+                      <span>Vincular vídeo local</span>
                       <input
                         type="file"
                         accept="video/*"
@@ -386,8 +400,8 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
 
                   <Link
                     href={`/matches/${clip.matchId}/video`}
-                    className="p-2 bg-slate-950 border border-white/10 hover:bg-slate-800 text-slate-400 hover:text-white rounded-xl transition-all shrink-0"
-                    title="Ir a la mesa de videoanálisis del partido"
+                    className="p-2 bg-slate-950 border border-white/10 hover:bg-white/5 text-slate-400 hover:text-white rounded-lg transition-colors shrink-0"
+                    title="Abrir mesa de videoanálisis del partido"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                   </Link>
@@ -400,22 +414,26 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
 
       {/* Modal Video Player for Clip Preview */}
       {playingClip && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-slate-950 border border-white/10 rounded-2xl max-w-3xl w-full p-4 space-y-3 shadow-sm relative">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <span className="text-[10px] text-indigo-400 font-extrabold uppercase">{playingClip.category || "Corte Táctico"}</span>
-                <h3 className="text-sm font-black text-white">{playingClip.title}</h3>
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-white/15 rounded-xl max-w-3xl w-full p-4 space-y-3 relative">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3 gap-3">
+              <div className="min-w-0">
+                <span className="text-[10px] font-mono text-primary uppercase tracking-wider block">
+                  {playingClip.category || "Corte táctico"}
+                </span>
+                <h3 className="text-sm font-bold text-white truncate">{playingClip.title}</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setPlayingClip(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg bg-slate-900 border border-white/10"
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg bg-slate-950 border border-white/10 hover:border-white/20 cursor-pointer transition-colors"
+                aria-label="Cerrar"
               >
-                ✕
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="relative rounded-xl overflow-hidden min-h-[340px] bg-black">
+            <div className="relative rounded-lg overflow-hidden min-h-[340px] bg-black border border-white/10">
               <VideoPlayer
                 url={playingClip.videoItem.url}
                 muted={false}
@@ -424,9 +442,10 @@ export function ClipExplorer({ allMatches, squadPlayers, season }: ClipExplorerP
             </div>
 
             {playingClip.comment && (
-              <p className="text-xs text-slate-300 bg-slate-900 border border-white/5 p-3 rounded-xl">
-                💬 {playingClip.comment}
-              </p>
+              <div className="flex items-start gap-2 text-xs text-slate-300 bg-slate-950 border border-white/10 p-3 rounded-lg">
+                <MessageSquare className="h-3.5 w-3.5 text-slate-500 shrink-0 mt-0.5" />
+                <span>{playingClip.comment}</span>
+              </div>
             )}
           </div>
         </div>

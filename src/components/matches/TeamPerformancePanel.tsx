@@ -179,7 +179,7 @@ export function TeamPerformancePanel({ season, competition, onSelectSeason }: Te
         <div className="rounded-xl border border-white/10 bg-slate-900 p-4">
           <span className="text-[10px] font-mono uppercase text-slate-400">Posición</span>
           <div className="mt-1 flex items-baseline gap-1 font-mono tabular-nums">
-            <span className="text-2xl font-black text-white">
+            <span className="text-2xl font-bold text-white">
               {summary.position ? `${summary.position}º` : "—"}
             </span>
             {summary.totalTeams > 0 && (
@@ -190,7 +190,7 @@ export function TeamPerformancePanel({ season, competition, onSelectSeason }: Te
         <div className="rounded-xl border border-white/10 bg-slate-900 p-4">
           <span className="text-[10px] font-mono uppercase text-slate-400">Puntos</span>
           <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-2xl font-black text-primary">{summary.points}</span>
+            <span className="text-2xl font-bold text-primary">{summary.points}</span>
             <span className="text-[10px] text-slate-400">{summary.ppg}/p</span>
           </div>
         </div>
@@ -226,7 +226,7 @@ export function TeamPerformancePanel({ season, competition, onSelectSeason }: Te
           <span className="text-[10px] font-mono uppercase text-slate-400 flex items-center gap-1">
             <ShieldCheck className="size-3 text-emerald-400" /> Porterías a 0
           </span>
-          <div className="mt-1 text-2xl font-mono font-black tabular-nums text-white">
+          <div className="mt-1 text-2xl font-mono font-bold tabular-nums text-white">
             {summary.cleanSheets}
           </div>
         </div>
@@ -384,10 +384,15 @@ export function TeamPerformancePanel({ season, competition, onSelectSeason }: Te
             {card.rows.length === 0 ? (
               <p className="text-xs text-slate-500 py-3">Sin registros de plantilla.</p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="bg-slate-950 border border-white/10 rounded-lg divide-y divide-white/5 px-3">
                 {card.rows.map((p: any, idx: number) => (
-                  <li key={`${card.title}-${p.player_name}-${idx}`} className="flex items-center justify-between text-xs gap-2">
-                    <span className="text-slate-200 truncate">{p.player_name}</span>
+                  <li key={`${card.title}-${p.player_name}-${idx}`} className="flex items-center justify-between text-xs gap-2 py-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[10px] font-mono text-slate-500 tabular-nums w-4 shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="text-slate-200 truncate">{p.player_name}</span>
+                    </div>
                     <span className="font-mono font-bold text-primary tabular-nums shrink-0">{card.value(p)}</span>
                   </li>
                 ))}

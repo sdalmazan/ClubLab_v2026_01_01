@@ -54,6 +54,27 @@ interface Match {
   federation_id: string;
 }
 
+function renderFormattedInline(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={i} className="text-white font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*")) {
+      return (
+        <em key={i} className="text-amber-300/90 not-italic font-mono text-[10px]">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return part;
+  });
+}
+
 export default function MatchesPage() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -626,11 +647,11 @@ export default function MatchesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="h-12 w-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-lg shadow-primary/5 shrink-0">
-            <Trophy className="h-6 w-6" />
+          <div className="h-10 w-10 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-center text-primary shrink-0">
+            <Trophy className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-none">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight leading-none">
               Calendario y Scouting
             </h1>
             <p className="text-slate-400 text-xs mt-1">
@@ -672,7 +693,7 @@ export default function MatchesPage() {
           >
             {syncingCalendar ? "Sincronizando..." : "Sincronizar Calendario"}
           </button>
-          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Temporada:</span>
+          <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">Temporada:</span>
           <Select value={season} onValueChange={(val) => setSeason(val ?? season)}>
             <SelectTrigger className="w-48">
               <SelectValue />
@@ -727,7 +748,7 @@ export default function MatchesPage() {
                 </div>
                 {nextMatch ? (
                   <>
-                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                    <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                       {displayTeamName(nextMatch.home_team)}{" "}
                       <span className="text-slate-500 font-normal font-mono text-base">vs</span>{" "}
                       {displayTeamName(nextMatch.away_team)}
@@ -759,7 +780,7 @@ export default function MatchesPage() {
               </div>
 
               {/* Real squad availability status */}
-              <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg p-3 shrink-0">
+              <div className="flex items-center gap-2 bg-slate-950 border border-white/10 rounded-lg p-2.5 shrink-0">
                 <div className="text-center px-2">
                   <span className="text-sm font-mono font-bold text-emerald-400 block tabular-nums">{aptosAvailable}</span>
                   <span className="text-[9px] text-slate-400 font-mono uppercase">Aptos</span>
@@ -801,20 +822,20 @@ export default function MatchesPage() {
       })()}
 
       {/* Tabs Menu */}
-      <div className="flex gap-2 border-b border-white/5 pb-0.5 overflow-x-auto">
+      <div className="flex gap-1 border-b border-white/10 overflow-x-auto">
         <button
           onClick={() => {
             setActiveTab("squad");
             setSearch("");
             setMatchdayFilter("all");
           }}
-          className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
-            activeTab === "squad" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
+          className={`pb-2.5 px-3.5 text-[11px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
+            activeTab === "squad" ? "text-white" : "text-slate-500 hover:text-slate-200"
           }`}
         >
           Partidos Propios{clubName ? ` (${clubName})` : ""}
           {activeTab === "squad" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
         <button
@@ -822,13 +843,13 @@ export default function MatchesPage() {
             setActiveTab("stats");
             fetchSquadStats();
           }}
-          className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
-            activeTab === "stats" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
+          className={`pb-2.5 px-3.5 text-[11px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
+            activeTab === "stats" ? "text-white" : "text-slate-500 hover:text-slate-200"
           }`}
         >
           Estadísticas Plantilla
           {activeTab === "stats" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
         <button
@@ -840,13 +861,13 @@ export default function MatchesPage() {
               setSelectedRival(opponentsList[0]);
             }
           }}
-          className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
-            activeTab === "rival" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
+          className={`pb-2.5 px-3.5 text-[11px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
+            activeTab === "rival" ? "text-white" : "text-slate-500 hover:text-slate-200"
           }`}
         >
           Análisis de Rival
           {activeTab === "rival" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
         <button
@@ -856,39 +877,39 @@ export default function MatchesPage() {
             setMatchdayFilter("all");
             fetchStandings();
           }}
-          className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
-            activeTab === "standings" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
+          className={`pb-2.5 px-3.5 text-[11px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
+            activeTab === "standings" ? "text-white" : "text-slate-500 hover:text-slate-200"
           }`}
         >
           Calendario y Clasificación
           {activeTab === "standings" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
         <button
           onClick={() => {
             setActiveTab("clips");
           }}
-          className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
-            activeTab === "clips" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
+          className={`pb-2.5 px-3.5 text-[11px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
+            activeTab === "clips" ? "text-white" : "text-slate-500 hover:text-slate-200"
           }`}
         >
           Historial de Cortes
           {activeTab === "clips" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
         <button
           onClick={() => {
             setActiveTab("performance");
           }}
-          className={`pb-2.5 px-4 text-xs font-black uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
-            activeTab === "performance" ? "text-primary font-extrabold" : "text-slate-500 hover:text-slate-300"
+          className={`pb-2.5 px-3.5 text-[11px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer shrink-0 ${
+            activeTab === "performance" ? "text-white" : "text-slate-500 hover:text-slate-200"
           }`}
         >
           Rendimiento del Club
           {activeTab === "performance" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
       </div>
@@ -1050,13 +1071,13 @@ export default function MatchesPage() {
                             <ul key={idx} className="space-y-1.5 pl-3 border-l border-white/10">
                               {para.split("\n").map((li, lidx) => (
                                 <li key={lidx} className="text-slate-300">
-                                  {li.replace(/^-/, "").trim()}
+                                  {renderFormattedInline(li.replace(/^-/, "").trim())}
                                 </li>
                               ))}
                             </ul>
                           );
                         }
-                        return <p key={idx}>{para}</p>;
+                        return <p key={idx}>{renderFormattedInline(para)}</p>;
                       })}
                     </div>
                   )}
@@ -1292,13 +1313,13 @@ export default function MatchesPage() {
                         <ul key={idx} className="space-y-1.5 pl-3 border-l border-white/10">
                           {para.split("\n").map((li, lidx) => (
                             <li key={lidx} className="text-slate-300">
-                              {li.replace(/^-/, "").trim()}
+                              {renderFormattedInline(li.replace(/^-/, "").trim())}
                             </li>
                           ))}
                         </ul>
                       );
                     }
-                    return <p key={idx}>{para}</p>;
+                    return <p key={idx}>{renderFormattedInline(para)}</p>;
                   })}
                 </div>
               </div>
@@ -1314,17 +1335,17 @@ export default function MatchesPage() {
 
       {/* FULL LEAGUE STANDINGS & CALENDAR PANEL */}
       {activeTab === "standings" && (
-        <div className="space-y-6 animate-fade-in">
+        <div className="space-y-5">
           {/* Navigation Control Bar */}
-          <div className="bg-slate-900 border border-white/10 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm">
+          <div className="bg-slate-900 border border-white/10 rounded-xl p-4 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3 w-full md:w-auto">
-              <div className="size-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
-                <Trophy className="size-5" />
+              <div className="h-9 w-9 rounded-lg bg-slate-950 border border-white/10 flex items-center justify-center text-primary shrink-0">
+                <Trophy className="size-4" />
               </div>
               <div>
-                <h2 className="text-base font-black text-white tracking-tight flex items-center gap-2">
+                <h2 className="text-sm font-bold text-white tracking-tight flex items-center gap-2 flex-wrap">
                   Tercera Federación — Grupo 8
-                  <span className="text-[10px] bg-primary/20 text-primary border border-primary/30 px-2 py-0.5 rounded font-black uppercase">
+                  <span className="text-[10px] font-mono bg-white/5 text-slate-300 border border-white/10 px-2 py-0.5 rounded">
                     {season}
                   </span>
                 </h2>
@@ -1339,25 +1360,25 @@ export default function MatchesPage() {
               <button
                 onClick={() => handleMatchdayNavChange(Math.max(1, navMatchday - 1))}
                 disabled={navMatchday <= 1 || standingsLoading}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+                className="p-2 rounded-lg bg-slate-950 hover:bg-white/5 border border-white/10 text-slate-200 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                 title="Jornada anterior"
               >
                 <ChevronLeft className="size-4" />
               </button>
 
-              <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-white/10">
-                <span className="text-[10px] text-slate-400 font-bold uppercase">Jornada:</span>
+              <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-lg border border-white/10">
+                <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">Jornada:</span>
                 <Select
                   value={navMatchday.toString()}
                   onValueChange={(val) => val && handleMatchdayNavChange(parseInt(val, 10))}
                 >
-                  <SelectTrigger className="h-7 w-32 border-0 bg-transparent text-xs font-black text-primary p-0">
+                  <SelectTrigger className="h-7 w-32 border-0 bg-transparent text-xs font-mono font-bold text-primary p-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="max-h-60">
                     {Array.from({ length: standingsData?.totalMatchdays || 34 }, (_, i) => i + 1).map((j) => (
-                      <SelectItem key={j} value={j.toString()} className="text-xs font-semibold">
-                        Jornada {j} {j === standingsData?.lastPlayedMatchday ? "★ (Última)" : ""}
+                      <SelectItem key={j} value={j.toString()} className="text-xs font-mono">
+                        Jornada {j}{j === standingsData?.lastPlayedMatchday ? " (Última)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1367,7 +1388,7 @@ export default function MatchesPage() {
               <button
                 onClick={() => handleMatchdayNavChange(Math.min(standingsData?.totalMatchdays || 34, navMatchday + 1))}
                 disabled={navMatchday >= (standingsData?.totalMatchdays || 34) || standingsLoading}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+                className="p-2 rounded-lg bg-slate-950 hover:bg-white/5 border border-white/10 text-slate-200 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                 title="Jornada siguiente"
               >
                 <ChevronRight className="size-4" />
@@ -1376,9 +1397,9 @@ export default function MatchesPage() {
               {standingsData?.lastPlayedMatchday && (
                 <button
                   onClick={() => handleMatchdayNavChange(standingsData.lastPlayedMatchday)}
-                  className="px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                  className="px-3 py-2 bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer"
                 >
-                  <span>Última Disputada (J{standingsData.lastPlayedMatchday})</span>
+                  Última disputada (J{standingsData.lastPlayedMatchday})
                 </button>
               )}
             </div>
@@ -1386,24 +1407,24 @@ export default function MatchesPage() {
 
           {/* Grid 2 Columns: Left = Matchday Fixtures, Right = Standings Table */}
           {standingsLoading ? (
-            <div className="flex flex-col items-center justify-center py-20 bg-slate-900/50 border border-white/10 rounded-2xl">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-              <p className="text-xs text-slate-400 mt-3 font-semibold">Calculando clasificación y resultados de la Jornada {navMatchday}...</p>
+            <div className="flex flex-col items-center justify-center py-20 bg-slate-900 border border-white/10 rounded-xl">
+              <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
+              <p className="text-xs font-mono text-slate-400 mt-3">Calculando clasificación de la jornada {navMatchday}...</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Left Column: Matchday Fixtures (5 cols) */}
-              <div className="lg:col-span-5 bg-card border border-border rounded-2xl p-4 space-y-4 shadow-sm">
+              <div className="lg:col-span-5 bg-slate-900 border border-white/10 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <h3 className="text-sm font-black text-white tracking-tight flex items-center gap-2">
+                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white flex items-center gap-2">
                     <span>Encuentros Jornada {navMatchday}</span>
-                    <span className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-bold">
-                      {(standingsData?.matches || matches.filter((m) => m.matchday === navMatchday)).length} Partidos
+                    <span className="text-[10px] font-mono bg-slate-950 border border-white/10 text-slate-400 px-2 py-0.5 rounded tabular-nums">
+                      {(standingsData?.matches || matches.filter((m) => m.matchday === navMatchday)).length}
                     </span>
                   </h3>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {(() => {
                     const jMatches = (standingsData?.matches && standingsData.matches.length > 0)
                       ? standingsData.matches
@@ -1411,7 +1432,7 @@ export default function MatchesPage() {
 
                     if (jMatches.length === 0) {
                       return (
-                        <div className="text-center py-12 text-slate-500 text-xs italic">
+                        <div className="text-center py-12 text-slate-500 text-xs">
                           No hay información de partidos para la Jornada {navMatchday}.
                         </div>
                       );
@@ -1425,48 +1446,48 @@ export default function MatchesPage() {
                       return (
                         <div
                           key={m.id || `${m.home_team}-${m.away_team}`}
-                          className={`p-3.5 rounded-xl border transition-all space-y-2 ${
+                          className={`p-3 rounded-lg border transition-colors space-y-2 ${
                             isHomeOwn || isAwayOwn
-                              ? "bg-emerald-950/30 border-emerald-500/40 shadow-lg shadow-emerald-950/20"
-                              : "bg-white/3 border-white/5 hover:border-white/15"
+                              ? "bg-primary/[0.05] border-primary/35 border-l-2 border-l-primary"
+                              : "bg-slate-950 border-white/10 hover:border-white/20"
                           }`}
                         >
-                          <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center justify-between text-xs gap-2">
                             {/* Home Team */}
-                            <div className={`font-bold flex-1 truncate ${isHomeOwn ? "text-emerald-400 font-black" : "text-slate-200"}`}>
+                            <div className={`flex-1 truncate ${isHomeOwn ? "text-primary font-semibold" : "text-slate-200 font-medium"}`}>
                               {displayTeamName(m.home_team)}
                             </div>
 
                             {/* Score or VS */}
-                            <div className="px-3 shrink-0 text-center">
+                            <div className="shrink-0 text-center">
                               {played ? (
-                                <span className="px-2.5 py-1 bg-slate-950 text-white font-extrabold rounded-lg border border-white/10 text-xs font-mono tabular-nums">
+                                <span className="px-2.5 py-0.5 bg-slate-900 text-white font-bold rounded-md border border-white/10 text-xs font-mono tabular-nums">
                                   {m.home_score} - {m.away_score}
                                 </span>
                               ) : (
-                                <span className="text-[10px] font-bold text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/10 uppercase tracking-wider">
+                                <span className="text-[10px] font-mono text-slate-500 bg-white/5 px-2 py-0.5 rounded border border-white/10 uppercase">
                                   vs
                                 </span>
                               )}
                             </div>
 
                             {/* Away Team */}
-                            <div className={`font-bold flex-1 text-right truncate ${isAwayOwn ? "text-emerald-400 font-black" : "text-slate-200"}`}>
+                            <div className={`flex-1 text-right truncate ${isAwayOwn ? "text-primary font-semibold" : "text-slate-200 font-medium"}`}>
                               {displayTeamName(m.away_team)}
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-white/5">
-                            <span className="flex items-center gap-1">
-                              <Calendar className="size-3 text-slate-500" />
+                          <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1.5 border-t border-white/5">
+                            <span className="flex items-center gap-1 font-mono tabular-nums">
+                              <Calendar className="size-3 text-slate-600" />
                               {m.match_date ? formatToDDMMAAAA(m.match_date) : "Por definir"}
                             </span>
                             {played && (
                               <button
                                 onClick={() => fetchMatchDetail(m.id)}
-                                className="text-primary hover:underline font-bold cursor-pointer"
+                                className="text-[10px] font-mono uppercase tracking-wider text-primary hover:underline cursor-pointer"
                               >
-                                Ver Acta →
+                                Ver acta →
                               </button>
                             )}
                           </div>
@@ -1478,30 +1499,30 @@ export default function MatchesPage() {
               </div>
 
               {/* Right Column: Standings Table (7 cols) */}
-              <div className="lg:col-span-7 bg-card border border-border rounded-2xl p-4 space-y-4 shadow-sm">
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="lg:col-span-7 bg-slate-900 border border-white/10 rounded-xl overflow-hidden">
+                <div className="p-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
                   <div>
-                    <h3 className="text-sm font-black text-white tracking-tight">
-                      Clasificación General (Hasta Jornada {navMatchday})
+                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+                      Clasificación general · Hasta J{navMatchday}
                     </h3>
-                    <span className="text-[10px] text-slate-400">
-                      Puntuación y dinámica de forma en los últimos 5 partidos.
+                    <span className="text-[11px] text-slate-400">
+                      Puntuación acumulada y forma en los últimos 5 partidos.
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 text-[9px] text-slate-400">
-                    <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-amber-400 inline-block"/> Campeón</span>
-                    <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-sky-400 inline-block"/> Playoff</span>
-                    <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-rose-400 inline-block"/> Descenso</span>
+                  <div className="flex items-center gap-3 text-[10px] font-mono text-slate-400">
+                    <span className="flex items-center gap-1"><span className="size-2 rounded-xs bg-amber-400 inline-block"/> Campeón</span>
+                    <span className="flex items-center gap-1"><span className="size-2 rounded-xs bg-sky-400 inline-block"/> Playoff</span>
+                    <span className="flex items-center gap-1"><span className="size-2 rounded-xs bg-rose-400 inline-block"/> Descenso</span>
                   </div>
                 </div>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-white/5 border-b border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-400 select-none">
-                        <th className="py-2.5 px-2 text-center w-8">Pos</th>
+                      <tr className="bg-slate-950 border-b border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-500 select-none">
+                        <th className="py-2.5 px-2 text-center w-9">Pos</th>
                         <th className="py-2.5 px-3 min-w-[140px]">Equipo</th>
-                        <th className="py-2.5 px-2 text-center font-extrabold text-white">Pts</th>
+                        <th className="py-2.5 px-2 text-center text-white">Pts</th>
                         <th className="py-2.5 px-2 text-center">PJ</th>
                         <th className="py-2.5 px-2 text-center">PG</th>
                         <th className="py-2.5 px-2 text-center">PE</th>
@@ -1512,58 +1533,58 @@ export default function MatchesPage() {
                         <th className="py-2.5 px-3 text-center min-w-[120px]">Últimos 5</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5 font-medium">
+                    <tbody className="divide-y divide-white/5">
                       {(standingsData?.standings || []).map((t: any) => {
                         const isOwnRow = isOwnClub(t.team);
-                        
-                        let posBadge = "bg-white/5 text-slate-400 border-white/10";
-                        if (t.position === 1) posBadge = "bg-amber-500/20 text-amber-300 border-amber-500/40 font-black";
-                        else if (t.position >= 2 && t.position <= 5) posBadge = "bg-sky-500/20 text-sky-300 border-sky-500/40 font-extrabold";
-                        else if (t.position >= 16) posBadge = "bg-rose-500/20 text-rose-300 border-rose-500/40 font-bold";
+
+                        let posBadge = "bg-slate-950 text-slate-400 border-white/10";
+                        if (t.position === 1) posBadge = "bg-amber-500/15 text-amber-300 border-amber-500/35";
+                        else if (t.position >= 2 && t.position <= 5) posBadge = "bg-sky-500/15 text-sky-300 border-sky-500/35";
+                        else if (t.position >= 16) posBadge = "bg-rose-500/15 text-rose-300 border-rose-500/35";
 
                         return (
                           <tr
                             key={t.team}
                             className={`transition-colors ${
                               isOwnRow
-                                ? "bg-emerald-950/40 font-bold border-l-2 border-l-emerald-400"
-                                : "hover:bg-white/3"
+                                ? "bg-primary/[0.06] border-l-2 border-l-primary"
+                                : "hover:bg-white/[0.02]"
                             }`}
                           >
                             <td className="py-2.5 px-2 text-center">
-                              <span className={`inline-flex items-center justify-center size-5 rounded text-[10px] border ${posBadge}`}>
+                              <span className={`inline-flex items-center justify-center h-5 w-5 rounded border font-mono text-[10px] font-bold tabular-nums ${posBadge}`}>
                                 {t.position}
                               </span>
                             </td>
-                            <td className={`py-2.5 px-3 font-bold truncate max-w-[160px] ${isOwnRow ? "text-emerald-400 font-extrabold" : "text-white"}`}>
+                            <td className={`py-2.5 px-3 truncate max-w-[160px] ${isOwnRow ? "text-primary font-semibold" : "text-white font-medium"}`}>
                               {displayTeamName(t.team)}
                             </td>
-                            <td className="py-2.5 px-2 text-center font-black text-white text-sm bg-white/3">
+                            <td className="py-2.5 px-2 text-center font-mono font-bold text-white tabular-nums bg-white/[0.02]">
                               {t.points}
                             </td>
-                            <td className="py-2.5 px-2 text-center text-slate-300">{t.played}</td>
-                            <td className="py-2.5 px-2 text-center text-emerald-400 font-bold">{t.wins}</td>
-                            <td className="py-2.5 px-2 text-center text-amber-300 font-bold">{t.draws}</td>
-                            <td className="py-2.5 px-2 text-center text-rose-400 font-bold">{t.losses}</td>
-                            <td className="py-2.5 px-2 text-center text-slate-300">{t.goalsFor}</td>
-                            <td className="py-2.5 px-2 text-center text-slate-400">{t.goalsAgainst}</td>
-                            <td className={`py-2.5 px-2 text-center font-bold ${t.goalDiff > 0 ? "text-emerald-400" : t.goalDiff < 0 ? "text-rose-400" : "text-slate-400"}`}>
+                            <td className="py-2.5 px-2 text-center font-mono text-slate-300 tabular-nums">{t.played}</td>
+                            <td className="py-2.5 px-2 text-center font-mono text-emerald-400 tabular-nums">{t.wins}</td>
+                            <td className="py-2.5 px-2 text-center font-mono text-amber-300 tabular-nums">{t.draws}</td>
+                            <td className="py-2.5 px-2 text-center font-mono text-rose-400 tabular-nums">{t.losses}</td>
+                            <td className="py-2.5 px-2 text-center font-mono text-slate-300 tabular-nums">{t.goalsFor}</td>
+                            <td className="py-2.5 px-2 text-center font-mono text-slate-400 tabular-nums">{t.goalsAgainst}</td>
+                            <td className={`py-2.5 px-2 text-center font-mono font-bold tabular-nums ${t.goalDiff > 0 ? "text-emerald-400" : t.goalDiff < 0 ? "text-rose-400" : "text-slate-400"}`}>
                               {t.goalDiff > 0 ? `+${t.goalDiff}` : t.goalDiff}
                             </td>
                             <td className="py-2.5 px-3 text-center">
                               <div className="flex items-center justify-center gap-1">
                                 {t.form.length === 0 ? (
-                                  <span className="text-[9px] text-slate-600 italic">-</span>
+                                  <span className="text-[10px] font-mono text-slate-600">—</span>
                                 ) : (
                                   t.form.map((res: "V" | "E" | "D", idx: number) => {
-                                    let badgeStyle = "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
-                                    if (res === "E") badgeStyle = "bg-amber-500/10 text-amber-400 border-amber-500/20";
-                                    if (res === "D") badgeStyle = "bg-rose-500/10 text-rose-400 border-rose-500/20";
+                                    let badgeStyle = "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
+                                    if (res === "E") badgeStyle = "border-amber-500/40 bg-amber-500/15 text-amber-300";
+                                    if (res === "D") badgeStyle = "border-rose-500/40 bg-rose-500/15 text-rose-300";
 
                                     return (
                                       <span
                                         key={idx}
-                                        className={`size-5 rounded-full border text-[9px] font-bold flex items-center justify-center ${badgeStyle}`}
+                                        className={`h-5 w-5 rounded border text-[9px] font-mono font-bold inline-flex items-center justify-center ${badgeStyle}`}
                                         title={res === "V" ? "Victoria" : res === "E" ? "Empate" : "Derrota"}
                                       >
                                         {res}
@@ -1593,22 +1614,22 @@ export default function MatchesPage() {
       )}
 
       {(activeTab === "squad" || activeTab === "rival") && (
-        <div className="space-y-6">
-      <div className="bg-card p-4 rounded-xl border border-border flex flex-col md:flex-row gap-4 items-center justify-between shadow-md">
+        <div className="space-y-5">
+      <div className="bg-slate-900 p-3.5 rounded-xl border border-white/10 flex flex-col md:flex-row gap-3 items-center justify-between">
         <div className="relative w-full md:max-w-md">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
           <input
             type="text"
             placeholder={activeTab === "squad" ? `Buscar partidos${clubName ? ` de ${clubName}` : ""}...` : "Buscar rival o partidos..."}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl bg-slate-950 border border-white/10 pl-10 pr-4 py-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-slate-500 transition-colors"
+            className="w-full rounded-lg bg-slate-950 border border-white/10 pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-primary/50 placeholder:text-slate-500 transition-colors"
           />
         </div>
 
         {/* Matchday Filter */}
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider whitespace-nowrap">Jornada:</span>
+          <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider whitespace-nowrap">Jornada:</span>
           <Select value={matchdayFilter} onValueChange={(val) => setMatchdayFilter(val ?? "all")}>
             <SelectTrigger className="w-full md:w-44">
               <SelectValue />
@@ -1627,20 +1648,20 @@ export default function MatchesPage() {
 
       {/* Matches List / Table Container */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-white/2 border border-white/5 rounded-xl">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" />
-          <p className="text-xs text-slate-500 mt-2">Cargando acta de partidos de la federación...</p>
+        <div className="flex flex-col items-center justify-center py-20 bg-slate-900 border border-white/10 rounded-xl">
+          <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
+          <p className="text-xs font-mono text-slate-500 mt-3">Cargando partidos de la federación...</p>
         </div>
       ) : calculatedMatches.length === 0 ? (
-        <div className="text-center py-16 bg-white/2 border border-white/5 rounded-xl text-slate-500 italic text-xs">
+        <div className="text-center py-16 bg-slate-900 border border-white/10 rounded-xl text-slate-500 text-xs">
           No se encontraron partidos para los criterios seleccionados.
         </div>
       ) : (
-        <div className="bg-card rounded-xl border border-border overflow-hidden shadow-md">
+        <div className="bg-slate-900 rounded-xl border border-white/10 overflow-hidden">
           {/* Synced top scrollbar */}
           <div
             ref={topScrollRef}
-            className="w-full overflow-x-auto overflow-y-hidden h-2.5 bg-slate-950/20 border-b border-white/5 rounded-t-xl"
+            className="w-full overflow-x-auto overflow-y-hidden h-2 bg-slate-950 border-b border-white/5"
           >
             <div style={{ width: `${tableScrollWidth}px`, height: "1px" }}></div>
           </div>
@@ -1648,55 +1669,57 @@ export default function MatchesPage() {
           <div ref={tableContainerRef} className="max-h-[650px] overflow-auto relative">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-border bg-muted text-slate-400 font-bold uppercase tracking-wider select-none sticky top-0 z-10">
-                  <th className="px-4 py-3 text-center">Jornada</th>
-                  <th className="px-4 py-3 min-w-[150px]">Rival Local</th>
+                <tr className="border-b border-white/10 bg-slate-950 text-slate-500 text-[10px] font-mono font-bold uppercase tracking-wider select-none sticky top-0 z-10">
+                  <th className="px-4 py-3 text-center">Jor.</th>
+                  <th className="px-4 py-3 min-w-[150px]">Local</th>
                   <th className="px-4 py-3 text-center">Resultado</th>
-                  <th className="px-4 py-3 min-w-[150px]">Rival Visitante</th>
+                  <th className="px-4 py-3 min-w-[150px]">Visitante</th>
                   <th className="px-4 py-3">Fecha</th>
                   <th className="px-4 py-3 min-w-[200px]">Campo / Estadio</th>
                   <th className="px-4 py-3 text-center">Acciones</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5 text-slate-300 font-medium">
+              <tbody className="divide-y divide-white/5 text-slate-300">
                 {calculatedMatches.map((m) => {
                   const isHomeOwn = isOwnClub(m.home_team);
                   const isAwayOwn = isOwnClub(m.away_team);
                   const played = isPlayedMatch(m);
 
                   return (
-                    <tr key={m.id} id={`match-row-j${m.matchday}`} className="hover:bg-white/2 transition-colors">
-                      <td className="px-4 py-3.5 text-center font-bold text-slate-400">Jornada {m.matchday}</td>
-                      <td className={`px-4 py-3.5 font-bold whitespace-nowrap truncate max-w-[180px] ${isHomeOwn ? "text-emerald-400" : "text-white"}`}>
+                    <tr key={m.id} id={`match-row-j${m.matchday}`} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3 text-center font-mono text-slate-400 tabular-nums">J{m.matchday}</td>
+                      <td className={`px-4 py-3 whitespace-nowrap truncate max-w-[180px] ${isHomeOwn ? "text-primary font-semibold" : "text-white font-medium"}`}>
                         {displayTeamName(m.home_team)}
                       </td>
-                      <td className="px-4 py-3.5 text-center">
+                      <td className="px-4 py-3 text-center">
                         {played ? (
-                          <span className="bg-slate-950/80 text-white font-extrabold px-3 py-1 rounded-xl border border-white/5 text-xs font-mono tabular-nums">
+                          <span className="bg-slate-950 text-white font-bold px-2.5 py-1 rounded-md border border-white/10 text-xs font-mono tabular-nums">
                             {m.home_score} - {m.away_score}
                           </span>
                         ) : (
-                          <span className="text-[10px] uppercase font-mono font-bold text-slate-500 tracking-wider">Pendiente</span>
+                          <span className="text-[10px] uppercase font-mono text-slate-500 tracking-wider">Pendiente</span>
                         )}
                       </td>
-                      <td className={`px-4 py-3.5 font-bold whitespace-nowrap truncate max-w-[180px] ${isAwayOwn ? "text-emerald-400" : "text-white"}`}>
+                      <td className={`px-4 py-3 whitespace-nowrap truncate max-w-[180px] ${isAwayOwn ? "text-primary font-semibold" : "text-white font-medium"}`}>
                         {displayTeamName(m.away_team)}
                       </td>
-                      <td className="px-4 py-3.5 text-slate-400 whitespace-nowrap">{m.match_date || "Por definir"}</td>
-                      <td className="px-4 py-3.5 text-slate-400 truncate max-w-[220px]">{m.venue || "—"}</td>
-                      <td className="px-4 py-3.5 text-center">
+                      <td className="px-4 py-3 font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                        {m.match_date ? formatToDDMMAAAA(m.match_date) : "Por definir"}
+                      </td>
+                      <td className="px-4 py-3 text-slate-400 truncate max-w-[220px]">{m.venue || "—"}</td>
+                      <td className="px-4 py-3 text-center">
                         <div className="flex items-center justify-center gap-2">
                           <button
                             onClick={() => fetchMatchDetail(m.id)}
-                            className="px-2.5 py-1 bg-primary/10 hover:bg-primary/25 border border-primary/20 text-[10px] font-black text-primary uppercase rounded-lg cursor-pointer transition-colors"
+                            className="px-2.5 py-1 bg-slate-950 hover:bg-white/5 border border-white/10 text-[10px] font-mono font-bold text-slate-200 uppercase tracking-wider rounded-md cursor-pointer transition-colors"
                           >
-                            Ver Acta
+                            Acta
                           </button>
                           <Link
                             href={`/matches/${m.id}/video`}
-                            className="px-2.5 py-1 bg-indigo-500/10 hover:bg-indigo-500/25 border border-indigo-500/20 text-[10px] font-black text-indigo-400 uppercase rounded-lg transition-colors"
+                            className="px-2.5 py-1 bg-primary/10 hover:bg-primary/20 border border-primary/30 text-[10px] font-mono font-bold text-primary uppercase tracking-wider rounded-md transition-colors"
                           >
-                            Análisis Vídeo
+                            Vídeo
                           </Link>
                         </div>
                       </td>
@@ -1728,8 +1751,8 @@ export default function MatchesPage() {
 
             {matchDetailLoading || !matchDetail ? (
               <div className="flex flex-col items-center justify-center py-20">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" />
-                <p className="text-xs text-slate-500 mt-2">Cargando acta oficial del partido...</p>
+                <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
+                <p className="text-xs font-mono text-slate-500 mt-3">Cargando acta oficial del partido...</p>
               </div>
             ) : (
               <div className="space-y-6">
@@ -1771,27 +1794,27 @@ export default function MatchesPage() {
                 </div>
 
                 {/* Modal main tabs selector */}
-                <div className="flex gap-2 border-b border-white/5 pb-0.5">
+                <div className="flex gap-1 border-b border-white/10">
                   <button
                     onClick={() => setModalTab("details")}
-                    className={`pb-2 px-3 text-[10px] font-black uppercase tracking-wider relative transition-colors cursor-pointer ${
-                      modalTab === "details" ? "text-primary" : "text-slate-500 hover:text-slate-300"
+                    className={`pb-2 px-3 text-[10px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer ${
+                      modalTab === "details" ? "text-white" : "text-slate-500 hover:text-slate-200"
                     }`}
                   >
                     Acta Oficial
                     {modalTab === "details" && (
-                      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+                      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
                     )}
                   </button>
                   <button
                     onClick={() => setModalTab("overrides")}
-                    className={`pb-2 px-3 text-[10px] font-black uppercase tracking-wider relative transition-colors cursor-pointer ${
-                      modalTab === "overrides" ? "text-primary" : "text-slate-500 hover:text-slate-300"
+                    className={`pb-2 px-3 text-[10px] font-mono font-bold uppercase tracking-wider relative transition-colors cursor-pointer ${
+                      modalTab === "overrides" ? "text-white" : "text-slate-500 hover:text-slate-200"
                     }`}
                   >
                     Edición y Auditoría (Overrides)
                     {modalTab === "overrides" && (
-                      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full" />
+                      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
                     )}
                   </button>
                 </div>
@@ -2000,34 +2023,34 @@ export default function MatchesPage() {
                   </div>
                 ) : (
                   /* EDIT AND OVERRIDES (AUDIT) TAB */
-                  <div className="space-y-6">
+                  <div className="space-y-5">
                     {/* Quality control checkbox */}
-                    <div className="bg-card p-4 rounded-lg border border-border flex items-center justify-between shadow-md">
-                      <div className="flex gap-2 items-center">
-                        <AlertTriangle className="h-4.5 w-4.5 text-amber-400" />
+                    <div className="bg-slate-950 p-4 rounded-lg border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex gap-2.5 items-center">
+                        <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
                         <div>
-                          <h4 className="text-xs font-black uppercase text-white tracking-wider">
-                            Calidad del Acta Arbitral
+                          <h4 className="text-[11px] font-mono font-bold uppercase text-white tracking-wider">
+                            Calidad del acta arbitral
                           </h4>
-                          <p className="text-[9px] text-slate-500 font-semibold mt-0.5">
+                          <p className="text-[11px] text-slate-400 mt-0.5">
                             Si los datos del acta oficial son deficientes o ilegibles, márcalo aquí.
                           </p>
                         </div>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 shrink-0">
                         {[
-                          { id: "good", label: "Buena Calidad", bg: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
-                          { id: "bad", label: "Deficiente / Ilegible", bg: "bg-rose-500/10 text-rose-500 border-rose-500/20" },
+                          { id: "good", label: "Buena calidad" },
+                          { id: "bad", label: "Deficiente / Ilegible" },
                         ].map((btn) => (
                           <button
                             key={btn.id}
                             onClick={() => setOverrideQuality(btn.id as any)}
-                            className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-lg border cursor-pointer transition-all ${
+                            className={`px-3 py-1.5 text-[10px] font-mono font-bold uppercase tracking-wider rounded-md border cursor-pointer transition-colors ${
                               overrideQuality === btn.id
                                 ? btn.id === "good"
-                                  ? "bg-emerald-500 text-slate-950 border-emerald-500 font-extrabold"
-                                  : "bg-rose-500 text-white border-rose-500 font-extrabold"
-                                : "text-slate-400 hover:text-white border-white/5 hover:bg-white/5"
+                                  ? "bg-emerald-500 text-slate-950 border-emerald-500"
+                                  : "bg-rose-500 text-white border-rose-500"
+                                : "text-slate-400 hover:text-white border-white/10 hover:bg-white/5"
                             }`}
                           >
                             {btn.label}
@@ -2036,20 +2059,20 @@ export default function MatchesPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       {/* Coaching staff fields */}
-                      <div className="space-y-4">
-                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                          Edición de Cuerpo Técnico
+                      <div className="space-y-3">
+                        <h4 className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                          Edición de cuerpo técnico
                         </h4>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           {/* Local Staff */}
-                          <div className="bg-slate-950/20 border border-white/5 p-4 rounded-2xl space-y-3">
-                            <h5 className="text-[10px] font-bold text-blue-400 uppercase border-b border-white/5 pb-1">
-                              Staff Local ({displayTeamName(matchDetail.match.home_team)})
+                          <div className="bg-slate-950 border border-white/10 p-4 rounded-lg space-y-3">
+                            <h5 className="text-[10px] font-mono font-bold text-slate-200 uppercase border-b border-white/10 pb-1.5 truncate">
+                              Local · {displayTeamName(matchDetail.match.home_team)}
                             </h5>
-                            <div className="space-y-2 text-[10px] font-bold">
+                            <div className="space-y-2 text-[10px] font-mono">
                               <div>
                                 <label className="text-slate-500 uppercase tracking-wider block mb-1">Entrenador:</label>
                                 <input
@@ -2058,7 +2081,7 @@ export default function MatchesPage() {
                                   onChange={(e) =>
                                     setOverrideLocalStaff({ ...overrideLocalStaff, coach: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
                               <div>
@@ -2069,19 +2092,19 @@ export default function MatchesPage() {
                                   onChange={(e) =>
                                     setOverrideLocalStaff({ ...overrideLocalStaff, assistant: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
 
                               <div>
-                                <label className="text-slate-500 uppercase tracking-wider block mb-1">Preparador Físico:</label>
+                                <label className="text-slate-500 uppercase tracking-wider block mb-1">Preparador físico:</label>
                                 <input
                                   type="text"
                                   value={overrideLocalStaff.fitness_coach}
                                   onChange={(e) =>
                                     setOverrideLocalStaff({ ...overrideLocalStaff, fitness_coach: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
                               <div>
@@ -2092,18 +2115,18 @@ export default function MatchesPage() {
                                   onChange={(e) =>
                                     setOverrideLocalStaff({ ...overrideLocalStaff, physio: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
                             </div>
                           </div>
 
                           {/* Visitor Staff */}
-                          <div className="bg-slate-950/20 border border-white/5 p-4 rounded-2xl space-y-3">
-                            <h5 className="text-[10px] font-bold text-primary uppercase border-b border-white/5 pb-1">
-                              Staff Visitante ({displayTeamName(matchDetail.match.away_team)})
+                          <div className="bg-slate-950 border border-white/10 p-4 rounded-lg space-y-3">
+                            <h5 className="text-[10px] font-mono font-bold text-primary uppercase border-b border-white/10 pb-1.5 truncate">
+                              Visitante · {displayTeamName(matchDetail.match.away_team)}
                             </h5>
-                            <div className="space-y-2 text-[10px] font-bold">
+                            <div className="space-y-2 text-[10px] font-mono">
                               <div>
                                 <label className="text-slate-500 uppercase tracking-wider block mb-1">Entrenador:</label>
                                 <input
@@ -2112,7 +2135,7 @@ export default function MatchesPage() {
                                   onChange={(e) =>
                                     setOverrideVisitorStaff({ ...overrideVisitorStaff, coach: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
                               <div>
@@ -2123,19 +2146,19 @@ export default function MatchesPage() {
                                   onChange={(e) =>
                                     setOverrideVisitorStaff({ ...overrideVisitorStaff, assistant: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
 
                               <div>
-                                <label className="text-slate-500 uppercase tracking-wider block mb-1">Preparador Físico:</label>
+                                <label className="text-slate-500 uppercase tracking-wider block mb-1">Preparador físico:</label>
                                 <input
                                   type="text"
                                   value={overrideVisitorStaff.fitness_coach}
                                   onChange={(e) =>
                                     setOverrideVisitorStaff({ ...overrideVisitorStaff, fitness_coach: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
                               <div>
@@ -2146,7 +2169,7 @@ export default function MatchesPage() {
                                   onChange={(e) =>
                                     setOverrideVisitorStaff({ ...overrideVisitorStaff, physio: e.target.value })
                                   }
-                                  className="w-full bg-slate-900 border border-white/5 rounded-lg px-2.5 py-1.5 text-white text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                                  className="w-full bg-slate-900 border border-white/10 rounded-md px-2.5 py-1.5 text-white text-xs font-sans focus:outline-none focus:border-primary/50"
                                 />
                               </div>
                             </div>
@@ -2158,21 +2181,21 @@ export default function MatchesPage() {
                       <div className="space-y-4">
                         {/* Goal Scorer & Assistance Auditor */}
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                              Asignación de Asistencias y Autoría de Goles (Overrides)
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                              Autoría de goles y asistencias
                             </h4>
-                            <span className="text-[9px] text-indigo-400 font-bold bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
-                              Añade asistencias o corrige goleadores para actualizar la estadística de la plantilla
+                            <span className="text-[9px] font-mono text-slate-300 bg-white/5 px-2 py-0.5 rounded border border-white/10">
+                              Sincroniza estadísticas de plantilla
                             </span>
                           </div>
 
                           {matchDetail.events.filter((e: any) => ["goal", "penalty_goal"].includes(e.event_type)).length === 0 ? (
-                            <div className="text-[10px] text-slate-500 italic bg-slate-950/20 border border-white/5 p-4 rounded-xl text-center">
+                            <div className="text-xs text-slate-500 bg-slate-950 border border-white/10 p-4 rounded-lg text-center">
                               No hay goles registrados en este partido.
                             </div>
                           ) : (
-                            <div className="bg-slate-950/20 border border-white/5 p-4 rounded-xl space-y-3.5 max-h-[260px] overflow-y-auto">
+                            <div className="bg-slate-950 border border-white/10 p-3.5 rounded-lg space-y-3 max-h-[260px] overflow-y-auto">
                               {matchDetail.events
                                 .filter((e: any) => ["goal", "penalty_goal"].includes(e.event_type))
                                 .map((goal: any, gidx: number) => {
@@ -2185,33 +2208,33 @@ export default function MatchesPage() {
                                   const currentAssist = overrideAssists[goalKey] || "";
 
                                   return (
-                                    <div key={gidx} className="p-3 bg-white/3 border border-white/5 rounded-xl space-y-2">
+                                    <div key={gidx} className="p-3 bg-slate-900 border border-white/10 rounded-lg space-y-2">
                                       <div className="flex items-center justify-between gap-2 text-xs">
                                         <div className="flex items-center gap-2">
-                                          <span className="font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px]">
-                                            Min {goal.minute}&apos;
+                                          <span className="font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 text-[10px] tabular-nums">
+                                            {goal.minute}&apos;
                                           </span>
                                           <span className="text-slate-400 text-[10px] truncate max-w-[120px]">
                                             {displayTeamName(goal.team_name)}
                                           </span>
                                         </div>
-                                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-300">
+                                        <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-300">
                                           <span>{currentScorer}</span>
                                           {currentAssist ? (
-                                            <span className="text-primary font-mono font-bold bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
+                                            <span className="text-primary font-mono bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
                                               Asist: {currentAssist}
                                             </span>
                                           ) : (
-                                            <span className="text-slate-500 italic text-[9px]">(Sin Asistencia)</span>
+                                            <span className="text-slate-500 font-mono text-[9px]">(sin asist.)</span>
                                           )}
                                         </div>
                                       </div>
 
-                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-white/5">
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/5">
                                         {/* Scorer selection */}
                                         <div className="space-y-1">
-                                          <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
-                                            Autor del Gol:
+                                          <label className="text-[9px] font-mono text-slate-500 uppercase tracking-wider block">
+                                            Autor del gol:
                                           </label>
                                           <Select
                                             value={currentScorer}
@@ -2219,7 +2242,7 @@ export default function MatchesPage() {
                                               setOverrideGoalScorers({ ...overrideGoalScorers, [goalKey]: val ?? "" })
                                             }
                                           >
-                                            <SelectTrigger className="w-full text-xs h-8 bg-slate-900 border-white/10">
+                                            <SelectTrigger className="w-full text-xs h-8 bg-slate-950 border-white/10">
                                               <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -2234,7 +2257,7 @@ export default function MatchesPage() {
 
                                         {/* Assistance selection */}
                                         <div className="space-y-1">
-                                          <label className="text-[9px] font-bold text-indigo-400 uppercase tracking-wider block">
+                                          <label className="text-[9px] font-mono text-primary uppercase tracking-wider block">
                                             Asistencia dada por:
                                           </label>
                                           <Select
@@ -2243,11 +2266,11 @@ export default function MatchesPage() {
                                               setOverrideAssists({ ...overrideAssists, [goalKey]: val ?? "" })
                                             }
                                           >
-                                            <SelectTrigger className="w-full text-xs h-8 bg-slate-900 border-white/10">
+                                            <SelectTrigger className="w-full text-xs h-8 bg-slate-950 border-white/10">
                                               <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
-                                              <SelectItem value="">Sin Asistencia (Ninguno)</SelectItem>
+                                              <SelectItem value="">Sin asistencia (Ninguno)</SelectItem>
                                               {teammates.map((t: any) => (
                                                 <SelectItem key={t.player_name} value={t.player_name}>
                                                   {t.player_name}
@@ -2266,15 +2289,15 @@ export default function MatchesPage() {
 
                         {/* Card classification auditor */}
                         <div className="space-y-2">
-                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                            Clasificación de Motivo de Tarjetas (Overrides)
+                          <h4 className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                            Clasificación de motivo de tarjetas
                           </h4>
                           {matchDetail.events.filter((e: any) => e.event_type.includes("card")).length === 0 ? (
-                            <div className="text-[10px] text-slate-500 italic bg-slate-950/20 border border-white/5 p-4 rounded-xl text-center">
-                              No hay tarjetas amonestadas en este partido.
+                            <div className="text-xs text-slate-500 bg-slate-950 border border-white/10 p-4 rounded-lg text-center">
+                              No hay tarjetas registradas en este partido.
                             </div>
                           ) : (
-                            <div className="bg-slate-950/20 border border-white/5 p-4 rounded-xl space-y-3 max-h-[180px] overflow-y-auto">
+                            <div className="bg-slate-950 border border-white/10 p-3.5 rounded-lg space-y-3 max-h-[180px] overflow-y-auto">
                               {matchDetail.events
                                 .filter((e: any) => e.event_type.includes("card"))
                                 .map((card: any, cidx: number) => {
@@ -2285,7 +2308,7 @@ export default function MatchesPage() {
                                       <div className="truncate max-w-[180px]">
                                         <div className="flex items-center gap-1.5">
                                           <span
-                                            className="w-2 h-3 rounded-xs inline-block"
+                                            className="w-2 h-3 rounded-[2px] inline-block shrink-0"
                                             style={{
                                               backgroundColor:
                                                 card.event_type === "yellow_card"
@@ -2295,10 +2318,10 @@ export default function MatchesPage() {
                                                   : "#f97316",
                                             }}
                                           />
-                                          <span className="font-extrabold text-white">{card.player_name}</span>
+                                          <span className="font-medium text-white truncate">{card.player_name}</span>
                                         </div>
-                                        <span className="text-[9px] text-slate-500 block pl-3.5">
-                                          {isSameClubName(card.team_name, matchDetail.match.home_team) ? "Local" : "Visitante"} • {card.minute}'
+                                        <span className="text-[10px] font-mono text-slate-500 block pl-3.5 tabular-nums">
+                                          {isSameClubName(card.team_name, matchDetail.match.home_team) ? "Local" : "Visitante"} · {card.minute}&apos;
                                         </span>
                                       </div>
                                       <Select
@@ -2309,10 +2332,10 @@ export default function MatchesPage() {
                                           <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                          <SelectItem value="">Auto-detectado (o por defecto)</SelectItem>
-                                          <SelectItem value="lance">Lance de Juego / Táctica</SelectItem>
-                                          <SelectItem value="protesta">Protesta al Árbitro</SelectItem>
-                                          <SelectItem value="violencia">Violencia sin Lance</SelectItem>
+                                          <SelectItem value="">Auto-detectado (por defecto)</SelectItem>
+                                          <SelectItem value="lance">Lance de juego / Táctica</SelectItem>
+                                          <SelectItem value="protesta">Protesta al árbitro</SelectItem>
+                                          <SelectItem value="violencia">Violencia sin lance</SelectItem>
                                         </SelectContent>
                                       </Select>
                                     </div>
@@ -2324,16 +2347,18 @@ export default function MatchesPage() {
 
                         {/* Player manual positions editor */}
                         <div className="space-y-2">
-                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                            Ajuste de Posición Manual de Jugadores
+                          <h4 className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                            Ajuste manual de posición de jugadores
                           </h4>
-                          <div className="bg-slate-950/20 border border-white/5 p-4 rounded-xl space-y-3 max-h-[220px] overflow-y-auto">
+                          <div className="bg-slate-950 border border-white/10 p-3.5 rounded-lg space-y-2.5 max-h-[220px] overflow-y-auto">
                             {matchDetail.lineups.map((player: any, pidx: number) => (
                               <div key={pidx} className="flex justify-between items-center text-xs gap-4">
-                                <span className="font-extrabold text-white truncate max-w-[180px]">
-                                  {player.shirt_number ? `${player.shirt_number}. ` : ""}
+                                <span className="font-medium text-white truncate max-w-[180px]">
+                                  <span className="font-mono text-slate-500 mr-1 tabular-nums">
+                                    {player.shirt_number ? `${player.shirt_number}.` : ""}
+                                  </span>
                                   {player.player_name}
-                                  <span className="text-[9px] text-slate-500 block font-normal">
+                                  <span className="text-[10px] text-slate-500 block font-normal">
                                     {displayTeamName(player.team_name)}
                                   </span>
                                 </span>
