@@ -25,6 +25,8 @@ export interface SyncTeamCalendarParams {
   seasonId: string | null;
   seasonName: string;
   createdBy: string | null;
+  competitionFilter?: string[];
+  excludeYouthCompetitions?: boolean;
 }
 
 export interface SyncTeamCalendarResult {
@@ -44,7 +46,7 @@ export async function syncTeamCalendarFromFederation(
   supabaseClient: SupabaseClient,
   params: SyncTeamCalendarParams
 ): Promise<SyncTeamCalendarResult> {
-  const { organizationId, organizationName, teamId, seasonId, seasonName, createdBy } = params;
+  const { organizationId, organizationName, teamId, seasonId, seasonName, createdBy, competitionFilter, excludeYouthCompetitions } = params;
 
   const coreName = normalizeClubCoreName(organizationName);
   const pattern = toAccentTolerantPattern(coreName);
@@ -71,11 +73,19 @@ export async function syncTeamCalendarFromFederation(
     throw new Error(`Error leyendo stat_matches: ${fedErr.message}`);
   }
 
-  const fedMatches = (rawFedMatches || []).filter(
-    (m: any) =>
+  const fedMatches = (rawFedMatches || []).filter((m: any) => {
+    const comp = String(m.competition || "");
+    if (competitionFilter && competitionFilter.length > 0 && !competitionFilter.includes(comp)) {
+      return false;
+    }
+    if (excludeYouthCompetitions && /juvenil|cadete|infantil|alev[ií]n|benjam[ií]n|divisi[oó]n de honor/i.test(comp)) {
+      return false;
+    }
+    return (
       isSameClubName(m.home_team, organizationName) ||
       isSameClubName(m.away_team, organizationName)
-  );
+    );
+  });
 
   if (fedMatches.length === 0) {
     return { created: 0, updated: 0, totalMatched: 0, matchesSynced: 0 };
@@ -360,6 +370,7 @@ export async function syncAllActiveTeamsCalendar(seasonFilter?: string): Promise
         seasonId: seasonRel.id || t.season_id || null,
         seasonName: seasonRel.name,
         createdBy,
+        excludeYouthCompetitions: true,
       });
 
       if (res.totalMatched > 0) {
