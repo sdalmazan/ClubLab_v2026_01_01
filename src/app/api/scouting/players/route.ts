@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
-import { expandClubNameVariants, isPlayedMatch, isSameClubName } from "@/lib/scouting/teamUtils";
+import { expandClubNameVariants, isPlayedMatch, isSameClubName, isYouthCompetition } from "@/lib/scouting/teamUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -197,6 +197,7 @@ export async function GET(request: Request) {
       if (chunkMatches) {
         for (const m of chunkMatches) {
           if (!isPlayedMatch(m)) continue;
+          if (!competition && isQueryingOwnTeam && isYouthCompetition(m.competition)) continue;
           matchesMap.set(m.id, m);
         }
       }
@@ -234,7 +235,7 @@ export async function GET(request: Request) {
       const shirtNumber = lineup?.shirt_number ?? null;
       const explicitPosition = lineup?.position || row.position || null;
 
-      const key = `${row.player_name}|${row.team_name}|${row.season}`;
+      const key = `${row.player_name}|${row.team_name}|${row.season}|${match.competition}`;
       
       if (!playerStats[key]) {
         playerStats[key] = {

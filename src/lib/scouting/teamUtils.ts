@@ -78,3 +78,51 @@ export function expandClubNameVariants(teamName: string): string[] {
   }
   return Array.from(variants);
 }
+
+const YOUTH_COMPETITION_REGEX =
+  /juvenil|cadete|infantil|alev[ií]n|benjam[ií]n|divisi[oó]n de honor/i;
+
+export function isYouthCompetition(competition: string | null | undefined): boolean {
+  if (!competition) return false;
+  return YOUTH_COMPETITION_REGEX.test(competition);
+}
+
+function getCompetitionPriority(competition: string): number {
+  const c = competition.toLowerCase();
+  if (c.includes("primera federación") || c.includes("primera federacion")) return 100;
+  if (c.includes("segunda federación") || c.includes("segunda federacion")) return 90;
+  if (c.includes("tercera federación") || c.includes("tercera federacion")) return 80;
+  if (c.includes("regional aficionados")) return 70;
+  if (!isYouthCompetition(competition)) return 50;
+  return 10;
+}
+
+/**
+ * Picks the primary senior competition for a club given its matched fixtures.
+ * Prevents youth teams sharing the exact same club name (e.g. S.D. Almazán Juvenil Regional)
+ * from polluting first-team stats, standings, or reports.
+ */
+export function pickPrimarySeniorCompetition(
+  matches: Array<{ competition?: string | null }>,
+  fallback = "Tercera Federación - Grupo 8"
+): string {
+  const counts = new Map<string, number>();
+  for (const m of matches) {
+    const comp = String(m.competition || "").trim();
+    if (!comp) continue;
+    counts.set(comp, (counts.get(comp) || 0) + 1);
+  }
+  if (counts.size === 0) return fallback;
+
+  const entries = Array.from(counts.entries());
+  const seniorEntries = entries.filter(([comp]) => !isYouthCompetition(comp));
+  const pool = seniorEntries.length > 0 ? seniorEntries : entries;
+
+  pool.sort((a, b) => {
+    const prioDiff = getCompetitionPriority(b[0]) - getCompetitionPriority(a[0]);
+    if (prioDiff !== 0) return prioDiff;
+    return b[1] - a[1];
+  });
+
+  return pool[0][0];
+}

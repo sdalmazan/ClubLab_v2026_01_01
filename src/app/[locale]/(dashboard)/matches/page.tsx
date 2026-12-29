@@ -249,6 +249,8 @@ export default function MatchesPage() {
     loadMatches();
   }, [season]);
 
+  const DEFAULT_COMPETITION = "Tercera Federación - Grupo 8";
+
   // Fetch rival analysis metrics
   const fetchRivalAnalysis = async () => {
     if (!selectedRival) return;
@@ -257,7 +259,7 @@ export default function MatchesPage() {
       const res = await fetch(
         `/api/scouting/rival-analysis?rivalName=${encodeURIComponent(
           selectedRival
-        )}&season=${encodeURIComponent(season)}`
+        )}&season=${encodeURIComponent(season)}&competition=${encodeURIComponent(DEFAULT_COMPETITION)}`
       );
       if (res.ok) {
         const data = await res.json();
@@ -325,7 +327,7 @@ export default function MatchesPage() {
     try {
       setOwnTeamAnalysisLoading(true);
       const res = await fetch(
-        `/api/scouting/rival-analysis?rivalName=${encodeURIComponent(clubName)}&season=${encodeURIComponent(season)}`
+        `/api/scouting/rival-analysis?rivalName=${encodeURIComponent(clubName)}&season=${encodeURIComponent(season)}&competition=${encodeURIComponent(DEFAULT_COMPETITION)}`
       );
       if (res.ok) {
         const data = await res.json();
@@ -421,7 +423,9 @@ export default function MatchesPage() {
   const fetchSquadStats = async () => {
     try {
       setSquadStatsLoading(true);
-      const res = await fetch(`/api/scouting/squad-stats?season=${encodeURIComponent(season)}`);
+      const res = await fetch(
+        `/api/scouting/squad-stats?season=${encodeURIComponent(season)}&competition=${encodeURIComponent(DEFAULT_COMPETITION)}`
+      );
       if (res.ok) {
         const data = await res.json();
         setSquadStats(data || []);
@@ -890,7 +894,7 @@ export default function MatchesPage() {
 
       {/* TEAM PERFORMANCE PANEL */}
       {activeTab === "performance" && (
-        <TeamPerformancePanel season={season} onSelectSeason={(s) => setSeason(s)} />
+        <TeamPerformancePanel season={season} competition={DEFAULT_COMPETITION} onSelectSeason={(s) => setSeason(s)} />
       )}
 
       {/* CLIPS EXPLORER PANEL */}

@@ -4,7 +4,9 @@ import { statsAdmin } from "@/lib/supabase/stats-admin";
 import {
   isPlayedMatch,
   isSameClubName,
+  isYouthCompetition,
   normalizeClubCoreName,
+  pickPrimarySeniorCompetition,
   toAccentTolerantPattern,
 } from "@/lib/scouting/teamUtils";
 
@@ -128,29 +130,37 @@ export async function GET(request: Request) {
       (m: any) => isSameClubName(m.home_team, clubName) || isSameClubName(m.away_team, clubName)
     );
 
-    // Find latest season with played matches for fallback CTA
+    // Find latest season with played SENIOR matches for fallback CTA
     let latestSeasonWithData: string | null = null;
     const { data: recentPlayed } = await statsAdmin
       .from("stat_matches")
-      .select("season")
+      .select("season, competition")
       .or(`home_team.ilike.%${pattern}%,away_team.ilike.%${pattern}%`)
       .gte("home_score", 0)
       .gte("away_score", 0)
       .order("season", { ascending: false })
-      .limit(50);
+      .limit(100);
 
-    if (recentPlayed && recentPlayed.length > 0) {
+    const recentSeniorPlayed = (recentPlayed || []).filter(
+      (r: any) => !isYouthCompetition(r.competition)
+    );
+    if (recentSeniorPlayed.length > 0) {
       latestSeasonWithData =
         Array.from(
-          new Set<string>(recentPlayed.map((r: any) => String(r.season)).filter(Boolean))
+          new Set<string>(recentSeniorPlayed.map((r: any) => String(r.season)).filter(Boolean))
         ).sort((a, b) => b.localeCompare(a))[0] || null;
     }
 
     const activeCompetition =
-      requestedComp || clubMatches[0]?.competition || "Tercera Federación - Grupo 8";
+      requestedComp || pickPrimarySeniorCompetition(clubMatches);
 
-    const playedMatches = clubMatches.filter((m: any) => isPlayedMatch(m));
-    const remaining = clubMatches.length - playedMatches.length;
+    // Strictly isolate matches to activeCompetition so youth fixtures sharing club name never mix in
+    const scopedClubMatches = clubMatches.filter(
+      (m: any) => String(m.competition || "").trim() === activeCompetition
+    );
+
+    const playedMatches = scopedClubMatches.filter((m: any) => isPlayedMatch(m));
+    const remaining = scopedClubMatches.length - playedMatches.length;
 
     if (playedMatches.length === 0) {
       return NextResponse.json({

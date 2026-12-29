@@ -375,21 +375,24 @@ export async function getScoutingOpportunitiesAction(organizationId: string, sea
     
     let league = "Tercera Federación - Grupo 8"; // default fallback
     
-    // Scan match rows in stats DB for this season to identify our league
+    // Scan match rows in stats DB for this season to identify our primary senior league
     if (cleanOrg) {
+      const { isYouthCompetition, pickPrimarySeniorCompetition } = await import("@/lib/scouting/teamUtils");
       const { data: matchedRows } = await statsAdmin
         .from("stat_matches")
         .select("competition, home_team, away_team")
         .eq("season", season)
-        .limit(100);
+        .limit(500);
 
-      for (const m of matchedRows || []) {
-        const hClean = m.home_team.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        const aClean = m.away_team.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        if (hClean.includes(cleanOrg) || aClean.includes(cleanOrg)) {
-          league = m.competition;
-          break;
-        }
+      const orgMatches = (matchedRows || []).filter((m: any) => {
+        if (isYouthCompetition(m.competition)) return false;
+        const hClean = String(m.home_team || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const aClean = String(m.away_team || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        return hClean.includes(cleanOrg) || aClean.includes(cleanOrg);
+      });
+
+      if (orgMatches.length > 0) {
+        league = pickPrimarySeniorCompetition(orgMatches, league);
       }
     }
 

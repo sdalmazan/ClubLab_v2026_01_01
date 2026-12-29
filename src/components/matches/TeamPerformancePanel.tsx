@@ -70,10 +70,11 @@ interface TeamPerformanceData {
 
 interface TeamPerformancePanelProps {
   season: string;
+  competition?: string;
   onSelectSeason?: (season: string) => void;
 }
 
-export function TeamPerformancePanel({ season, onSelectSeason }: TeamPerformancePanelProps) {
+export function TeamPerformancePanel({ season, competition, onSelectSeason }: TeamPerformancePanelProps) {
   const [data, setData] = useState<TeamPerformanceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -84,8 +85,9 @@ export function TeamPerformancePanel({ season, onSelectSeason }: TeamPerformance
       setLoading(true);
       setError(null);
       try {
+        const compParam = competition ? `&competition=${encodeURIComponent(competition)}` : "";
         const res = await fetch(
-          `/api/scouting/team-performance?season=${encodeURIComponent(season)}`
+          `/api/scouting/team-performance?season=${encodeURIComponent(season)}${compParam}`
         );
         if (!res.ok) {
           const j = await res.json().catch(() => ({}));
@@ -103,7 +105,7 @@ export function TeamPerformancePanel({ season, onSelectSeason }: TeamPerformance
     return () => {
       cancelled = true;
     };
-  }, [season]);
+  }, [season, competition]);
 
   if (loading) {
     return (

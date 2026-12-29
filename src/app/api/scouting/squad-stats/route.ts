@@ -6,6 +6,7 @@ import {
   isPlayedMatch,
   isSameClubName,
   normalizeClubCoreName,
+  pickPrimarySeniorCompetition,
   toAccentTolerantPattern,
 } from "@/lib/scouting/teamUtils";
 
@@ -43,6 +44,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const season = searchParams.get("season")?.trim() || "";
     const targetTeam = searchParams.get("team")?.trim() || orgName;
+    const competition = searchParams.get("competition")?.trim() || "";
 
     if (!targetTeam) {
       return NextResponse.json([]);
@@ -54,15 +56,18 @@ export async function GET(request: Request) {
       ? Array.from(new Set([season, season.replace("-", "/"), season.replace("/", "-")]))
       : [];
 
-    // 3. Fetch team matches using real column names (home_score, away_score, matchday)
+    // 3. Fetch team matches using real column names (home_score, away_score, matchday, competition)
     let matchesQuery = statsAdmin
       .from("stat_matches")
-      .select("id, season, match_date, home_team, away_team, home_score, away_score, matchday")
+      .select("id, season, competition, match_date, home_team, away_team, home_score, away_score, matchday")
       .or(`home_team.ilike.%${pattern}%,away_team.ilike.%${pattern}%`)
       .order("match_date", { ascending: true });
 
     if (expandedSeasons.length > 0) {
       matchesQuery = matchesQuery.in("season", expandedSeasons);
+    }
+    if (competition) {
+      matchesQuery = matchesQuery.eq("competition", competition);
     }
 
     const { data: rawMatches, error: matchesErr } = await matchesQuery;
@@ -70,10 +75,17 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: matchesErr.message }, { status: 500 });
     }
 
-    const matches = (rawMatches || []).filter(
+    const matchedClubMatches = (rawMatches || []).filter(
       (m: any) =>
         isPlayedMatch(m) &&
         (isSameClubName(m.home_team, targetTeam) || isSameClubName(m.away_team, targetTeam))
+    );
+
+    const activeCompetition =
+      competition || pickPrimarySeniorCompetition(matchedClubMatches);
+
+    const matches = matchedClubMatches.filter(
+      (m: any) => String(m.competition || "").trim() === activeCompetition
     );
 
     if (matches.length === 0) {

@@ -7,6 +7,7 @@ import {
   isPlayedMatch,
   isSameClubName,
   normalizeClubCoreName,
+  pickPrimarySeniorCompetition,
   toAccentTolerantPattern,
 } from "@/lib/scouting/teamUtils";
 
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const rivalName = searchParams.get("rivalName")?.trim() || "";
     const season = searchParams.get("season")?.trim() || "";
+    const competition = searchParams.get("competition")?.trim() || "";
 
     if (!rivalName) {
       return NextResponse.json(
@@ -75,6 +77,9 @@ export async function GET(request: Request) {
       if (expandedSeasons.length > 0) {
         query = query.in("season", expandedSeasons);
       }
+      if (competition) {
+        query = query.eq("competition", competition);
+      }
 
       const { data, error: matchesErr } = await query;
       if (matchesErr) {
@@ -90,10 +95,18 @@ export async function GET(request: Request) {
       }
     }
 
-    const rivalMatches = fetchedMatches.filter(
+    const matchedRivalMatches = fetchedMatches.filter(
       (m: any) =>
         isPlayedMatch(m) &&
         (isSameClubName(m.home_team, rivalName) || isSameClubName(m.away_team, rivalName))
+    );
+
+    const activeCompetition =
+      competition || pickPrimarySeniorCompetition(matchedRivalMatches);
+
+    // Strictly isolate to a single competition so youth teams never mix into senior scouting reports
+    const rivalMatches = matchedRivalMatches.filter(
+      (m: any) => String(m.competition || "").trim() === activeCompetition
     );
 
     if (rivalMatches.length === 0) {

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     // Query Statistics_DB for match records
     const { data: stats, error } = await statsAdmin
       .from("stat_player_match_influence")
-      .select("player_name, team_name, season, minutes_on, goals_for_while_on, goals_against_while_on, goals_scored, penalties_scored, is_starter, yellow_cards, red_cards, match_date")
+      .select("match_id, player_name, team_name, season, minutes_on, goals_for_while_on, goals_against_while_on, goals_scored, penalties_scored, is_starter, yellow_cards, red_cards, match_date")
       .ilike("player_name", name)
       .order("match_date", { ascending: false });
 
@@ -32,15 +32,31 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    // Group by season + team
+    // Look up competition for each match so senior & youth seasons stay separate
+    const matchIds = Array.from(new Set((stats || []).map((r: any) => r.match_id).filter(Boolean)));
+    const compByMatchId = new Map<string, string>();
+    for (let i = 0; i < matchIds.length; i += 100) {
+      const chunk = matchIds.slice(i, i + 100);
+      const { data: matchRows } = await statsAdmin
+        .from("stat_matches")
+        .select("id, competition")
+        .in("id", chunk);
+      for (const m of matchRows || []) {
+        if (m.id && m.competition) compByMatchId.set(m.id, m.competition);
+      }
+    }
+
+    // Group by season + team + competition
     const historyMap: Record<string, any> = {};
 
     for (const row of stats || []) {
-      const key = `${row.season}|${row.team_name}`;
+      const comp = compByMatchId.get(row.match_id) || "Liga";
+      const key = `${row.season}|${row.team_name}|${comp}`;
       if (!historyMap[key]) {
         historyMap[key] = {
           season: row.season,
           team_name: row.team_name,
+          competition: comp,
           matches_played: 0,
           starts: 0,
           minutes_on: 0,
