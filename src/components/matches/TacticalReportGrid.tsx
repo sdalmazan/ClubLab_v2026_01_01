@@ -1,26 +1,90 @@
 "use client";
 
-import { useState } from "react";
-import { Users, UserCheck, Gauge, ShieldAlert } from "lucide-react";
+import { useState, useMemo } from "react";
+import { Users, UserCheck, Gauge, ShieldAlert, TrendingUp, Shield, Trophy, Zap } from "lucide-react";
 
 interface TacticalReportGridProps {
   analysis: any;
   title?: string;
+  defaultTab?: "impact" | "squad" | "coach" | "dynamics" | "discipline";
 }
 
-export function TacticalReportGrid({ analysis, title }: TacticalReportGridProps) {
-  const [subTab, setSubTab] = useState<"squad" | "coach" | "dynamics" | "discipline">("squad");
+type ImpactSort = "net" | "offensive" | "defensive" | "result" | "revulsive";
+
+export function TacticalReportGrid({
+  analysis,
+  title,
+  defaultTab = "impact",
+}: TacticalReportGridProps) {
+  const [subTab, setSubTab] = useState<"impact" | "squad" | "coach" | "dynamics" | "discipline">(
+    defaultTab
+  );
+  const [impactSort, setImpactSort] = useState<ImpactSort>("net");
+
+  const sortedImpactPlayers = useMemo(() => {
+    const list: any[] = analysis?.playerImpact?.players || [];
+    if (impactSort === "revulsive") {
+      return [...list]
+        .filter((p) => p.subAppearances > 0)
+        .sort(
+          (a, b) =>
+            b.subNetDiff * 2 + b.subGoals * 3 + b.subPointsSwing -
+              (a.subNetDiff * 2 + a.subGoals * 3 + a.subPointsSwing) ||
+            b.subMinutes - a.subMinutes
+        );
+    }
+    if (impactSort === "offensive") {
+      return [...list].sort(
+        (a, b) =>
+          (b.offensiveDelta ?? -999) - (a.offensiveDelta ?? -999) ||
+          b.gfPer90On - a.gfPer90On ||
+          b.goals - a.goals
+      );
+    }
+    if (impactSort === "defensive") {
+      return [...list].sort(
+        (a, b) =>
+          (b.defensiveDelta ?? -999) - (a.defensiveDelta ?? -999) ||
+          a.gaPer90On - b.gaPer90On
+      );
+    }
+    if (impactSort === "result") {
+      return [...list].sort(
+        (a, b) =>
+          (b.ppgDelta ?? -999) - (a.ppgDelta ?? -999) ||
+          b.starterRecord.ppg - a.starterRecord.ppg
+      );
+    }
+    return [...list].sort(
+      (a, b) =>
+        (b.netDelta ?? -999) - (a.netDelta ?? -999) ||
+        b.netDiffOn - a.netDiffOn ||
+        b.minutesOn - a.minutesOn
+    );
+  }, [analysis?.playerImpact?.players, impactSort]);
 
   if (!analysis || !analysis.squad) {
     return null;
   }
 
   const tabs = [
+    { id: "impact" as const, label: "Impacto Jugadores", icon: TrendingUp },
     { id: "squad" as const, label: "Plantilla y Rotaciones", icon: Users },
     { id: "coach" as const, label: "Banquillo", icon: UserCheck },
     { id: "dynamics" as const, label: "Dinámicas y Tramos", icon: Gauge },
     { id: "discipline" as const, label: "Disciplina y Ataque", icon: ShieldAlert },
   ];
+
+  const impact = analysis.playerImpact;
+  const spotlights = impact?.spotlights;
+  const fmtSigned = (v: number | null | undefined, decimals = 2) => {
+    if (v === null || v === undefined || Number.isNaN(v)) return "—";
+    return `${v > 0 ? "+" : ""}${v.toFixed(decimals)}`;
+  };
+  const fmtDeltaClass = (v: number | null | undefined) => {
+    if (v === null || v === undefined || v === 0) return "text-slate-500";
+    return v > 0 ? "text-emerald-400" : "text-rose-400";
+  };
 
   return (
     <div className="space-y-4">
@@ -54,6 +118,270 @@ export function TacticalReportGrid({ analysis, title }: TacticalReportGridProps)
       </div>
 
       <div className="bg-slate-900 border border-white/10 rounded-xl p-5">
+        {subTab === "impact" && (
+          <div className="space-y-5">
+            {!impact || !impact.players || impact.players.length === 0 ? (
+              <div className="text-center py-10 text-xs text-slate-500">
+                No hay datos suficientes de minutos e influencia por jugador para esta selección.
+              </div>
+            ) : (
+              <>
+                {/* 4 Editorial Spotlight Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {/* Offensive Catalyst */}
+                  <div className="bg-slate-950 border border-white/10 rounded-lg p-3.5 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                      <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Catalizador ofensivo</span>
+                    </div>
+                    {spotlights?.offensiveCatalyst ? (
+                      <>
+                        <div className="text-xs font-semibold text-white truncate" title={spotlights.offensiveCatalyst.name}>
+                          {spotlights.offensiveCatalyst.name}
+                        </div>
+                        <div className={`text-lg font-mono font-bold tabular-nums ${fmtDeltaClass(spotlights.offensiveCatalyst.offensiveDelta)}`}>
+                          {fmtSigned(spotlights.offensiveCatalyst.offensiveDelta)} <span className="text-[10px] font-normal text-slate-400">GF/90</span>
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                          {spotlights.offensiveCatalyst.gfPer90On.toFixed(2)} con él · {spotlights.offensiveCatalyst.gfPer90Off?.toFixed(2) ?? "—"} sin él
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-xs text-slate-500 pt-1">Muestra insuficiente</div>
+                    )}
+                  </div>
+
+                  {/* Defensive Anchor */}
+                  <div className="bg-slate-950 border border-white/10 rounded-lg p-3.5 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                      <Shield className="h-3.5 w-3.5 text-sky-400" />
+                      <span>Ancla defensiva</span>
+                    </div>
+                    {spotlights?.defensiveAnchor ? (
+                      <>
+                        <div className="text-xs font-semibold text-white truncate" title={spotlights.defensiveAnchor.name}>
+                          {spotlights.defensiveAnchor.name}
+                        </div>
+                        <div className={`text-lg font-mono font-bold tabular-nums ${fmtDeltaClass(spotlights.defensiveAnchor.defensiveDelta)}`}>
+                          {spotlights.defensiveAnchor.defensiveDelta !== null
+                            ? `${spotlights.defensiveAnchor.defensiveDelta > 0 ? "-" : "+"}${Math.abs(spotlights.defensiveAnchor.defensiveDelta).toFixed(2)}`
+                            : "—"}{" "}
+                          <span className="text-[10px] font-normal text-slate-400">GC/90</span>
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                          {spotlights.defensiveAnchor.gaPer90On.toFixed(2)} con él · {spotlights.defensiveAnchor.gaPer90Off?.toFixed(2) ?? "—"} sin él
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-xs text-slate-500 pt-1">Muestra insuficiente</div>
+                    )}
+                  </div>
+
+                  {/* Result Driver */}
+                  <div className="bg-slate-950 border border-white/10 rounded-lg p-3.5 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                      <Trophy className="h-3.5 w-3.5 text-primary" />
+                      <span>Factor resultado</span>
+                    </div>
+                    {spotlights?.resultDriver ? (
+                      <>
+                        <div className="text-xs font-semibold text-white truncate" title={spotlights.resultDriver.name}>
+                          {spotlights.resultDriver.name}
+                        </div>
+                        <div className={`text-lg font-mono font-bold tabular-nums ${fmtDeltaClass(spotlights.resultDriver.ppgDelta)}`}>
+                          {fmtSigned(spotlights.resultDriver.ppgDelta)} <span className="text-[10px] font-normal text-slate-400">pts/p</span>
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                          Tit. {spotlights.resultDriver.starterRecord.ppg.toFixed(2)} ({spotlights.resultDriver.starterRecord.w}-{spotlights.resultDriver.starterRecord.d}-{spotlights.resultDriver.starterRecord.l}) · Sin {spotlights.resultDriver.nonStarterRecord?.ppg.toFixed(2) ?? "—"}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-xs text-slate-500 pt-1">Muestra insuficiente</div>
+                    )}
+                  </div>
+
+                  {/* Best Revulsive */}
+                  <div className="bg-slate-950 border border-white/10 rounded-lg p-3.5 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                      <Zap className="h-3.5 w-3.5 text-amber-400" />
+                      <span>Mejor revulsivo</span>
+                    </div>
+                    {spotlights?.bestRevulsive ? (
+                      <>
+                        <div className="text-xs font-semibold text-white truncate" title={spotlights.bestRevulsive.name}>
+                          {spotlights.bestRevulsive.name}
+                        </div>
+                        <div className={`text-lg font-mono font-bold tabular-nums ${spotlights.bestRevulsive.subNetDiff > 0 ? "text-emerald-400" : spotlights.bestRevulsive.subNetDiff < 0 ? "text-rose-400" : "text-white"}`}>
+                          {spotlights.bestRevulsive.subNetDiff > 0 ? `+${spotlights.bestRevulsive.subNetDiff}` : spotlights.bestRevulsive.subNetDiff}{" "}
+                          <span className="text-[10px] font-normal text-slate-400">bal. supl.</span>
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                          {spotlights.bestRevulsive.subAppearances} ent. ({spotlights.bestRevulsive.subMinutes}&apos;) · {spotlights.bestRevulsive.subGoals} g · {spotlights.bestRevulsive.subPointsSwing > 0 ? `+${spotlights.bestRevulsive.subPointsSwing}` : spotlights.bestRevulsive.subPointsSwing} pts
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-xs text-slate-500 pt-1">Sin revulsivo claro</div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sort Pill Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap gap-1 p-0.5 bg-slate-950 rounded-md border border-white/10">
+                    {[
+                      { id: "net" as const, label: "Impacto neto" },
+                      { id: "offensive" as const, label: "Ofensivo" },
+                      { id: "defensive" as const, label: "Defensivo" },
+                      { id: "result" as const, label: "Resultado (Pts)" },
+                      { id: "revulsive" as const, label: "Revulsivos" },
+                    ].map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setImpactSort(s.id)}
+                        className={`px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider rounded cursor-pointer transition-colors ${
+                          impactSort === s.id
+                            ? "bg-primary text-primary-foreground"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    Umbral ON/OFF: ≥{impact.minSampleMinutes}&apos; con y sin el jugador
+                  </span>
+                </div>
+
+                {/* Interactive Impact Matrix */}
+                <div className="overflow-x-auto border border-white/10 rounded-lg bg-slate-950">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 text-[9px] font-mono uppercase tracking-wider text-slate-500">
+                        <th className="py-2.5 px-3">Jugador</th>
+                        <th className="py-2.5 px-2 text-center">PJ (Tit.)</th>
+                        <th className="py-2.5 px-2 text-center">Min</th>
+                        {impactSort === "revulsive" ? (
+                          <>
+                            <th className="py-2.5 px-2 text-center">Entradas</th>
+                            <th className="py-2.5 px-2 text-center">Min supl.</th>
+                            <th className="py-2.5 px-2 text-center">Goles supl.</th>
+                            <th className="py-2.5 px-2 text-center">Dif. +/-</th>
+                            <th className="py-2.5 px-2 text-center">Swing pts</th>
+                          </>
+                        ) : (
+                          <>
+                            <th className="py-2.5 px-2 text-center">GF/90 (Con/Sin)</th>
+                            <th className="py-2.5 px-2 text-center">GC/90 (Con/Sin)</th>
+                            <th className="py-2.5 px-2 text-center">Neto +/-</th>
+                            <th className="py-2.5 px-2 text-center">Pts/P (Tit./Sin)</th>
+                            <th className="py-2.5 px-2 text-center">G (Dec.)</th>
+                          </>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {sortedImpactPlayers.map((p: any) => (
+                        <tr key={p.name} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="py-2 px-3 font-medium text-white truncate max-w-[180px]" title={p.name}>
+                            {p.name}
+                          </td>
+                          <td className="py-2 px-2 text-center font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                            {p.matchesPlayed} ({p.starts})
+                          </td>
+                          <td className="py-2 px-2 text-center font-mono text-slate-400 tabular-nums">
+                            {p.minutesOn}&apos;
+                          </td>
+                          {impactSort === "revulsive" ? (
+                            <>
+                              <td className="py-2 px-2 text-center font-mono text-slate-300 tabular-nums">
+                                {p.subAppearances}
+                              </td>
+                              <td className="py-2 px-2 text-center font-mono text-slate-400 tabular-nums">
+                                {p.subMinutes}&apos;
+                              </td>
+                              <td className="py-2 px-2 text-center font-mono text-white tabular-nums">
+                                {p.subGoals}
+                              </td>
+                              <td className={`py-2 px-2 text-center font-mono font-bold tabular-nums ${fmtDeltaClass(p.subNetDiff)}`}>
+                                {p.subNetDiff > 0 ? `+${p.subNetDiff}` : p.subNetDiff}
+                              </td>
+                              <td className={`py-2 px-2 text-center font-mono font-bold tabular-nums ${fmtDeltaClass(p.subPointsSwing)}`}>
+                                {p.subPointsSwing > 0 ? `+${p.subPointsSwing}` : p.subPointsSwing}
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
+                                <span className="text-slate-200">{p.gfPer90On.toFixed(2)}</span>
+                                <span className="text-slate-600 mx-1">/</span>
+                                <span className="text-slate-400">
+                                  {p.gfPer90Off !== null ? p.gfPer90Off.toFixed(2) : "—"}
+                                </span>
+                                {p.offensiveDelta !== null && (
+                                  <span className={`ml-1 text-[10px] font-bold ${fmtDeltaClass(p.offensiveDelta)}`}>
+                                    ({fmtSigned(p.offensiveDelta)})
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
+                                <span className="text-slate-200">{p.gaPer90On.toFixed(2)}</span>
+                                <span className="text-slate-600 mx-1">/</span>
+                                <span className="text-slate-400">
+                                  {p.gaPer90Off !== null ? p.gaPer90Off.toFixed(2) : "—"}
+                                </span>
+                                {p.defensiveDelta !== null && (
+                                  <span className={`ml-1 text-[10px] font-bold ${fmtDeltaClass(p.defensiveDelta)}`}>
+                                    ({p.defensiveDelta > 0 ? `-${p.defensiveDelta.toFixed(2)}` : `+${Math.abs(p.defensiveDelta).toFixed(2)}`})
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
+                                <span className={`font-bold ${fmtDeltaClass(p.netDiffOn)}`}>
+                                  {p.netDiffOn > 0 ? `+${p.netDiffOn}` : p.netDiffOn}
+                                </span>
+                                {p.netDelta !== null && (
+                                  <span className={`ml-1 text-[10px] ${fmtDeltaClass(p.netDelta)}`}>
+                                    ({fmtSigned(p.netDelta)}/90)
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
+                                <span className="text-slate-200">{p.starterRecord.ppg.toFixed(2)}</span>
+                                <span className="text-slate-600 mx-1">/</span>
+                                <span className="text-slate-400">
+                                  {p.nonStarterRecord ? p.nonStarterRecord.ppg.toFixed(2) : "siempre tit."}
+                                </span>
+                                {p.ppgDelta !== null && (
+                                  <span className={`ml-1 text-[10px] font-bold ${fmtDeltaClass(p.ppgDelta)}`}>
+                                    ({fmtSigned(p.ppgDelta)})
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
+                                <span className="text-white font-semibold">{p.goals}</span>
+                                {p.decisiveGoals > 0 && (
+                                  <span className="ml-1 text-[9px] text-primary" title="Goles que empatan o adelantan al equipo">
+                                    ({p.decisiveGoals})
+                                  </span>
+                                )}
+                              </td>
+                            </>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  <strong>GF/90</strong> = goles a favor por 90&apos;. <strong>GC/90</strong> = goles encajados por 90&apos; (en verde negativo = encaja menos con ese jugador). <strong>G (Dec.)</strong> = goles totales y decisivos (empatan o adelantan al equipo). <strong>Swing pts</strong> = diferencia de puntos entre el marcador al entrar y al finalizar.
+                </p>
+              </>
+            )}
+          </div>
+        )}
+
         {subTab === "squad" && (
           <div className="space-y-6">
             {/* Core metrics */}

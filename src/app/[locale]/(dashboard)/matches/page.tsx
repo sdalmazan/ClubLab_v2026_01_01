@@ -90,6 +90,7 @@ export default function MatchesPage() {
   // Own-team tactical analysis state (for Ranking Plantilla tab)
   const [ownTeamAnalysis, setOwnTeamAnalysis] = useState<any>(null);
   const [ownTeamAnalysisLoading, setOwnTeamAnalysisLoading] = useState(false);
+  const [showOwnTeamReport, setShowOwnTeamReport] = useState(false);
 
   // Match detail modal states
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
@@ -327,7 +328,7 @@ export default function MatchesPage() {
     try {
       setOwnTeamAnalysisLoading(true);
       const res = await fetch(
-        `/api/scouting/rival-analysis?rivalName=${encodeURIComponent(clubName)}&season=${encodeURIComponent(season)}&competition=${encodeURIComponent(DEFAULT_COMPETITION)}`
+        `/api/scouting/rival-analysis?rivalName=${encodeURIComponent(clubName)}&season=${encodeURIComponent(season)}&competition=${encodeURIComponent(DEFAULT_COMPETITION)}&isOwn=1`
       );
       if (res.ok) {
         const data = await res.json();
@@ -1003,17 +1004,65 @@ export default function MatchesPage() {
             })()}
           </div>
 
-          {/* Own-Team Tactical Analysis (Rival-report style) */}
+          {/* Own-Team Tactical Analysis (Rival-report style + Impacto Jugadores) */}
           {ownTeamAnalysisLoading ? (
             <div className="bg-slate-900 border border-white/10 rounded-xl p-8 flex items-center justify-center gap-2 text-xs font-mono text-slate-400">
               <RefreshCw className="h-4 w-4 animate-spin text-primary" />
-              <span>Calculando análisis táctico del equipo...</span>
+              <span>Calculando análisis táctico e impacto ON/OFF del equipo...</span>
             </div>
           ) : ownTeamAnalysis ? (
-            <TacticalReportGrid
-              analysis={ownTeamAnalysis}
-              title={`Análisis técnico · ${clubName || "Equipo"}`}
-            />
+            <div className="space-y-3">
+              <TacticalReportGrid
+                analysis={ownTeamAnalysis}
+                title={`Análisis técnico · ${clubName || "Equipo"}`}
+                defaultTab="impact"
+              />
+              {ownTeamAnalysis.executiveReport && (
+                <div className="bg-slate-900 border border-white/10 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowOwnTeamReport(!showOwnTeamReport)}
+                    className="w-full px-4 py-3 flex items-center justify-between text-xs font-mono font-bold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 text-primary" />
+                      Informe técnico escrito del equipo
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      {showOwnTeamReport ? "Ocultar" : "Ver informe"}
+                    </span>
+                  </button>
+                  {showOwnTeamReport && (
+                    <div className="px-5 pb-5 pt-2 border-t border-white/10 text-slate-300 text-xs leading-relaxed space-y-3 whitespace-pre-wrap">
+                      {ownTeamAnalysis.executiveReport.split("\n\n").map((para: string, idx: number) => {
+                        if (para.startsWith("#")) {
+                          return (
+                            <h4
+                              key={idx}
+                              className="text-[11px] font-mono font-bold uppercase text-primary tracking-wider pt-2 first:pt-0 border-b border-white/5 pb-1"
+                            >
+                              {para.replace(/#/g, "").trim()}
+                            </h4>
+                          );
+                        }
+                        if (para.startsWith("-")) {
+                          return (
+                            <ul key={idx} className="space-y-1.5 pl-3 border-l border-white/10">
+                              {para.split("\n").map((li, lidx) => (
+                                <li key={lidx} className="text-slate-300">
+                                  {li.replace(/^-/, "").trim()}
+                                </li>
+                              ))}
+                            </ul>
+                          );
+                        }
+                        return <p key={idx}>{para}</p>;
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           ) : null}
 
           {/* Filters Bar */}

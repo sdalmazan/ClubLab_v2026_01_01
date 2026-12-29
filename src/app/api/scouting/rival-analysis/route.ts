@@ -30,6 +30,7 @@ export async function GET(request: Request) {
     const rivalName = searchParams.get("rivalName")?.trim() || "";
     const season = searchParams.get("season")?.trim() || "";
     const competition = searchParams.get("competition")?.trim() || "";
+    const isOwnParam = searchParams.get("isOwn") === "1";
 
     if (!rivalName) {
       return NextResponse.json(
@@ -41,10 +42,16 @@ export async function GET(request: Request) {
     // 3. Obtener organización del usuario
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, organizations(name)")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
+
+    const orgRel = Array.isArray((orgRole as any)?.organizations)
+      ? (orgRole as any).organizations[0]
+      : (orgRole as any)?.organizations;
+    const orgName = String(orgRel?.name || "").trim();
+    const isOwnTeam = isOwnParam || (Boolean(orgName) && isSameClubName(rivalName, orgName));
 
     const coreName = normalizeClubCoreName(rivalName) || rivalName;
     const pattern = toAccentTolerantPattern(coreName);
@@ -128,22 +135,30 @@ export async function GET(request: Request) {
       : {};
     const orgSettings = { scouting: { matches: scoutingMatches } };
 
-    // 5. Obtener alineaciones y eventos en paralelo sin truncamiento de 1000 filas
-    const [lineupsData, eventsData] = await Promise.all([
+    // 5. Obtener alineaciones, eventos e influencia por jugador en paralelo sin truncamiento de 1000 filas
+    const [lineupsData, eventsData, influenceData] = await Promise.all([
       fetchByMatchIds<any>(statsAdmin, "stat_lineups", "*", matchIds),
       fetchByMatchIds<any>(statsAdmin, "stat_events", "*", matchIds, (q) =>
         q.order("minute", { ascending: true }).order("extra_time", { ascending: true })
       ),
+      fetchByMatchIds<any>(
+        statsAdmin,
+        "stat_player_match_influence",
+        "match_id, player_name, team_name, is_starter, minutes_on, substituted_in_min, substituted_out_min, score_home_at_entry, score_away_at_entry, score_home_at_exit, score_away_at_exit, goals_for_while_on, goals_against_while_on, goal_diff_while_on, goals_scored, penalties_scored, yellow_cards, red_cards, team_result",
+        matchIds
+      ),
     ]);
 
-    // 6. Calcular las métricas avanzadas de scouting en memoria
+    // 6. Calcular las métricas avanzadas de scouting e impacto ON/OFF en memoria
     const analysisResult = calculateRivalAnalysis(
       rivalName,
       season,
       rivalMatches,
       lineupsData,
       eventsData,
-      orgSettings
+      orgSettings,
+      influenceData,
+      { isOwnTeam }
     );
 
     return NextResponse.json(analysisResult);

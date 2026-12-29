@@ -3,7 +3,54 @@
 // Motor de análisis en memoria para scouting del rival
 // ============================================================
 
-import { isPlayedMatch, isSameClubName } from "./teamUtils";
+import { didPlayerPlay, isPlayedMatch, isSameClubName } from "./teamUtils";
+
+export interface PlayerImpactProfile {
+  name: string;
+  matchesPlayed: number;
+  starts: number;
+  notStartedMatches: number;
+  minutesOn: number;
+  minutesOff: number;
+  goals: number;
+  decisiveGoals: number;
+  gfOn: number;
+  gfPer90On: number;
+  gfPer90Off: number | null;
+  offensiveDelta: number | null;
+  gaOn: number;
+  gaPer90On: number;
+  gaPer90Off: number | null;
+  defensiveDelta: number | null;
+  netDiffOn: number;
+  netPer90On: number;
+  netPer90Off: number | null;
+  netDelta: number | null;
+  starterRecord: { w: number; d: number; l: number; ppg: number };
+  nonStarterRecord: { w: number; d: number; l: number; ppg: number } | null;
+  ppgDelta: number | null;
+  subAppearances: number;
+  subMinutes: number;
+  subGoals: number;
+  subNetDiff: number;
+  subPointsSwing: number;
+  cleanSheetMatches: number;
+  eligibleFullMatches: number;
+}
+
+export interface PlayerImpactSummary {
+  minSampleMinutes: number;
+  minSplitMatches: number;
+  totalTeamMinutes: number;
+  players: PlayerImpactProfile[];
+  spotlights: {
+    offensiveCatalyst: PlayerImpactProfile | null;
+    defensiveAnchor: PlayerImpactProfile | null;
+    resultDriver: PlayerImpactProfile | null;
+    bestRevulsive: PlayerImpactProfile | null;
+    topNetImpact: PlayerImpactProfile[];
+  };
+}
 
 export interface RivalAnalysisResult {
   rivalName: string;
@@ -75,6 +122,8 @@ export interface RivalAnalysisResult {
     };
   };
 
+  playerImpact: PlayerImpactSummary;
+
   executiveReport: string;
 }
 
@@ -84,7 +133,9 @@ export function calculateRivalAnalysis(
   matches: any[],
   lineups: any[],
   events: any[],
-  orgSettings: any
+  orgSettings: any,
+  influenceRows: any[] = [],
+  options?: { isOwnTeam?: boolean }
 ): RivalAnalysisResult {
   const cleanRivalName = rivalName.toLowerCase().trim();
 
@@ -231,15 +282,32 @@ export function calculateRivalAnalysis(
   const maxLineupRepetitions = Object.values(lineupFingerprints).reduce((max, val) => (val > max ? val : max), 0);
   const rfo = totalMatches > 0 ? parseFloat(((maxLineupRepetitions / totalMatches) * 100).toFixed(1)) : 0;
 
-  // Intocables (>= 80% de minutos)
+  // Intocables (>= 80% de minutos) — usa stat_player_match_influence.minutes_on con fallback a lineups
   const totalMinutesPossible = totalMatches * 90;
   const playerMinutes: Record<string, number> = {};
-  for (const m of rivalMatches) {
-    const matchLineups = (lineupsByMatch.get(m.id) || []).filter((l) =>
-      isSameClubName(l.team_name, rivalName)
-    );
-    for (const l of matchLineups) {
-      playerMinutes[l.player_name] = (playerMinutes[l.player_name] || 0) + (l.minutes_on || 0);
+  const playedMatchIds = new Set<string>(rivalMatches.map((m) => String(m.id)));
+  const ownInfluenceRows = (influenceRows || []).filter(
+    (r) => playedMatchIds.has(String(r.match_id)) && isSameClubName(r.team_name, rivalName)
+  );
+
+  if (ownInfluenceRows.length > 0) {
+    for (const r of ownInfluenceRows) {
+      playerMinutes[r.player_name] = (playerMinutes[r.player_name] || 0) + Number(r.minutes_on || 0);
+    }
+  } else {
+    for (const m of rivalMatches) {
+      const matchLineups = (lineupsByMatch.get(m.id) || []).filter((l) =>
+        isSameClubName(l.team_name, rivalName)
+      );
+      for (const l of matchLineups) {
+        const mins =
+          typeof l.minutes_on === "number"
+            ? l.minutes_on
+            : didPlayerPlay(l)
+              ? Math.max(0, Number(l.substituted_out_min ?? 90) - Number(l.substituted_in_min ?? 0))
+              : 0;
+        playerMinutes[l.player_name] = (playerMinutes[l.player_name] || 0) + mins;
+      }
     }
   }
   const intocables = Object.entries(playerMinutes)
@@ -561,10 +629,9 @@ export function calculateRivalAnalysis(
   let totalGoalsScoredByTeam = 0;
 
   for (const m of rivalMatches) {
-    const goals = events.filter(
+    const goals = (eventsByMatch.get(m.id) || []).filter(
       (e) =>
-        e.match_id === m.id &&
-        e.team_name.toLowerCase().trim() === cleanRivalName &&
+        isSameClubName(e.team_name, rivalName) &&
         ["goal", "penalty_goal"].includes(e.event_type)
     );
 
@@ -611,23 +678,307 @@ export function calculateRivalAnalysis(
     forwards: fwdGoals,
   };
 
-  // ═══ GENERAR INFORME EJECUTIVO ═══
+  // ═══ 6. PLAYER IMPACT ANALYTICS (OFFENSIVE, DEFENSIVE, RESULT & REVULSIVE ON/OFF) ═══
+  const minSampleMinutes = totalMatches >= 6 ? 180 : 90;
+  const minSplitMatches = totalMatches >= 6 ? 3 : 2;
+  const totalTeamMinutes = totalMatches * 90;
+
+  const matchMetaMap = new Map<
+    string,
+    { isHome: boolean; tScore: number; oScore: number; result: "w" | "d" | "l" }
+  >();
+  for (const m of rivalMatches) {
+    const isHome = isSameClubName(m.home_team, rivalName);
+    const tScore = Number(isHome ? m.home_score : m.away_score);
+    const oScore = Number(isHome ? m.away_score : m.home_score);
+    const result: "w" | "d" | "l" = tScore > oScore ? "w" : tScore < oScore ? "l" : "d";
+    matchMetaMap.set(String(m.id), { isHome, tScore, oScore, result });
+  }
+
+  // Count decisive goals (goals that equalized or put team 1 goal ahead)
+  const decisiveGoalsByPlayer = new Map<string, number>();
+  for (const m of rivalMatches) {
+    const meta = matchMetaMap.get(String(m.id));
+    if (!meta) continue;
+    const teamGoals = (eventsByMatch.get(m.id) || []).filter(
+      (e) =>
+        isSameClubName(e.team_name, rivalName) &&
+        ["goal", "penalty_goal"].includes(e.event_type)
+    );
+    for (const g of teamGoals) {
+      if (g.score_home_after === null || g.score_home_after === undefined) continue;
+      if (g.score_away_after === null || g.score_away_after === undefined) continue;
+      const tAfter = meta.isHome ? Number(g.score_home_after) : Number(g.score_away_after);
+      const oAfter = meta.isHome ? Number(g.score_away_after) : Number(g.score_home_after);
+      if (tAfter === oAfter || tAfter === oAfter + 1) {
+        decisiveGoalsByPlayer.set(
+          g.player_name,
+          (decisiveGoalsByPlayer.get(g.player_name) || 0) + 1
+        );
+      }
+    }
+  }
+
+  const ptsFromScore = (teamPtsScore: number, oppPtsScore: number) =>
+    teamPtsScore > oppPtsScore ? 3 : teamPtsScore === oppPtsScore ? 1 : 0;
+
+  const impactAcc = new Map<
+    string,
+    {
+      name: string;
+      matchesPlayed: number;
+      starts: number;
+      minutesOn: number;
+      goals: number;
+      gfOn: number;
+      gaOn: number;
+      starterMatchIds: Set<string>;
+      subAppearances: number;
+      subMinutes: number;
+      subGoals: number;
+      subNetDiff: number;
+      subPointsSwing: number;
+      cleanSheetMatches: number;
+      eligibleFullMatches: number;
+    }
+  >();
+
+  for (const r of ownInfluenceRows) {
+    const name = String(r.player_name || "").trim();
+    if (!name) continue;
+    let acc = impactAcc.get(name);
+    if (!acc) {
+      acc = {
+        name,
+        matchesPlayed: 0,
+        starts: 0,
+        minutesOn: 0,
+        goals: 0,
+        gfOn: 0,
+        gaOn: 0,
+        starterMatchIds: new Set<string>(),
+        subAppearances: 0,
+        subMinutes: 0,
+        subGoals: 0,
+        subNetDiff: 0,
+        subPointsSwing: 0,
+        cleanSheetMatches: 0,
+        eligibleFullMatches: 0,
+      };
+      impactAcc.set(name, acc);
+    }
+
+    const played = didPlayerPlay(r);
+    const mins = Number(r.minutes_on || 0);
+    const rowGoals = Number(r.goals_scored || 0) + Number(r.penalties_scored || 0);
+    const gf = Number(r.goals_for_while_on || 0);
+    const ga = Number(r.goals_against_while_on || 0);
+    const mId = String(r.match_id);
+    const meta = matchMetaMap.get(mId);
+
+    if (played) acc.matchesPlayed += 1;
+    if (r.is_starter) {
+      acc.starts += 1;
+      acc.starterMatchIds.add(mId);
+    } else if (played) {
+      acc.subAppearances += 1;
+      acc.subMinutes += mins;
+      acc.subGoals += rowGoals;
+      acc.subNetDiff += gf - ga;
+      if (
+        meta &&
+        r.score_home_at_entry !== null &&
+        r.score_away_at_entry !== null &&
+        r.score_home_at_exit !== null &&
+        r.score_away_at_exit !== null
+      ) {
+        const entryT = meta.isHome ? Number(r.score_home_at_entry) : Number(r.score_away_at_entry);
+        const entryO = meta.isHome ? Number(r.score_away_at_entry) : Number(r.score_home_at_entry);
+        const exitT = meta.isHome ? Number(r.score_home_at_exit) : Number(r.score_away_at_exit);
+        const exitO = meta.isHome ? Number(r.score_away_at_exit) : Number(r.score_home_at_exit);
+        acc.subPointsSwing += ptsFromScore(exitT, exitO) - ptsFromScore(entryT, entryO);
+      }
+    }
+
+    acc.minutesOn += mins;
+    acc.goals += rowGoals;
+    acc.gfOn += gf;
+    acc.gaOn += ga;
+
+    if (mins >= 45) {
+      acc.eligibleFullMatches += 1;
+      if (ga === 0) acc.cleanSheetMatches += 1;
+    }
+  }
+
+  const round2 = (n: number) => Number(n.toFixed(2));
+
+  const playerImpactList: PlayerImpactProfile[] = Array.from(impactAcc.values())
+    .filter((a) => a.matchesPlayed > 0)
+    .map((a) => {
+      const minutesOff = Math.max(0, totalTeamMinutes - a.minutesOn);
+      const hasOnOffSample = a.minutesOn >= minSampleMinutes && minutesOff >= minSampleMinutes;
+
+      const gfPer90On = a.minutesOn > 0 ? round2((a.gfOn / a.minutesOn) * 90) : 0;
+      const gaPer90On = a.minutesOn > 0 ? round2((a.gaOn / a.minutesOn) * 90) : 0;
+      const netDiffOn = a.gfOn - a.gaOn;
+      const netPer90On = a.minutesOn > 0 ? round2((netDiffOn / a.minutesOn) * 90) : 0;
+
+      const gfOff = Math.max(0, goalsFor - a.gfOn);
+      const gaOff = Math.max(0, goalsAgainst - a.gaOn);
+      const gfPer90Off = hasOnOffSample ? round2((gfOff / minutesOff) * 90) : null;
+      const gaPer90Off = hasOnOffSample ? round2((gaOff / minutesOff) * 90) : null;
+      const netPer90Off = hasOnOffSample ? round2(((gfOff - gaOff) / minutesOff) * 90) : null;
+
+      const offensiveDelta = gfPer90Off !== null ? round2(gfPer90On - gfPer90Off) : null;
+      const defensiveDelta = gaPer90Off !== null ? round2(gaPer90Off - gaPer90On) : null;
+      const netDelta = netPer90Off !== null ? round2(netPer90On - netPer90Off) : null;
+
+      let sw = 0, sd = 0, sl = 0;
+      let nw = 0, nd = 0, nl = 0;
+      for (const m of rivalMatches) {
+        const meta = matchMetaMap.get(String(m.id));
+        if (!meta) continue;
+        if (a.starterMatchIds.has(String(m.id))) {
+          if (meta.result === "w") sw++;
+          else if (meta.result === "d") sd++;
+          else sl++;
+        } else {
+          if (meta.result === "w") nw++;
+          else if (meta.result === "d") nd++;
+          else nl++;
+        }
+      }
+      const starterTotal = sw + sd + sl;
+      const nonStarterTotal = nw + nd + nl;
+      const starterPpg = starterTotal > 0 ? round2((sw * 3 + sd) / starterTotal) : 0;
+      const nonStarterPpg = nonStarterTotal > 0 ? round2((nw * 3 + nd) / nonStarterTotal) : 0;
+      const hasSplitSample = starterTotal >= minSplitMatches && nonStarterTotal >= minSplitMatches;
+
+      return {
+        name: a.name,
+        matchesPlayed: a.matchesPlayed,
+        starts: a.starts,
+        notStartedMatches: nonStarterTotal,
+        minutesOn: a.minutesOn,
+        minutesOff,
+        goals: a.goals,
+        decisiveGoals: decisiveGoalsByPlayer.get(a.name) || 0,
+        gfOn: a.gfOn,
+        gfPer90On,
+        gfPer90Off,
+        offensiveDelta,
+        gaOn: a.gaOn,
+        gaPer90On,
+        gaPer90Off,
+        defensiveDelta,
+        netDiffOn,
+        netPer90On,
+        netPer90Off,
+        netDelta,
+        starterRecord: { w: sw, d: sd, l: sl, ppg: starterPpg },
+        nonStarterRecord: nonStarterTotal > 0 ? { w: nw, d: nd, l: nl, ppg: nonStarterPpg } : null,
+        ppgDelta: hasSplitSample ? round2(starterPpg - nonStarterPpg) : null,
+        subAppearances: a.subAppearances,
+        subMinutes: a.subMinutes,
+        subGoals: a.subGoals,
+        subNetDiff: a.subNetDiff,
+        subPointsSwing: a.subPointsSwing,
+        cleanSheetMatches: a.cleanSheetMatches,
+        eligibleFullMatches: a.eligibleFullMatches,
+      };
+    })
+    .sort((a, b) => (b.netDelta ?? -999) - (a.netDelta ?? -999) || b.netDiffOn - a.netDiffOn || b.minutesOn - a.minutesOn);
+
+  const offensiveCatalyst =
+    [...playerImpactList]
+      .filter((p) => p.offensiveDelta !== null)
+      .sort((a, b) => (b.offensiveDelta ?? -999) - (a.offensiveDelta ?? -999) || b.goals - a.goals)[0] || null;
+
+  const defensiveAnchor =
+    [...playerImpactList]
+      .filter((p) => p.defensiveDelta !== null)
+      .sort((a, b) => (b.defensiveDelta ?? -999) - (a.defensiveDelta ?? -999) || b.cleanSheetMatches - a.cleanSheetMatches)[0] || null;
+
+  const resultDriver =
+    [...playerImpactList]
+      .filter((p) => p.ppgDelta !== null)
+      .sort((a, b) => (b.ppgDelta ?? -999) - (a.ppgDelta ?? -999) || b.starts - a.starts)[0] || null;
+
+  const bestRevulsive =
+    [...playerImpactList]
+      .filter((p) => p.subAppearances >= 2 && p.subMinutes >= 45)
+      .sort(
+        (a, b) =>
+          b.subNetDiff * 2 + b.subGoals * 3 + b.subPointsSwing -
+            (a.subNetDiff * 2 + a.subGoals * 3 + a.subPointsSwing) ||
+          b.subGoals - a.subGoals
+      )[0] || null;
+
+  const topNetImpact = playerImpactList.slice(0, 3);
+
+  const playerImpact: PlayerImpactSummary = {
+    minSampleMinutes,
+    minSplitMatches,
+    totalTeamMinutes,
+    players: playerImpactList,
+    spotlights: {
+      offensiveCatalyst,
+      defensiveAnchor,
+      resultDriver,
+      bestRevulsive,
+      topNetImpact,
+    },
+  };
+
+  // ═══ GENERAR INFORME TÉCNICO ═══
 
   const mainCoachName = staff?.coach || "Sin registrar";
   const intocablesNames = intocables.map((p) => p.name).slice(0, 3).join(", ");
   const topScorerName = goalDependency.top1?.name || "Nadie";
   const topScorerPercentage = goalDependency.top1?.percentage || 0;
+  const reportTitle = options?.isOwnTeam
+    ? `# Análisis Técnico de Equipo: ${rivalName}`
+    : `# Informe de Scouting Rival: ${rivalName}`;
+  const subjectLabel = options?.isOwnTeam ? "El equipo" : "El rival";
+
+  const fmtSigned = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(2)}`;
+  const impactLines: string[] = [];
+  if (offensiveCatalyst && offensiveCatalyst.offensiveDelta !== null && offensiveCatalyst.gfPer90Off !== null) {
+    impactLines.push(
+      `- **Catalizador ofensivo**: **${offensiveCatalyst.name}** (${offensiveCatalyst.gfPer90On.toFixed(2)} GF/90 con él vs ${offensiveCatalyst.gfPer90Off.toFixed(2)} sin él, impacto **${fmtSigned(offensiveCatalyst.offensiveDelta)} GF/90**; ${offensiveCatalyst.goals} goles${offensiveCatalyst.decisiveGoals > 0 ? `, ${offensiveCatalyst.decisiveGoals} decisivos` : ""}).`
+    );
+  }
+  if (defensiveAnchor && defensiveAnchor.defensiveDelta !== null && defensiveAnchor.gaPer90Off !== null) {
+    impactLines.push(
+      `- **Ancla defensiva**: **${defensiveAnchor.name}** (${defensiveAnchor.gaPer90On.toFixed(2)} GC/90 con él vs ${defensiveAnchor.gaPer90Off.toFixed(2)} sin él; encaja **${fmtSigned(defensiveAnchor.defensiveDelta)} GC/90 menos**).`
+    );
+  }
+  if (resultDriver && resultDriver.ppgDelta !== null && resultDriver.nonStarterRecord) {
+    impactLines.push(
+      `- **Impacto en resultados**: **${resultDriver.name}** suma **${resultDriver.starterRecord.ppg.toFixed(2)} pts/p** como titular (${resultDriver.starterRecord.w}V-${resultDriver.starterRecord.d}E-${resultDriver.starterRecord.l}D) frente a **${resultDriver.nonStarterRecord.ppg.toFixed(2)} pts/p** sin salir de inicio (**${fmtSigned(resultDriver.ppgDelta)} pts/p**).`
+    );
+  }
+  if (bestRevulsive) {
+    impactLines.push(
+      `- **Mejor revulsivo**: **${bestRevulsive.name}** (${bestRevulsive.subAppearances} entradas, ${bestRevulsive.subMinutes}', diferencial **${bestRevulsive.subNetDiff > 0 ? "+" : ""}${bestRevulsive.subNetDiff}**, ${bestRevulsive.subGoals} goles desde el banquillo, swing de **${bestRevulsive.subPointsSwing > 0 ? "+" : ""}${bestRevulsive.subPointsSwing} pts**).`
+    );
+  }
+  const impactSection =
+    impactLines.length > 0
+      ? `\n\n## Impacto Individual Determinante\n${impactLines.join("\n")}`
+      : "";
 
   const executiveReport = `
-# Informe de Scouting Rival: ${rivalName}
+${reportTitle}
 **Temporada:** ${season} | **Partidos analizados:** ${totalMatches}
 
 ## Resumen de Rendimiento
-El rival ha disputado **${totalMatches} partidos** cosechando **${wins} victorias**, **${draws} empates** y **${losses} derrotas** (${points} puntos). Ha marcado **${goalsFor} goles** (${(goalsFor / (totalMatches || 1)).toFixed(1)} por partido) y encajado **${goalsAgainst}** (${(goalsAgainst / (totalMatches || 1)).toFixed(1)} por partido).
-El entrenador principal registrado es **${mainCoachName}**.
+${subjectLabel} ha disputado **${totalMatches} partidos** cosechando **${wins} victorias**, **${draws} empates** y **${losses} derrotas** (${points} puntos). Ha marcado **${goalsFor} goles** (${(goalsFor / (totalMatches || 1)).toFixed(1)} por partido) y encajado **${goalsAgainst}** (${(goalsAgainst / (totalMatches || 1)).toFixed(1)} por partido).
+El entrenador principal registrado es **${mainCoachName}**.${impactSection}
 
 ## Análisis Táctico y Gestión de Plantilla
-- **Rotación y Continuidad**: Presenta un índice de rotación (IRC) de **${irc} cambios** en el once inicial por jornada. El índice IJI de jerarquía es del **${iji}%**, lo que indica que ${iji > 75 ? "tienen un bloque muy definido y confían principalmente en los titulares habituales" : "realizan rotaciones regulares y tienen una plantilla muy repartida"}.
+- **Rotación y Continuidad**: Presenta un índice de rotación (IRC) de **${irc} cambios** en el once inicial por jornada. El índice IJI de jerarquía es del **${iji}%**, lo que indica que ${iji > 75 ? "tiene un bloque muy definido y confía principalmente en los titulares habituales" : "realiza rotaciones regulares y tiene una plantilla muy repartida"}.
 - **Jugadores Intocables**: Los jugadores que acumulan más carga de minutos son: ${intocablesNames || "ninguno destaca por encima del 80%"}.
 - **Parejas Estables**:
   - Centrales habituales: ${stablePairs.centrales ? `${stablePairs.centrales.players.join(" y ")} (${stablePairs.centrales.percentage}% de coincidencia)` : "No se detecta pareja estable"}.
@@ -637,23 +988,23 @@ El entrenador principal registrado es **${mainCoachName}**.
 ## Dinámica del Entrenador (Reacción)
 - La **ventana media de reacción** del entrenador para su primer cambio se sitúa en el minuto **${reactionWindow}'**.
 - Suele utilizar una media de **${benchUsage} cambios** de los disponibles por encuentro.
-- Los revulsivos o suplentes habituales que entran desde el banquillo son: ${frequentSubs.map((s) => `${s.name} (${s.count} veces)`).join(", ") || "Ninguno destacado"}.
+- Los revulsivos habituales que entran desde el banquillo son: ${frequentSubs.map((s) => `${s.name} (${s.count} veces)`).join(", ") || "Ninguno destacado"}.
 
 ## Dinámicas de Partido
 - **Tiempos de Juego**: El equipo pasa el **${timeLeading.winning}%** de los minutos ganando, el **${timeLeading.drawing}%** empatando y el **${timeLeading.losing}%** perdiendo.
 - **Resiliencia e Impacto**: Tiene un índice de resiliencia del **${resilienceIndex}%** (puntos sumados tras encajar el primer gol). Ha conseguido **${comebacks} remontadas** en lo que va de temporada.
-- **Minutos de Caos**: Los picos de mayor actividad física y de incidencias del partido se agrupan en el tramo de los **${chaosMinutes}**.
+- **Minutos de Caos**: Los picos de mayor actividad y de incidencias se agrupan en el tramo de los **${chaosMinutes}**.
 
 ## Comportamiento y Disciplina
 - El equipo recibe más tarjetas en la **${cardsSecondHalf > cardsFirstHalf ? "Segunda mitad" : "Primera mitad"}** (Primera Parte: ${cardsFirstHalf} | Segunda Parte: ${cardsSecondHalf}).
 - **Perfil de Tarjetas**:
-  - Ratio de Protestas: **${protestRatio}%** de las amonestaciones totales son por protestar al árbitro.
-  - Conducta Violenta: **${violenceRatio}%** son catalogadas como violencia no vinculada al lance de juego.
-  - Lances y Faltas Tácticas: **${lanceRatio}%** corresponden a lances de juego normales.
+  - Ratio de Protestas: **${protestRatio}%** de las amonestaciones totales.
+  - Conducta Violenta: **${violenceRatio}%** no vinculada al lance de juego.
+  - Lances y Faltas Tácticas: **${lanceRatio}%**.
 
 ## Aspecto Ofensivo
-- **Distribución del Gol**: Los goles del equipo se reparten en: Delanteros (${goalscorerDistribution.forwards}), Mediocampistas (${goalscorerDistribution.midfielders}), Defensas (${goalscorerDistribution.defenders}).
-- **Dependencia**: Tienen una dependencia de gol del **${topScorerPercentage}%** en su máximo realizador (**${topScorerName}**).
+- **Distribución del Gol**: Delanteros (${goalscorerDistribution.forwards}), Mediocampistas (${goalscorerDistribution.midfielders}), Defensas (${goalscorerDistribution.defenders}).
+- **Dependencia**: Dependencia de gol del **${topScorerPercentage}%** en su máximo realizador (**${topScorerName}**).
 `.trim();
 
   return {
@@ -700,6 +1051,7 @@ El entrenador principal registrado es **${mainCoachName}**.
       goalscorerDistribution,
       goalDependency,
     },
+    playerImpact,
     executiveReport,
   };
 }
