@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { buildTeamNameResolver, canonicalizeTeamName } from "@/lib/federation/teamAliases";
+import { didPlayerPlay, fetchByMatchIds } from "@/lib/scouting/teamUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -76,67 +77,52 @@ export async function GET(request: Request) {
     const resolveTeam = buildTeamNameResolver(allTeamNames, allTeamNames);
     const matchIds = matchesList.map((m: any) => m.id);
 
-    // Fetch player influence rows in chunks to avoid URL length limits
-    const chunkSize = 80;
-    const chunks: string[][] = [];
-    for (let i = 0; i < matchIds.length; i += chunkSize) {
-      chunks.push(matchIds.slice(i, i + chunkSize));
-    }
-
-    const responses = await Promise.all(
-      chunks.map((chunk) =>
-        statsAdmin
-          .from("stat_player_match_influence")
-          .select(
-            "player_name, team_name, is_starter, minutes_on, goals_scored, penalties_scored, yellow_cards, red_cards, goals_for_while_on, goals_against_while_on"
-          )
-          .in("match_id", chunk)
-      )
+    // Fetch ALL player influence rows safely (chunks of 20 + range pagination -> zero 1000-row truncation!)
+    const influenceRows = await fetchByMatchIds<any>(
+      statsAdmin,
+      "stat_player_match_influence",
+      "player_name, team_name, is_starter, substituted_in_min, minutes_on, goals_scored, penalties_scored, yellow_cards, red_cards, goals_for_while_on, goals_against_while_on",
+      matchIds
     );
 
     const aggMap = new Map<string, LeagueLeaderRow>();
 
-    for (const res of responses) {
-      if (res.error) {
-        return NextResponse.json({ error: res.error.message }, { status: 500 });
-      }
-      for (const r of res.data || []) {
-        const rawName = String(r.player_name || "").trim();
-        if (!rawName) continue;
-        const resolvedTeam = resolveTeam(canonicalizeTeamName(String(r.team_name || "")));
-        const key = `${normalizePlayerKey(rawName)}::${normalizePlayerKey(resolvedTeam)}`;
+    for (const r of influenceRows) {
+      const rawName = String(r.player_name || "").trim();
+      if (!rawName) continue;
+      const resolvedTeam = resolveTeam(canonicalizeTeamName(String(r.team_name || "")));
+      const key = `${normalizePlayerKey(rawName)}::${normalizePlayerKey(resolvedTeam)}`;
 
-        let row = aggMap.get(key);
-        if (!row) {
-          row = {
-            player_name: rawName,
-            team_name: resolvedTeam,
-            matches_played: 0,
-            starts: 0,
-            minutes: 0,
-            goals: 0,
-            penalties: 0,
-            goals_per_90: 0,
-            yellow_cards: 0,
-            red_cards: 0,
-            net_impact: 0,
-          };
-          aggMap.set(key, row);
-        }
-
-        const mins = Number(r.minutes_on || 0);
-        if (mins > 0 || r.is_starter) {
-          row.matches_played += 1;
-        }
-        if (r.is_starter) row.starts += 1;
-        row.minutes += mins;
-        row.goals += Number(r.goals_scored || 0) + Number(r.penalties_scored || 0);
-        row.penalties += Number(r.penalties_scored || 0);
-        row.yellow_cards += Number(r.yellow_cards || 0);
-        row.red_cards += Number(r.red_cards || 0);
-        row.net_impact +=
-          Number(r.goals_for_while_on || 0) - Number(r.goals_against_while_on || 0);
+      let row = aggMap.get(key);
+      if (!row) {
+        row = {
+          player_name: rawName,
+          team_name: resolvedTeam,
+          matches_played: 0,
+          starts: 0,
+          minutes: 0,
+          goals: 0,
+          penalties: 0,
+          goals_per_90: 0,
+          yellow_cards: 0,
+          red_cards: 0,
+          net_impact: 0,
+        };
+        aggMap.set(key, row);
       }
+
+      const mins = Number(r.minutes_on || 0);
+      if (didPlayerPlay(r)) {
+        row.matches_played += 1;
+      }
+      if (r.is_starter) row.starts += 1;
+      row.minutes += mins;
+      row.goals += Number(r.goals_scored || 0) + Number(r.penalties_scored || 0);
+      row.penalties += Number(r.penalties_scored || 0);
+      row.yellow_cards += Number(r.yellow_cards || 0);
+      row.red_cards += Number(r.red_cards || 0);
+      row.net_impact +=
+        Number(r.goals_for_while_on || 0) - Number(r.goals_against_while_on || 0);
     }
 
     const allPlayers = Array.from(aggMap.values()).map((row) => ({

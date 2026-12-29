@@ -126,3 +126,78 @@ export function pickPrimarySeniorCompetition(
 
   return pool[0][0];
 }
+
+/**
+ * Returns true if a player actually stepped on the pitch in a match
+ * (excludes unused bench substitutes with 0 minutes and is_starter=false).
+ */
+export function didPlayerPlay(row: {
+  is_starter?: boolean | null;
+  substituted_in_min?: number | null;
+  substituted_out_min?: number | null;
+  minutes_on?: number | null;
+}): boolean {
+  return (
+    Boolean(row.is_starter) ||
+    Number(row.substituted_in_min || 0) > 0 ||
+    Number(row.substituted_out_min || 0) > 0 ||
+    Number(row.minutes_on || 0) > 0
+  );
+}
+
+/**
+ * Fetches all matching rows across an array of match IDs without hitting
+ * PostgREST's 1,000-row silent truncation cap (chunks of 20 IDs + range pagination).
+ */
+export async function fetchByMatchIds<T = any>(
+  client: any,
+  table: string,
+  selectCols: string,
+  matchIds: string[],
+  extraFilter?: (query: any) => any
+): Promise<T[]> {
+  if (!matchIds || matchIds.length === 0) return [];
+
+  const chunkSize = 20;
+  const pageSize = 1000;
+  const chunks: string[][] = [];
+  for (let i = 0; i < matchIds.length; i += chunkSize) {
+    chunks.push(matchIds.slice(i, i + chunkSize));
+  }
+
+  const chunkResults = await Promise.all(
+    chunks.map(async (chunk) => {
+      const collected: T[] = [];
+      let from = 0;
+      let hasMore = true;
+
+      while (hasMore) {
+        let q = client
+          .from(table)
+          .select(selectCols)
+          .in("match_id", chunk)
+          .range(from, from + pageSize - 1);
+
+        if (extraFilter) {
+          q = extraFilter(q);
+        }
+
+        const { data, error } = await q;
+        if (error) {
+          throw new Error(`Error leyendo ${table}: ${error.message}`);
+        }
+        if (data && data.length > 0) {
+          collected.push(...data);
+        }
+        if (!data || data.length < pageSize) {
+          hasMore = false;
+        } else {
+          from += pageSize;
+        }
+      }
+      return collected;
+    })
+  );
+
+  return chunkResults.flat();
+}

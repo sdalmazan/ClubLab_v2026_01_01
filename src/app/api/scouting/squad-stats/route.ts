@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { getScoutingMatchOverridesMap } from "@/lib/scouting/matchOverrides";
 import {
+  didPlayerPlay,
+  fetchByMatchIds,
   isPlayedMatch,
   isSameClubName,
   normalizeClubCoreName,
@@ -102,43 +104,22 @@ export async function GET(request: Request) {
       matchIds
     );
 
-    // 5. Fetch lineups and goal events concurrently (chunked for URL safety)
-    const chunkSize = 100;
-    const lineupPromises = [];
-    const eventPromises = [];
-    for (let i = 0; i < matchIds.length; i += chunkSize) {
-      const chunk = matchIds.slice(i, i + chunkSize);
-      lineupPromises.push(
-        statsAdmin
-          .from("stat_lineups")
-          .select("match_id, player_name, shirt_number, is_starter, team_name")
-          .in("match_id", chunk)
-      );
-      eventPromises.push(
-        statsAdmin
-          .from("stat_events")
-          .select("id, match_id, event_type, minute, player_name, team_name")
-          .in("match_id", chunk)
-          .in("event_type", ["goal", "penalty_goal"])
-      );
-    }
-
-    const [lineupResponses, eventResponses] = await Promise.all([
-      Promise.all(lineupPromises),
-      Promise.all(eventPromises),
+    // 5. Fetch lineups and goal events concurrently without 1000-row truncation
+    const [lineups, goalEvents] = await Promise.all([
+      fetchByMatchIds<any>(
+        statsAdmin,
+        "stat_lineups",
+        "match_id, player_name, shirt_number, is_starter, substituted_in_min, substituted_out_min, team_name",
+        matchIds
+      ),
+      fetchByMatchIds<any>(
+        statsAdmin,
+        "stat_events",
+        "id, match_id, event_type, minute, player_name, team_name",
+        matchIds,
+        (q) => q.in("event_type", ["goal", "penalty_goal"])
+      ),
     ]);
-
-    const lineups: any[] = [];
-    for (const res of lineupResponses) {
-      if (res.error) return NextResponse.json({ error: res.error.message }, { status: 500 });
-      if (res.data) lineups.push(...res.data);
-    }
-
-    const goalEvents: any[] = [];
-    for (const res of eventResponses) {
-      if (res.error) return NextResponse.json({ error: res.error.message }, { status: 500 });
-      if (res.data) goalEvents.push(...res.data);
-    }
 
     // 6. Aggregate stats per player
     const playerMap: Record<
@@ -177,7 +158,9 @@ export async function GET(request: Request) {
         };
       }
 
-      playerMap[pName].matches_played += 1;
+      if (didPlayerPlay(l)) {
+        playerMap[pName].matches_played += 1;
+      }
       if (l.is_starter) playerMap[pName].starts += 1;
       if (l.shirt_number && !playerMap[pName].shirt_number) {
         playerMap[pName].shirt_number = l.shirt_number;

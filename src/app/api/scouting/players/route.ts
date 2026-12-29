@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
-import { expandClubNameVariants, isPlayedMatch, isSameClubName, isYouthCompetition } from "@/lib/scouting/teamUtils";
+import { didPlayerPlay, expandClubNameVariants, isPlayedMatch, isSameClubName, isYouthCompetition } from "@/lib/scouting/teamUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -271,7 +271,9 @@ export async function GET(request: Request) {
       }
 
       const p = playerStats[key];
-      p.matches_played += 1;
+      if (didPlayerPlay(row)) {
+        p.matches_played += 1;
+      }
       if (row.is_starter) {
         p.starts += 1;
       } else if (row.minutes_on > 0) {
@@ -293,7 +295,7 @@ export async function GET(request: Request) {
       }
 
       p.minutes_on += (row.minutes_on || 0);
-      p.goals_scored += (row.goals_scored || 0);
+      p.goals_scored += (row.goals_scored || 0) + (row.penalties_scored || 0);
       p.yellow_cards += (row.yellow_cards || 0);
       p.red_cards += (row.red_cards || 0);
       p.goals_for_while_on += (row.goals_for_while_on || 0);

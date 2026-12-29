@@ -4,6 +4,7 @@ import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { calculateRivalAnalysis } from "@/lib/scouting/rivalAnalysisEngine";
 import { getScoutingMatchOverridesMap } from "@/lib/scouting/matchOverrides";
 import {
+  fetchByMatchIds,
   isPlayedMatch,
   isSameClubName,
   normalizeClubCoreName,
@@ -127,31 +128,21 @@ export async function GET(request: Request) {
       : {};
     const orgSettings = { scouting: { matches: scoutingMatches } };
 
-    // 5. Obtener alineaciones y eventos en paralelo
-    const [lineupsRes, eventsRes] = await Promise.all([
-      statsAdmin.from("stat_lineups").select("*").in("match_id", matchIds),
-      statsAdmin
-        .from("stat_events")
-        .select("*")
-        .in("match_id", matchIds)
-        .order("minute", { ascending: true })
-        .order("extra_time", { ascending: true }),
+    // 5. Obtener alineaciones y eventos en paralelo sin truncamiento de 1000 filas
+    const [lineupsData, eventsData] = await Promise.all([
+      fetchByMatchIds<any>(statsAdmin, "stat_lineups", "*", matchIds),
+      fetchByMatchIds<any>(statsAdmin, "stat_events", "*", matchIds, (q) =>
+        q.order("minute", { ascending: true }).order("extra_time", { ascending: true })
+      ),
     ]);
-
-    if (lineupsRes.error) {
-      return NextResponse.json({ error: lineupsRes.error.message }, { status: 500 });
-    }
-    if (eventsRes.error) {
-      return NextResponse.json({ error: eventsRes.error.message }, { status: 500 });
-    }
 
     // 6. Calcular las métricas avanzadas de scouting en memoria
     const analysisResult = calculateRivalAnalysis(
       rivalName,
       season,
       rivalMatches,
-      lineupsRes.data || [],
-      eventsRes.data || [],
+      lineupsData,
+      eventsData,
       orgSettings
     );
 
