@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ParsedMatchReport, ParsedGoal } from "../parser/parseMatchPdf";
 import crypto from "crypto";
+import { canonicalizeTeamName } from "./teamAliases";
 
 // ============================================================
 // saveMatch.ts
@@ -335,7 +336,13 @@ export async function saveMatchTransactional(
   matchdayUrl?: string,
   rawText?: string
 ): Promise<string> {
-  const matchDate = parseSpanishDate(parsed.date);
+  const normalizedParsed: ParsedMatchReport = {
+    ...parsed,
+    local_team: parsed.local_team ? canonicalizeTeamName(parsed.local_team) : parsed.local_team,
+    visitor_team: parsed.visitor_team ? canonicalizeTeamName(parsed.visitor_team) : parsed.visitor_team,
+  };
+
+  const matchDate = parseSpanishDate(normalizedParsed.date);
 
   // 1. Reutilizar UUID existente si ya existe el fixture (por federation_id o por temporada/competición/jornada/equipos)
   let existingMatchId: string | null = null;
@@ -354,25 +361,36 @@ export async function saveMatchTransactional(
     // Match existing calendar fixture even when team names differ slightly (e.g. quotes around "B" or S.D./C.D.)
     const { data: candidates } = await supabase
       .from("stat_matches")
-      .select("id, home_team, away_team")
+      .select("id, home_team, away_team, home_score, away_score")
       .eq("season", season)
       .eq("competition", competitionName)
       .eq("matchday", jornada);
 
     const norm = (s: string) =>
-      s
+      canonicalizeTeamName(s)
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase()
         .replace(/["'.,\s]/g, "");
 
-    const targetHome = norm(parsed.local_team!);
-    const targetAway = norm(parsed.visitor_team!);
-    const matched = (candidates || []).find(
+    const targetHome = norm(normalizedParsed.local_team!);
+    const targetAway = norm(normalizedParsed.visitor_team!);
+    const exactMatch = (candidates || []).find(
       (c: any) =>
         norm(String(c.home_team || "")) === targetHome &&
         norm(String(c.away_team || "")) === targetAway
     );
+    const swappedUnplayedMatch =
+      !exactMatch
+        ? (candidates || []).find(
+            (c: any) =>
+              Number(c.home_score) === -1 &&
+              Number(c.away_score) === -1 &&
+              norm(String(c.home_team || "")) === targetAway &&
+              norm(String(c.away_team || "")) === targetHome
+          )
+        : undefined;
+    const matched = exactMatch || swappedUnplayedMatch;
 
     if (matched?.id) {
       existingMatchId = matched.id;
@@ -388,17 +406,17 @@ export async function saveMatchTransactional(
     season,
     matchday: jornada,
     match_date: matchDate,
-    venue: parsed.campo ?? null,
-    home_team: parsed.local_team!,
-    away_team: parsed.visitor_team!,
-    home_score: parsed.goals_local,
-    away_score: parsed.goals_visitor,
-    home_score_ht: parsed.goals_local_ht ?? null,
-    away_score_ht: parsed.goals_visitor_ht ?? null,
+    venue: normalizedParsed.campo ?? null,
+    home_team: normalizedParsed.local_team!,
+    away_team: normalizedParsed.visitor_team!,
+    home_score: normalizedParsed.goals_local,
+    away_score: normalizedParsed.goals_visitor,
+    home_score_ht: normalizedParsed.goals_local_ht ?? null,
+    away_score_ht: normalizedParsed.goals_visitor_ht ?? null,
     matchday_url: matchdayUrl ?? null,
     raw_text_hash: rawText ? hashText(rawText) : null,
-    local_staff: parsed.local_staff ?? null,
-    visitor_staff: parsed.visitor_staff ?? null,
+    local_staff: normalizedParsed.local_staff ?? null,
+    visitor_staff: normalizedParsed.visitor_staff ?? null,
     scraped_at: new Date().toISOString(),
   };
 
@@ -430,17 +448,17 @@ export async function saveMatchTransactional(
 
   try {
     // 2. Alineaciones
-    await saveLineups(matchId, parsed, supabase);
+    await saveLineups(matchId, normalizedParsed, supabase);
 
     // 3. Eventos
-    await saveEvents(matchId, parsed, supabase);
+    await saveEvents(matchId, normalizedParsed, supabase);
 
     // 4. Timeline de marcadores
-    const maxMinute = Math.max(90, ...parsed.goals.map((g) => g.minute + g.extra_time));
-    await saveScoreTimeline(matchId, parsed.goals, maxMinute, supabase);
+    const maxMinute = Math.max(90, ...normalizedParsed.goals.map((g) => g.minute + g.extra_time));
+    await saveScoreTimeline(matchId, normalizedParsed.goals, maxMinute, supabase);
 
     // 5. Influencia por jugador
-    await savePlayerInfluenceWithSeason(matchId, parsed, season, matchDate, supabase);
+    await savePlayerInfluenceWithSeason(matchId, normalizedParsed, season, matchDate, supabase);
 
     return matchId;
   } catch (err) {

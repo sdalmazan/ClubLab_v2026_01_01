@@ -117,6 +117,19 @@ async function main() {
       await browser.close();
     }
 
+    // Sincronizar automáticamente el calendario de equipos activos para la temporada
+    try {
+      const { syncAllActiveTeamsCalendar } = await import("../src/lib/scouting/calendarSync");
+      console.log(`  - Sincronizando calendario de equipos activos (${season})...`);
+      const syncRes = await syncAllActiveTeamsCalendar(season);
+      console.log(
+        `  ✓ Calendario sincronizado: ${syncRes.teamsSynced} equipo(s), ` +
+          `${syncRes.created} sesiones creadas, ${syncRes.updated} actualizadas, ${syncRes.matchesSynced} partidos vinculados.`
+      );
+    } catch (syncErr: any) {
+      console.warn(`  ⚠ No se pudo sincronizar automáticamente el calendario:`, syncErr?.message || syncErr);
+    }
+
     if (idx < seasonsToProcess.length - 1) {
       console.log("\n  - Pausa de seguridad de 10s antes de la siguiente temporada...");
       await new Promise((r) => setTimeout(r, 10000));
