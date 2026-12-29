@@ -1,7 +1,20 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Users, UserCheck, Gauge, ShieldAlert, TrendingUp, Shield, Trophy, Zap } from "lucide-react";
+import {
+  Users,
+  UserCheck,
+  Gauge,
+  ShieldAlert,
+  TrendingUp,
+  Shield,
+  Trophy,
+  Zap,
+  AlertTriangle,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
 
 interface TacticalReportGridProps {
   analysis: any;
@@ -9,7 +22,8 @@ interface TacticalReportGridProps {
   defaultTab?: "impact" | "squad" | "coach" | "dynamics" | "discipline";
 }
 
-type ImpactSort = "net" | "offensive" | "defensive" | "result" | "revulsive";
+type FieldSortKey = "net" | "offensive" | "defensive" | "result" | "minutes" | "goals";
+type RevSortKey = "score" | "appearances" | "minutes" | "goals" | "net" | "swing";
 
 export function TacticalReportGrid({
   analysis,
@@ -19,49 +33,150 @@ export function TacticalReportGrid({
   const [subTab, setSubTab] = useState<"impact" | "squad" | "coach" | "dynamics" | "discipline">(
     defaultTab
   );
-  const [impactSort, setImpactSort] = useState<ImpactSort>("net");
+  const [impactView, setImpactView] = useState<"field" | "revulsive">("field");
+  const [fieldSort, setFieldSort] = useState<{ key: FieldSortKey; dir: "desc" | "asc" }>({
+    key: "net",
+    dir: "desc",
+  });
+  const [revSort, setRevSort] = useState<{ key: RevSortKey; dir: "desc" | "asc" }>({
+    key: "score",
+    dir: "desc",
+  });
+  const [onlyReliable, setOnlyReliable] = useState(false);
 
-  const sortedImpactPlayers = useMemo(() => {
-    const list: any[] = analysis?.playerImpact?.players || [];
-    if (impactSort === "revulsive") {
-      return [...list]
-        .filter((p) => p.subAppearances > 0)
-        .sort(
-          (a, b) =>
-            b.subNetDiff * 2 + b.subGoals * 3 + b.subPointsSwing -
-              (a.subNetDiff * 2 + a.subGoals * 3 + a.subPointsSwing) ||
-            b.subMinutes - a.subMinutes
-        );
-    }
-    if (impactSort === "offensive") {
-      return [...list].sort(
-        (a, b) =>
-          (b.offensiveDelta ?? -999) - (a.offensiveDelta ?? -999) ||
-          b.gfPer90On - a.gfPer90On ||
-          b.goals - a.goals
-      );
-    }
-    if (impactSort === "defensive") {
-      return [...list].sort(
-        (a, b) =>
-          (b.defensiveDelta ?? -999) - (a.defensiveDelta ?? -999) ||
-          a.gaPer90On - b.gaPer90On
-      );
-    }
-    if (impactSort === "result") {
-      return [...list].sort(
-        (a, b) =>
-          (b.ppgDelta ?? -999) - (a.ppgDelta ?? -999) ||
-          b.starterRecord.ppg - a.starterRecord.ppg
-      );
-    }
-    return [...list].sort(
-      (a, b) =>
-        (b.netDelta ?? -999) - (a.netDelta ?? -999) ||
-        b.netDiffOn - a.netDiffOn ||
-        b.minutesOn - a.minutesOn
+  const impact = analysis?.playerImpact;
+  const minSampleMinutes: number = impact?.minSampleMinutes ?? 180;
+  const reliableMinutes: number = impact?.reliableMinutes ?? 270;
+  const reliableSplitMatches: number = impact?.reliableSplitMatches ?? 3;
+  const reliableSubMinutes: number = impact?.reliableSubMinutes ?? 90;
+
+  const toggleFieldSort = (key: FieldSortKey) => {
+    setFieldSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === "desc" ? "asc" : "desc" } : { key, dir: "desc" }
     );
-  }, [analysis?.playerImpact?.players, impactSort]);
+  };
+
+  const toggleRevSort = (key: RevSortKey) => {
+    setRevSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === "desc" ? "asc" : "desc" } : { key, dir: "desc" }
+    );
+  };
+
+  const allImpactPlayers: any[] = impact?.players || [];
+
+  const fieldPlayers = useMemo(() => {
+    const filtered = onlyReliable
+      ? allImpactPlayers.filter((p) => (p.minutesOn ?? 0) >= minSampleMinutes)
+      : allImpactPlayers;
+    const mul = fieldSort.dir === "desc" ? 1 : -1;
+
+    return [...filtered].sort((a, b) => {
+      if (fieldSort.key === "minutes") {
+        return ((a.minutesOn ?? 0) - (b.minutesOn ?? 0)) * -mul;
+      }
+      if (fieldSort.key === "goals") {
+        return (
+          ((a.goals ?? 0) - (b.goals ?? 0)) * -mul ||
+          ((a.decisiveGoals ?? 0) - (b.decisiveGoals ?? 0)) * -mul
+        );
+      }
+      if (fieldSort.key === "offensive") {
+        const aHas = a.offensiveDelta !== null && a.offensiveDelta !== undefined;
+        const bHas = b.offensiveDelta !== null && b.offensiveDelta !== undefined;
+        if (aHas !== bHas) return aHas ? -1 : 1;
+        if (aHas && bHas) return (b.offensiveDelta - a.offensiveDelta) * mul;
+        const aOk = (a.minutesOn ?? 0) >= 90;
+        const bOk = (b.minutesOn ?? 0) >= 90;
+        if (aOk !== bOk) return aOk ? -1 : 1;
+        return ((b.gfPer90On ?? 0) - (a.gfPer90On ?? 0)) * mul || (b.goals ?? 0) - (a.goals ?? 0);
+      }
+      if (fieldSort.key === "defensive") {
+        const aHas = a.defensiveDelta !== null && a.defensiveDelta !== undefined;
+        const bHas = b.defensiveDelta !== null && b.defensiveDelta !== undefined;
+        if (aHas !== bHas) return aHas ? -1 : 1;
+        if (aHas && bHas) return (b.defensiveDelta - a.defensiveDelta) * mul;
+        const aOk = (a.minutesOn ?? 0) >= 90;
+        const bOk = (b.minutesOn ?? 0) >= 90;
+        if (aOk !== bOk) return aOk ? -1 : 1;
+        return ((a.gaPer90On ?? 0) - (b.gaPer90On ?? 0)) * mul;
+      }
+      if (fieldSort.key === "result") {
+        const aHas = a.ppgDelta !== null && a.ppgDelta !== undefined;
+        const bHas = b.ppgDelta !== null && b.ppgDelta !== undefined;
+        if (aHas !== bHas) return aHas ? -1 : 1;
+        if (aHas && bHas) return (b.ppgDelta - a.ppgDelta) * mul;
+        return ((b.starterRecord?.ppg ?? 0) - (a.starterRecord?.ppg ?? 0)) * mul;
+      }
+      // default: net
+      const aHas = a.netDelta !== null && a.netDelta !== undefined;
+      const bHas = b.netDelta !== null && b.netDelta !== undefined;
+      if (aHas !== bHas) return aHas ? -1 : 1;
+      if (aHas && bHas) return (b.netDelta - a.netDelta) * mul;
+      return ((b.netDiffOn ?? 0) - (a.netDiffOn ?? 0)) * mul || (b.minutesOn ?? 0) - (a.minutesOn ?? 0);
+    });
+  }, [allImpactPlayers, fieldSort, onlyReliable, minSampleMinutes]);
+
+  const revulsivePlayers = useMemo(() => {
+    const filtered = allImpactPlayers.filter((p) => {
+      if ((p.subAppearances ?? 0) <= 0) return false;
+      if (onlyReliable && (p.subMinutes ?? 0) < reliableSubMinutes) return false;
+      return true;
+    });
+    const mul = revSort.dir === "desc" ? 1 : -1;
+
+    return [...filtered].sort((a, b) => {
+      if (revSort.key === "appearances") {
+        return ((b.subAppearances ?? 0) - (a.subAppearances ?? 0)) * mul || (b.subMinutes ?? 0) - (a.subMinutes ?? 0);
+      }
+      if (revSort.key === "minutes") {
+        return ((b.subMinutes ?? 0) - (a.subMinutes ?? 0)) * mul;
+      }
+      if (revSort.key === "goals") {
+        return ((b.subGoals ?? 0) - (a.subGoals ?? 0)) * mul || (b.subNetDiff ?? 0) - (a.subNetDiff ?? 0);
+      }
+      if (revSort.key === "net") {
+        return ((b.subNetDiff ?? 0) - (a.subNetDiff ?? 0)) * mul || (b.subMinutes ?? 0) - (a.subMinutes ?? 0);
+      }
+      if (revSort.key === "swing") {
+        return ((b.subPointsSwing ?? 0) - (a.subPointsSwing ?? 0)) * mul || (b.subNetDiff ?? 0) - (a.subNetDiff ?? 0);
+      }
+      const scoreA = (a.subNetDiff ?? 0) * 2 + (a.subGoals ?? 0) * 3 + (a.subPointsSwing ?? 0);
+      const scoreB = (b.subNetDiff ?? 0) * 2 + (b.subGoals ?? 0) * 3 + (b.subPointsSwing ?? 0);
+      return (scoreB - scoreA) * mul || (b.subMinutes ?? 0) - (a.subMinutes ?? 0);
+    });
+  }, [allImpactPlayers, revSort, onlyReliable, reliableSubMinutes]);
+
+  const spotlights = impact?.spotlights;
+
+  const hasLowSampleWarning = useMemo(() => {
+    if (impactView === "revulsive") {
+      return (
+        revulsivePlayers.some((p) => p.sampleFlags?.lowSubMinutes) ||
+        Boolean(spotlights?.bestRevulsive?.sampleFlags?.lowSubMinutes)
+      );
+    }
+    const anySpotlightFlag =
+      Boolean(
+        spotlights?.offensiveCatalyst?.sampleFlags?.lowMinutesOn ||
+          spotlights?.offensiveCatalyst?.sampleFlags?.lowMinutesOff
+      ) ||
+      Boolean(
+        spotlights?.defensiveAnchor?.sampleFlags?.lowMinutesOn ||
+          spotlights?.defensiveAnchor?.sampleFlags?.lowMinutesOff
+      ) ||
+      Boolean(spotlights?.resultDriver?.sampleFlags?.lowStartsSplit) ||
+      Boolean(spotlights?.bestRevulsive?.sampleFlags?.lowSubMinutes);
+
+    return (
+      anySpotlightFlag ||
+      fieldPlayers.some(
+        (p) =>
+          p.sampleFlags?.lowMinutesOn ||
+          p.sampleFlags?.lowMinutesOff ||
+          (p.starts > 0 && p.sampleFlags?.lowStartsSplit)
+      )
+    );
+  }, [impactView, fieldPlayers, revulsivePlayers, spotlights]);
 
   if (!analysis || !analysis.squad) {
     return null;
@@ -75,8 +190,6 @@ export function TacticalReportGrid({
     { id: "discipline" as const, label: "Disciplina y Ataque", icon: ShieldAlert },
   ];
 
-  const impact = analysis.playerImpact;
-  const spotlights = impact?.spotlights;
   const fmtSigned = (v: number | null | undefined, decimals = 2) => {
     if (v === null || v === undefined || Number.isNaN(v)) return "—";
     return `${v > 0 ? "+" : ""}${v.toFixed(decimals)}`;
@@ -84,6 +197,15 @@ export function TacticalReportGrid({
   const fmtDeltaClass = (v: number | null | undefined) => {
     if (v === null || v === undefined || v === 0) return "text-slate-500";
     return v > 0 ? "text-emerald-400" : "text-rose-400";
+  };
+
+  const renderSortIcon = (active: boolean, dir: "desc" | "asc") => {
+    if (!active) return <ArrowUpDown className="h-2.5 w-2.5 text-slate-600 inline ml-1" />;
+    return dir === "desc" ? (
+      <ChevronDown className="h-3 w-3 text-primary inline ml-0.5" />
+    ) : (
+      <ChevronUp className="h-3 w-3 text-primary inline ml-0.5" />
+    );
   };
 
   return (
@@ -145,6 +267,15 @@ export function TacticalReportGrid({
                         <div className="text-[10px] font-mono text-slate-400 tabular-nums">
                           {spotlights.offensiveCatalyst.gfPer90On.toFixed(2)} con él · {spotlights.offensiveCatalyst.gfPer90Off?.toFixed(2) ?? "—"} sin él
                         </div>
+                        {(spotlights.offensiveCatalyst.sampleFlags?.lowMinutesOn ||
+                          spotlights.offensiveCatalyst.sampleFlags?.lowMinutesOff) && (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[9px] font-mono text-amber-300">
+                            <AlertTriangle className="h-3 w-3 shrink-0" />
+                            <span>
+                              Muestra reducida ({spotlights.offensiveCatalyst.minutesOn}&apos; con / {spotlights.offensiveCatalyst.minutesOff}&apos; sin)
+                            </span>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="text-xs text-slate-500 pt-1">Muestra insuficiente</div>
@@ -171,6 +302,15 @@ export function TacticalReportGrid({
                         <div className="text-[10px] font-mono text-slate-400 tabular-nums">
                           {spotlights.defensiveAnchor.gaPer90On.toFixed(2)} con él · {spotlights.defensiveAnchor.gaPer90Off?.toFixed(2) ?? "—"} sin él
                         </div>
+                        {(spotlights.defensiveAnchor.sampleFlags?.lowMinutesOn ||
+                          spotlights.defensiveAnchor.sampleFlags?.lowMinutesOff) && (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[9px] font-mono text-amber-300">
+                            <AlertTriangle className="h-3 w-3 shrink-0" />
+                            <span>
+                              Muestra reducida ({spotlights.defensiveAnchor.minutesOn}&apos; con / {spotlights.defensiveAnchor.minutesOff}&apos; sin)
+                            </span>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="text-xs text-slate-500 pt-1">Muestra insuficiente</div>
@@ -194,6 +334,14 @@ export function TacticalReportGrid({
                         <div className="text-[10px] font-mono text-slate-400 tabular-nums">
                           Tit. {spotlights.resultDriver.starterRecord.ppg.toFixed(2)} ({spotlights.resultDriver.starterRecord.w}-{spotlights.resultDriver.starterRecord.d}-{spotlights.resultDriver.starterRecord.l}) · Sin {spotlights.resultDriver.nonStarterRecord?.ppg.toFixed(2) ?? "—"}
                         </div>
+                        {spotlights.resultDriver.sampleFlags?.lowStartsSplit && (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[9px] font-mono text-amber-300">
+                            <AlertTriangle className="h-3 w-3 shrink-0" />
+                            <span>
+                              Muestra reducida ({spotlights.resultDriver.starts} tit. / {spotlights.resultDriver.notStartedMatches} sin)
+                            </span>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="text-xs text-slate-500 pt-1">Muestra insuficiente</div>
@@ -218,6 +366,12 @@ export function TacticalReportGrid({
                         <div className="text-[10px] font-mono text-slate-400 tabular-nums">
                           {spotlights.bestRevulsive.subAppearances} ent. ({spotlights.bestRevulsive.subMinutes}&apos;) · {spotlights.bestRevulsive.subGoals} g · {spotlights.bestRevulsive.subPointsSwing > 0 ? `+${spotlights.bestRevulsive.subPointsSwing}` : spotlights.bestRevulsive.subPointsSwing} pts
                         </div>
+                        {spotlights.bestRevulsive.sampleFlags?.lowSubMinutes && (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[9px] font-mono text-amber-300">
+                            <AlertTriangle className="h-3 w-3 shrink-0" />
+                            <span>Muestra reducida ({spotlights.bestRevulsive.subMinutes}&apos; supl.)</span>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="text-xs text-slate-500 pt-1">Sin revulsivo claro</div>
@@ -225,34 +379,63 @@ export function TacticalReportGrid({
                   </div>
                 </div>
 
-                {/* Sort Pill Bar */}
+                {/* Simplified 2-View Bar + Reliable Sample Filter */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex flex-wrap gap-1 p-0.5 bg-slate-950 rounded-md border border-white/10">
-                    {[
-                      { id: "net" as const, label: "Impacto neto" },
-                      { id: "offensive" as const, label: "Ofensivo" },
-                      { id: "defensive" as const, label: "Defensivo" },
-                      { id: "result" as const, label: "Resultado (Pts)" },
-                      { id: "revulsive" as const, label: "Revulsivos" },
-                    ].map((s) => (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex gap-1 p-0.5 bg-slate-950 rounded-md border border-white/10">
                       <button
-                        key={s.id}
                         type="button"
-                        onClick={() => setImpactSort(s.id)}
-                        className={`px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider rounded cursor-pointer transition-colors ${
-                          impactSort === s.id
+                        onClick={() => setImpactView("field")}
+                        className={`px-3 py-1 text-[10px] font-mono font-bold uppercase tracking-wider rounded cursor-pointer transition-colors ${
+                          impactView === "field"
                             ? "bg-primary text-primary-foreground"
                             : "text-slate-400 hover:text-white"
                         }`}
                       >
-                        {s.label}
+                        Impacto en campo ({fieldPlayers.length})
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => setImpactView("revulsive")}
+                        className={`px-3 py-1 text-[10px] font-mono font-bold uppercase tracking-wider rounded cursor-pointer transition-colors ${
+                          impactView === "revulsive"
+                            ? "bg-primary text-primary-foreground"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        Revulsivos ({revulsivePlayers.length})
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyReliable((v) => !v)}
+                      className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider rounded-md border cursor-pointer transition-colors ${
+                        onlyReliable
+                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-bold"
+                          : "bg-slate-950 border-white/10 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      Solo muestra fiable (≥{impactView === "field" ? minSampleMinutes : reliableSubMinutes}&apos;)
+                    </button>
                   </div>
                   <span className="text-[10px] font-mono text-slate-500">
-                    Umbral ON/OFF: ≥{impact.minSampleMinutes}&apos; con y sin el jugador
+                    Pulsa en las cabeceras para ordenar
                   </span>
                 </div>
+
+                {/* Conditional Low-Sample Disclaimer Banner */}
+                {hasLowSampleWarning && (
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200/90">
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Aviso de muestra reducida:</strong> Los registros marcados con aviso
+                      corresponden a jugadores con pocos minutos en ese tramo (&lt;{reliableMinutes}&apos;
+                      en campo/fuera, &lt;{reliableSplitMatches} partidos por bloque o &lt;
+                      {reliableSubMinutes}&apos; de revulsivo). Sus promedios por 90&apos; pueden salir
+                      artificialmente acentuados.
+                    </span>
+                  </div>
+                )}
 
                 {/* Interactive Impact Matrix */}
                 <div className="overflow-x-auto border border-white/10 rounded-lg bg-slate-950">
@@ -260,122 +443,312 @@ export function TacticalReportGrid({
                     <thead>
                       <tr className="border-b border-white/10 text-[9px] font-mono uppercase tracking-wider text-slate-500">
                         <th className="py-2.5 px-3">Jugador</th>
-                        <th className="py-2.5 px-2 text-center">PJ (Tit.)</th>
-                        <th className="py-2.5 px-2 text-center">Min</th>
-                        {impactSort === "revulsive" ? (
+                        {impactView === "revulsive" ? (
                           <>
-                            <th className="py-2.5 px-2 text-center">Entradas</th>
-                            <th className="py-2.5 px-2 text-center">Min supl.</th>
-                            <th className="py-2.5 px-2 text-center">Goles supl.</th>
-                            <th className="py-2.5 px-2 text-center">Dif. +/-</th>
-                            <th className="py-2.5 px-2 text-center">Swing pts</th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${revSort.key === "appearances" ? "text-primary" : ""}`}
+                              onClick={() => toggleRevSort("appearances")}
+                            >
+                              Entradas{renderSortIcon(revSort.key === "appearances", revSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${revSort.key === "minutes" ? "text-primary" : ""}`}
+                              onClick={() => toggleRevSort("minutes")}
+                            >
+                              Min supl.{renderSortIcon(revSort.key === "minutes", revSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${revSort.key === "goals" ? "text-primary" : ""}`}
+                              onClick={() => toggleRevSort("goals")}
+                            >
+                              Goles supl.{renderSortIcon(revSort.key === "goals", revSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${revSort.key === "net" ? "text-primary" : ""}`}
+                              onClick={() => toggleRevSort("net")}
+                            >
+                              Dif. +/-{renderSortIcon(revSort.key === "net", revSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${revSort.key === "swing" ? "text-primary" : ""}`}
+                              onClick={() => toggleRevSort("swing")}
+                            >
+                              Swing pts{renderSortIcon(revSort.key === "swing", revSort.dir)}
+                            </th>
                           </>
                         ) : (
                           <>
-                            <th className="py-2.5 px-2 text-center">GF/90 (Con/Sin)</th>
-                            <th className="py-2.5 px-2 text-center">GC/90 (Con/Sin)</th>
-                            <th className="py-2.5 px-2 text-center">Neto +/-</th>
-                            <th className="py-2.5 px-2 text-center">Pts/P (Tit./Sin)</th>
-                            <th className="py-2.5 px-2 text-center">G (Dec.)</th>
+                            <th className="py-2.5 px-2 text-center">PJ (Tit.)</th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${fieldSort.key === "minutes" ? "text-primary" : ""}`}
+                              onClick={() => toggleFieldSort("minutes")}
+                            >
+                              Min{renderSortIcon(fieldSort.key === "minutes", fieldSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${fieldSort.key === "offensive" ? "text-primary" : ""}`}
+                              onClick={() => toggleFieldSort("offensive")}
+                            >
+                              GF/90 (Con/Sin){renderSortIcon(fieldSort.key === "offensive", fieldSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${fieldSort.key === "defensive" ? "text-primary" : ""}`}
+                              onClick={() => toggleFieldSort("defensive")}
+                            >
+                              GC/90 (Con/Sin){renderSortIcon(fieldSort.key === "defensive", fieldSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${fieldSort.key === "net" ? "text-primary" : ""}`}
+                              onClick={() => toggleFieldSort("net")}
+                            >
+                              Neto +/-{renderSortIcon(fieldSort.key === "net", fieldSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${fieldSort.key === "result" ? "text-primary" : ""}`}
+                              onClick={() => toggleFieldSort("result")}
+                            >
+                              Pts/P (Tit./Sin){renderSortIcon(fieldSort.key === "result", fieldSort.dir)}
+                            </th>
+                            <th
+                              className={`py-2.5 px-2 text-center cursor-pointer select-none hover:text-white transition-colors ${fieldSort.key === "goals" ? "text-primary" : ""}`}
+                              onClick={() => toggleFieldSort("goals")}
+                            >
+                              G (Dec.){renderSortIcon(fieldSort.key === "goals", fieldSort.dir)}
+                            </th>
                           </>
                         )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
-                      {sortedImpactPlayers.map((p: any) => (
-                        <tr key={p.name} className="hover:bg-white/[0.02] transition-colors">
-                          <td className="py-2 px-3 font-medium text-white truncate max-w-[180px]" title={p.name}>
-                            {p.name}
+                      {(impactView === "revulsive" ? revulsivePlayers : fieldPlayers).length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={impactView === "revulsive" ? 6 : 8}
+                            className="py-8 text-center text-xs text-slate-500"
+                          >
+                            No hay jugadores que cumplan el filtro actual.
                           </td>
-                          <td className="py-2 px-2 text-center font-mono text-slate-300 tabular-nums whitespace-nowrap">
-                            {p.matchesPlayed} ({p.starts})
-                          </td>
-                          <td className="py-2 px-2 text-center font-mono text-slate-400 tabular-nums">
-                            {p.minutesOn}&apos;
-                          </td>
-                          {impactSort === "revulsive" ? (
-                            <>
+                        </tr>
+                      ) : impactView === "revulsive" ? (
+                        revulsivePlayers.map((p: any) => {
+                          const lowSub = Boolean(p.sampleFlags?.lowSubMinutes);
+                          const subTitle = `Solo ${p.subMinutes}' como suplente (<${reliableSubMinutes}'): impacto poco representativo`;
+                          return (
+                            <tr key={p.name} className="hover:bg-white/[0.02] transition-colors">
+                              <td className="py-2 px-3 font-medium text-white max-w-[200px]">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate" title={p.name}>
+                                    {p.name}
+                                  </span>
+                                  {lowSub && (
+                                    <span
+                                      title={subTitle}
+                                      className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[9px] font-mono text-amber-300 shrink-0"
+                                    >
+                                      <AlertTriangle className="h-2.5 w-2.5" />
+                                      <span>&lt;{reliableSubMinutes}&apos;</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
                               <td className="py-2 px-2 text-center font-mono text-slate-300 tabular-nums">
                                 {p.subAppearances}
                               </td>
-                              <td className="py-2 px-2 text-center font-mono text-slate-400 tabular-nums">
+                              <td
+                                className={`py-2 px-2 text-center font-mono tabular-nums ${lowSub ? "text-amber-300/80" : "text-slate-400"}`}
+                                title={lowSub ? subTitle : undefined}
+                              >
                                 {p.subMinutes}&apos;
                               </td>
                               <td className="py-2 px-2 text-center font-mono text-white tabular-nums">
                                 {p.subGoals}
                               </td>
-                              <td className={`py-2 px-2 text-center font-mono font-bold tabular-nums ${fmtDeltaClass(p.subNetDiff)}`}>
+                              <td
+                                className={`py-2 px-2 text-center font-mono font-bold tabular-nums ${
+                                  lowSub ? "text-amber-300/80" : fmtDeltaClass(p.subNetDiff)
+                                }`}
+                                title={lowSub ? subTitle : undefined}
+                              >
                                 {p.subNetDiff > 0 ? `+${p.subNetDiff}` : p.subNetDiff}
                               </td>
-                              <td className={`py-2 px-2 text-center font-mono font-bold tabular-nums ${fmtDeltaClass(p.subPointsSwing)}`}>
+                              <td
+                                className={`py-2 px-2 text-center font-mono font-bold tabular-nums ${
+                                  lowSub ? "text-amber-300/80" : fmtDeltaClass(p.subPointsSwing)
+                                }`}
+                                title={lowSub ? subTitle : undefined}
+                              >
                                 {p.subPointsSwing > 0 ? `+${p.subPointsSwing}` : p.subPointsSwing}
                               </td>
-                            </>
-                          ) : (
-                            <>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        fieldPlayers.map((p: any) => {
+                          const veryLow = Boolean(p.sampleFlags?.veryLowMinutesOn);
+                          const lowOnOff =
+                            Boolean(p.sampleFlags?.lowMinutesOn) ||
+                            Boolean(p.sampleFlags?.lowMinutesOff);
+                          const lowSplit =
+                            p.starts > 0 && Boolean(p.sampleFlags?.lowStartsSplit);
+                          const onOffTitle =
+                            p.sampleFlags?.warningReason ||
+                            `Muestra reducida (${p.minutesOn}' con / ${p.minutesOff}' sin)`;
+                          const splitTitle = `Muestra reducida: ${p.starts} tit. / ${p.notStartedMatches} sin iniciar`;
+
+                          return (
+                            <tr key={p.name} className="hover:bg-white/[0.02] transition-colors">
+                              <td className="py-2 px-3 font-medium text-white max-w-[210px]">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate" title={p.name}>
+                                    {p.name}
+                                  </span>
+                                  {veryLow ? (
+                                    <span
+                                      title={onOffTitle}
+                                      className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-mono text-amber-300 shrink-0"
+                                    >
+                                      <AlertTriangle className="h-2.5 w-2.5" />
+                                      <span>&lt;90&apos;</span>
+                                    </span>
+                                  ) : lowOnOff ? (
+                                    <span title={onOffTitle} className="shrink-0">
+                                      <AlertTriangle className="h-3 w-3 text-amber-400/90" />
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </td>
+                              <td className="py-2 px-2 text-center font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                                {p.matchesPlayed} ({p.starts})
+                              </td>
+                              <td
+                                className={`py-2 px-2 text-center font-mono tabular-nums ${
+                                  veryLow ? "text-amber-300" : "text-slate-400"
+                                }`}
+                                title={veryLow ? onOffTitle : undefined}
+                              >
+                                {p.minutesOn}&apos;
+                              </td>
                               <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
-                                <span className="text-slate-200">{p.gfPer90On.toFixed(2)}</span>
+                                <span
+                                  className={veryLow ? "text-slate-500" : "text-slate-200"}
+                                  title={
+                                    veryLow
+                                      ? `Menos de 90' jugados (${p.minutesOn}'): tasa por 90' muy volátil`
+                                      : undefined
+                                  }
+                                >
+                                  {p.gfPer90On.toFixed(2)}
+                                </span>
                                 <span className="text-slate-600 mx-1">/</span>
                                 <span className="text-slate-400">
                                   {p.gfPer90Off !== null ? p.gfPer90Off.toFixed(2) : "—"}
                                 </span>
                                 {p.offensiveDelta !== null && (
-                                  <span className={`ml-1 text-[10px] font-bold ${fmtDeltaClass(p.offensiveDelta)}`}>
+                                  <span
+                                    className={`ml-1 text-[10px] font-bold ${
+                                      lowOnOff ? "text-amber-300/90" : fmtDeltaClass(p.offensiveDelta)
+                                    }`}
+                                    title={lowOnOff ? onOffTitle : undefined}
+                                  >
                                     ({fmtSigned(p.offensiveDelta)})
                                   </span>
                                 )}
                               </td>
                               <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
-                                <span className="text-slate-200">{p.gaPer90On.toFixed(2)}</span>
+                                <span
+                                  className={veryLow ? "text-slate-500" : "text-slate-200"}
+                                  title={
+                                    veryLow
+                                      ? `Menos de 90' jugados (${p.minutesOn}'): tasa por 90' muy volátil`
+                                      : undefined
+                                  }
+                                >
+                                  {p.gaPer90On.toFixed(2)}
+                                </span>
                                 <span className="text-slate-600 mx-1">/</span>
                                 <span className="text-slate-400">
                                   {p.gaPer90Off !== null ? p.gaPer90Off.toFixed(2) : "—"}
                                 </span>
                                 {p.defensiveDelta !== null && (
-                                  <span className={`ml-1 text-[10px] font-bold ${fmtDeltaClass(p.defensiveDelta)}`}>
-                                    ({p.defensiveDelta > 0 ? `-${p.defensiveDelta.toFixed(2)}` : `+${Math.abs(p.defensiveDelta).toFixed(2)}`})
+                                  <span
+                                    className={`ml-1 text-[10px] font-bold ${
+                                      lowOnOff ? "text-amber-300/90" : fmtDeltaClass(p.defensiveDelta)
+                                    }`}
+                                    title={lowOnOff ? onOffTitle : undefined}
+                                  >
+                                    (
+                                    {p.defensiveDelta > 0
+                                      ? `-${p.defensiveDelta.toFixed(2)}`
+                                      : `+${Math.abs(p.defensiveDelta).toFixed(2)}`}
+                                    )
                                   </span>
                                 )}
                               </td>
                               <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
-                                <span className={`font-bold ${fmtDeltaClass(p.netDiffOn)}`}>
+                                <span
+                                  className={`font-bold ${
+                                    veryLow ? "text-slate-500" : fmtDeltaClass(p.netDiffOn)
+                                  }`}
+                                >
                                   {p.netDiffOn > 0 ? `+${p.netDiffOn}` : p.netDiffOn}
                                 </span>
                                 {p.netDelta !== null && (
-                                  <span className={`ml-1 text-[10px] ${fmtDeltaClass(p.netDelta)}`}>
+                                  <span
+                                    className={`ml-1 text-[10px] ${
+                                      lowOnOff ? "text-amber-300/90" : fmtDeltaClass(p.netDelta)
+                                    }`}
+                                    title={lowOnOff ? onOffTitle : undefined}
+                                  >
                                     ({fmtSigned(p.netDelta)}/90)
                                   </span>
                                 )}
                               </td>
                               <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
-                                <span className="text-slate-200">{p.starterRecord.ppg.toFixed(2)}</span>
+                                <span className={lowSplit ? "text-slate-300" : "text-slate-200"}>
+                                  {p.starterRecord.ppg.toFixed(2)}
+                                </span>
                                 <span className="text-slate-600 mx-1">/</span>
                                 <span className="text-slate-400">
-                                  {p.nonStarterRecord ? p.nonStarterRecord.ppg.toFixed(2) : "siempre tit."}
+                                  {p.nonStarterRecord
+                                    ? p.nonStarterRecord.ppg.toFixed(2)
+                                    : "siempre tit."}
                                 </span>
                                 {p.ppgDelta !== null && (
-                                  <span className={`ml-1 text-[10px] font-bold ${fmtDeltaClass(p.ppgDelta)}`}>
+                                  <span
+                                    className={`ml-1 text-[10px] font-bold ${
+                                      lowSplit ? "text-amber-300/90" : fmtDeltaClass(p.ppgDelta)
+                                    }`}
+                                    title={lowSplit ? splitTitle : undefined}
+                                  >
                                     ({fmtSigned(p.ppgDelta)})
+                                  </span>
+                                )}
+                                {lowSplit && (
+                                  <span title={splitTitle} className="inline-flex ml-1 align-middle">
+                                    <AlertTriangle className="h-2.5 w-2.5 text-amber-400/80" />
                                   </span>
                                 )}
                               </td>
                               <td className="py-2 px-2 text-center font-mono tabular-nums whitespace-nowrap">
                                 <span className="text-white font-semibold">{p.goals}</span>
                                 {p.decisiveGoals > 0 && (
-                                  <span className="ml-1 text-[9px] text-primary" title="Goles que empatan o adelantan al equipo">
+                                  <span
+                                    className="ml-1 text-[9px] text-primary"
+                                    title="Goles que empatan o adelantan al equipo"
+                                  >
                                     ({p.decisiveGoals})
                                   </span>
                                 )}
                               </td>
-                            </>
-                          )}
-                        </tr>
-                      ))}
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
                 <p className="text-[10px] text-slate-500">
-                  <strong>GF/90</strong> = goles a favor por 90&apos;. <strong>GC/90</strong> = goles encajados por 90&apos; (en verde negativo = encaja menos con ese jugador). <strong>G (Dec.)</strong> = goles totales y decisivos (empatan o adelantan al equipo). <strong>Swing pts</strong> = diferencia de puntos entre el marcador al entrar y al finalizar.
+                  <strong>GF/90</strong> = goles a favor por 90&apos;. <strong>GC/90</strong> = goles encajados por 90&apos; (en verde negativo = encaja menos con ese jugador). <strong>G (Dec.)</strong> = goles totales y decisivos (empatan o adelantan al equipo). <strong>Swing pts</strong> = diferencia de puntos entre el marcador al entrar y al finalizar. Umbral mínimo ON/OFF: ≥{minSampleMinutes}&apos; con y sin el jugador.
                 </p>
               </>
             )}

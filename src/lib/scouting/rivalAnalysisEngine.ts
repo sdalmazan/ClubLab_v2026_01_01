@@ -36,11 +36,22 @@ export interface PlayerImpactProfile {
   subPointsSwing: number;
   cleanSheetMatches: number;
   eligibleFullMatches: number;
+  sampleFlags: {
+    lowMinutesOn: boolean;
+    veryLowMinutesOn: boolean;
+    lowMinutesOff: boolean;
+    lowStartsSplit: boolean;
+    lowSubMinutes: boolean;
+    warningReason: string | null;
+  };
 }
 
 export interface PlayerImpactSummary {
   minSampleMinutes: number;
   minSplitMatches: number;
+  reliableMinutes: number;
+  reliableSplitMatches: number;
+  reliableSubMinutes: number;
   totalTeamMinutes: number;
   players: PlayerImpactProfile[];
   spotlights: {
@@ -681,6 +692,9 @@ export function calculateRivalAnalysis(
   // ═══ 6. PLAYER IMPACT ANALYTICS (OFFENSIVE, DEFENSIVE, RESULT & REVULSIVE ON/OFF) ═══
   const minSampleMinutes = totalMatches >= 6 ? 180 : 90;
   const minSplitMatches = totalMatches >= 6 ? 3 : 2;
+  const reliableMinutes = totalMatches >= 8 ? 360 : totalMatches >= 5 ? 270 : 180;
+  const reliableSplitMatches = totalMatches >= 8 ? 4 : 3;
+  const reliableSubMinutes = 90;
   const totalTeamMinutes = totalMatches * 90;
 
   const matchMetaMap = new Map<
@@ -855,6 +869,25 @@ export function calculateRivalAnalysis(
       const nonStarterPpg = nonStarterTotal > 0 ? round2((nw * 3 + nd) / nonStarterTotal) : 0;
       const hasSplitSample = starterTotal >= minSplitMatches && nonStarterTotal >= minSplitMatches;
 
+      const veryLowMinutesOn = a.minutesOn < 90;
+      const lowMinutesOn = a.minutesOn < reliableMinutes;
+      const lowMinutesOff = minutesOff > 0 && minutesOff < reliableMinutes;
+      const lowStartsSplit =
+        starterTotal < reliableSplitMatches ||
+        (nonStarterTotal > 0 && nonStarterTotal < reliableSplitMatches);
+      const lowSubMinutes = a.subAppearances > 0 && a.subMinutes < reliableSubMinutes;
+
+      let warningReason: string | null = null;
+      if (veryLowMinutesOn) {
+        warningReason = `Solo ${a.minutesOn}' jugados: tasas por 90' muy volátiles`;
+      } else if (lowMinutesOn) {
+        warningReason = `Muestra reducida (${a.minutesOn}' jugados < ${reliableMinutes}' recomendados)`;
+      } else if (hasOnOffSample && lowMinutesOff) {
+        warningReason = `Comparativa sin él basada en pocos minutos (${minutesOff}' fuera)`;
+      } else if (lowStartsSplit && starterTotal > 0 && nonStarterTotal > 0) {
+        warningReason = `Bloque titular/suplente con pocos partidos (${starterTotal} tit. / ${nonStarterTotal} sin iniciar)`;
+      }
+
       return {
         name: a.name,
         matchesPlayed: a.matchesPlayed,
@@ -886,26 +919,54 @@ export function calculateRivalAnalysis(
         subPointsSwing: a.subPointsSwing,
         cleanSheetMatches: a.cleanSheetMatches,
         eligibleFullMatches: a.eligibleFullMatches,
+        sampleFlags: {
+          lowMinutesOn,
+          veryLowMinutesOn,
+          lowMinutesOff,
+          lowStartsSplit,
+          lowSubMinutes,
+          warningReason,
+        },
       };
     })
     .sort((a, b) => (b.netDelta ?? -999) - (a.netDelta ?? -999) || b.netDiffOn - a.netDiffOn || b.minutesOn - a.minutesOn);
 
   const offensiveCatalyst =
     [...playerImpactList]
+      .filter((p) => p.offensiveDelta !== null && !p.sampleFlags.lowMinutesOn && !p.sampleFlags.lowMinutesOff)
+      .sort((a, b) => (b.offensiveDelta ?? -999) - (a.offensiveDelta ?? -999) || b.goals - a.goals)[0] ||
+    [...playerImpactList]
       .filter((p) => p.offensiveDelta !== null)
-      .sort((a, b) => (b.offensiveDelta ?? -999) - (a.offensiveDelta ?? -999) || b.goals - a.goals)[0] || null;
+      .sort((a, b) => (b.offensiveDelta ?? -999) - (a.offensiveDelta ?? -999) || b.goals - a.goals)[0] ||
+    null;
 
   const defensiveAnchor =
     [...playerImpactList]
+      .filter((p) => p.defensiveDelta !== null && !p.sampleFlags.lowMinutesOn && !p.sampleFlags.lowMinutesOff)
+      .sort((a, b) => (b.defensiveDelta ?? -999) - (a.defensiveDelta ?? -999) || b.cleanSheetMatches - a.cleanSheetMatches)[0] ||
+    [...playerImpactList]
       .filter((p) => p.defensiveDelta !== null)
-      .sort((a, b) => (b.defensiveDelta ?? -999) - (a.defensiveDelta ?? -999) || b.cleanSheetMatches - a.cleanSheetMatches)[0] || null;
+      .sort((a, b) => (b.defensiveDelta ?? -999) - (a.defensiveDelta ?? -999) || b.cleanSheetMatches - a.cleanSheetMatches)[0] ||
+    null;
 
   const resultDriver =
     [...playerImpactList]
+      .filter((p) => p.ppgDelta !== null && !p.sampleFlags.lowStartsSplit)
+      .sort((a, b) => (b.ppgDelta ?? -999) - (a.ppgDelta ?? -999) || b.starts - a.starts)[0] ||
+    [...playerImpactList]
       .filter((p) => p.ppgDelta !== null)
-      .sort((a, b) => (b.ppgDelta ?? -999) - (a.ppgDelta ?? -999) || b.starts - a.starts)[0] || null;
+      .sort((a, b) => (b.ppgDelta ?? -999) - (a.ppgDelta ?? -999) || b.starts - a.starts)[0] ||
+    null;
 
   const bestRevulsive =
+    [...playerImpactList]
+      .filter((p) => p.subAppearances >= 2 && p.subMinutes >= reliableSubMinutes)
+      .sort(
+        (a, b) =>
+          b.subNetDiff * 2 + b.subGoals * 3 + b.subPointsSwing -
+            (a.subNetDiff * 2 + a.subGoals * 3 + a.subPointsSwing) ||
+          b.subGoals - a.subGoals
+      )[0] ||
     [...playerImpactList]
       .filter((p) => p.subAppearances >= 2 && p.subMinutes >= 45)
       .sort(
@@ -913,13 +974,17 @@ export function calculateRivalAnalysis(
           b.subNetDiff * 2 + b.subGoals * 3 + b.subPointsSwing -
             (a.subNetDiff * 2 + a.subGoals * 3 + a.subPointsSwing) ||
           b.subGoals - a.subGoals
-      )[0] || null;
+      )[0] ||
+    null;
 
   const topNetImpact = playerImpactList.slice(0, 3);
 
   const playerImpact: PlayerImpactSummary = {
     minSampleMinutes,
     minSplitMatches,
+    reliableMinutes,
+    reliableSplitMatches,
+    reliableSubMinutes,
     totalTeamMinutes,
     players: playerImpactList,
     spotlights: {
@@ -945,23 +1010,37 @@ export function calculateRivalAnalysis(
   const fmtSigned = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(2)}`;
   const impactLines: string[] = [];
   if (offensiveCatalyst && offensiveCatalyst.offensiveDelta !== null && offensiveCatalyst.gfPer90Off !== null) {
+    const caveat =
+      offensiveCatalyst.sampleFlags.lowMinutesOn || offensiveCatalyst.sampleFlags.lowMinutesOff
+        ? ` *(muestra reducida: ${offensiveCatalyst.minutesOn}' con / ${offensiveCatalyst.minutesOff}' sin)*`
+        : "";
     impactLines.push(
-      `- **Catalizador ofensivo**: **${offensiveCatalyst.name}** (${offensiveCatalyst.gfPer90On.toFixed(2)} GF/90 con él vs ${offensiveCatalyst.gfPer90Off.toFixed(2)} sin él, impacto **${fmtSigned(offensiveCatalyst.offensiveDelta)} GF/90**; ${offensiveCatalyst.goals} goles${offensiveCatalyst.decisiveGoals > 0 ? `, ${offensiveCatalyst.decisiveGoals} decisivos` : ""}).`
+      `- **Catalizador ofensivo**: **${offensiveCatalyst.name}** (${offensiveCatalyst.gfPer90On.toFixed(2)} GF/90 con él vs ${offensiveCatalyst.gfPer90Off.toFixed(2)} sin él, impacto **${fmtSigned(offensiveCatalyst.offensiveDelta)} GF/90**; ${offensiveCatalyst.goals} goles${offensiveCatalyst.decisiveGoals > 0 ? `, ${offensiveCatalyst.decisiveGoals} decisivos` : ""}).${caveat}`
     );
   }
   if (defensiveAnchor && defensiveAnchor.defensiveDelta !== null && defensiveAnchor.gaPer90Off !== null) {
+    const caveat =
+      defensiveAnchor.sampleFlags.lowMinutesOn || defensiveAnchor.sampleFlags.lowMinutesOff
+        ? ` *(muestra reducida: ${defensiveAnchor.minutesOn}' con / ${defensiveAnchor.minutesOff}' sin)*`
+        : "";
     impactLines.push(
-      `- **Ancla defensiva**: **${defensiveAnchor.name}** (${defensiveAnchor.gaPer90On.toFixed(2)} GC/90 con él vs ${defensiveAnchor.gaPer90Off.toFixed(2)} sin él; encaja **${fmtSigned(defensiveAnchor.defensiveDelta)} GC/90 menos**).`
+      `- **Ancla defensiva**: **${defensiveAnchor.name}** (${defensiveAnchor.gaPer90On.toFixed(2)} GC/90 con él vs ${defensiveAnchor.gaPer90Off.toFixed(2)} sin él; encaja **${fmtSigned(defensiveAnchor.defensiveDelta)} GC/90 menos**).${caveat}`
     );
   }
   if (resultDriver && resultDriver.ppgDelta !== null && resultDriver.nonStarterRecord) {
+    const caveat = resultDriver.sampleFlags.lowStartsSplit
+      ? ` *(muestra reducida: ${resultDriver.starts} tit. / ${resultDriver.notStartedMatches} sin iniciar)*`
+      : "";
     impactLines.push(
-      `- **Impacto en resultados**: **${resultDriver.name}** suma **${resultDriver.starterRecord.ppg.toFixed(2)} pts/p** como titular (${resultDriver.starterRecord.w}V-${resultDriver.starterRecord.d}E-${resultDriver.starterRecord.l}D) frente a **${resultDriver.nonStarterRecord.ppg.toFixed(2)} pts/p** sin salir de inicio (**${fmtSigned(resultDriver.ppgDelta)} pts/p**).`
+      `- **Impacto en resultados**: **${resultDriver.name}** suma **${resultDriver.starterRecord.ppg.toFixed(2)} pts/p** como titular (${resultDriver.starterRecord.w}V-${resultDriver.starterRecord.d}E-${resultDriver.starterRecord.l}D) frente a **${resultDriver.nonStarterRecord.ppg.toFixed(2)} pts/p** sin salir de inicio (**${fmtSigned(resultDriver.ppgDelta)} pts/p**).${caveat}`
     );
   }
   if (bestRevulsive) {
+    const caveat = bestRevulsive.sampleFlags.lowSubMinutes
+      ? ` *(muestra reducida: ${bestRevulsive.subMinutes}' como suplente)*`
+      : "";
     impactLines.push(
-      `- **Mejor revulsivo**: **${bestRevulsive.name}** (${bestRevulsive.subAppearances} entradas, ${bestRevulsive.subMinutes}', diferencial **${bestRevulsive.subNetDiff > 0 ? "+" : ""}${bestRevulsive.subNetDiff}**, ${bestRevulsive.subGoals} goles desde el banquillo, swing de **${bestRevulsive.subPointsSwing > 0 ? "+" : ""}${bestRevulsive.subPointsSwing} pts**).`
+      `- **Mejor revulsivo**: **${bestRevulsive.name}** (${bestRevulsive.subAppearances} entradas, ${bestRevulsive.subMinutes}', diferencial **${bestRevulsive.subNetDiff > 0 ? "+" : ""}${bestRevulsive.subNetDiff}**, ${bestRevulsive.subGoals} goles desde el banquillo, swing de **${bestRevulsive.subPointsSwing > 0 ? "+" : ""}${bestRevulsive.subPointsSwing} pts**).${caveat}`
     );
   }
   const impactSection =
