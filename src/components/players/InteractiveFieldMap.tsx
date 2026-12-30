@@ -487,7 +487,7 @@ export function InteractiveFieldMap({ players = [], organizationSettings }: Inte
                           }}
                           className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                             formation === form
-                              ? "bg-emerald-500/20 text-emerald-450 border border-emerald-500/20"
+                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/20"
                               : "text-slate-300 hover:bg-white/5 hover:text-white"
                           }`}
                         >
@@ -503,7 +503,7 @@ export function InteractiveFieldMap({ players = [], organizationSettings }: Inte
                 <button
                   type="button"
                   onClick={() => setSelectedPosition(null)}
-                  className="text-xs font-bold text-emerald-450 hover:underline px-2 py-1"
+                  className="text-xs font-bold text-emerald-400 hover:underline px-2 py-1"
                 >
                   Ver todos
                 </button>

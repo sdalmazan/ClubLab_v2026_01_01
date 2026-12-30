@@ -1503,7 +1503,7 @@ export function SessionForm({
             <button
               type="button"
               onClick={handleCancelExit}
-              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-slate-350 hover:text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-slate-300 hover:text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
               title="Cerrar sin guardar"
             >
               <X className="h-4 w-4" />
@@ -1860,7 +1860,7 @@ export function SessionForm({
                   readOnly
                   placeholder="Calculado"
                   value={durationMin}
-                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-emerald-450 font-bold focus:outline-none"
+                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none"
                 />
               </div>
               <div className="col-span-2 md:col-span-1">
@@ -2021,7 +2021,7 @@ export function SessionForm({
                     <button
                       type="button"
                       onClick={deselectAll}
-                      className="rounded-lg bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/20 text-rose-455 text-[10px] font-bold px-3 py-1.5 transition-all cursor-pointer"
+                      className="rounded-lg bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/20 text-rose-400 text-[10px] font-bold px-3 py-1.5 transition-all cursor-pointer"
                     >
                       Deseleccionar Todos
                     </button>
@@ -2442,7 +2442,7 @@ export function SessionForm({
                                 <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 pb-1">Seleccionar Destinatarios:</p>
                                 <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                                   {staffList.length === 0 ? (
-                                    <p className="text-slate-550 text-[10px] italic">No hay staff disponible</p>
+                                    <p className="text-slate-500 text-[10px] italic">No hay staff disponible</p>
                                   ) : (
                                     staffList.map((sm) => {
                                       const isChecked = selectedWarmupStaff.includes(sm.id);
@@ -2630,7 +2630,7 @@ export function SessionForm({
                                 <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 pb-1">Seleccionar Destinatarios:</p>
                                 <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                                   {staffList.length === 0 ? (
-                                    <p className="text-slate-550 text-[10px] italic">No hay staff disponible</p>
+                                    <p className="text-slate-500 text-[10px] italic">No hay staff disponible</p>
                                   ) : (
                                     staffList.map((sm) => {
                                       const isChecked = selectedCooldownStaff.includes(sm.id);
@@ -2937,7 +2937,7 @@ export function SessionForm({
                       placeholder="Ej: Rondo 5v2 en zona"
                       value={newExTitle}
                       onChange={(e) => setNewExTitle(e.target.value)}
-                      className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-650 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
+                      className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
                     />
                   </div>
                   <div className="grid grid-cols-3 gap-3">
@@ -2948,7 +2948,7 @@ export function SessionForm({
                         placeholder="Ej: Táctica"
                         value={newExCategory}
                         onChange={(e) => setNewExCategory(e.target.value)}
-                        className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-650"
+                        className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-500"
                       />
                     </div>
                     <div>
@@ -3022,7 +3022,7 @@ export function SessionForm({
                       placeholder="Reglas tácticas..."
                       value={newExDesc}
                       onChange={(e) => setNewExDesc(e.target.value)}
-                      className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-650 focus:outline-none"
+                      className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none"
                     />
                   </div>
                   <button
@@ -3801,7 +3801,7 @@ export function SessionForm({
         <div className="border-t border-white/5 pt-3 space-y-3">
           <div className="flex items-center justify-between">
             <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Configuración de Series</span>
-            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-350 cursor-pointer">
+            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={ex.use_variable_series ?? false}
@@ -4057,7 +4057,7 @@ export function SessionForm({
               <button
                 type="button"
                 onClick={() => setExpandedZones(prev => ({ ...prev, [index]: true }))}
-                className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-450 hover:text-emerald-400 transition-colors bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl cursor-pointer"
+                className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-400 hover:text-emerald-400 transition-colors bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl cursor-pointer"
               >
                 + Asignar Zonas del Campo
               </button>
@@ -4100,7 +4100,7 @@ export function SessionForm({
               <button
                 type="button"
                 onClick={() => setExpandedMaterials(prev => ({ ...prev, [index]: true }))}
-                className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-450 hover:text-emerald-400 transition-colors bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl cursor-pointer"
+                className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-400 hover:text-emerald-400 transition-colors bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl cursor-pointer"
               >
                 + Asignar Material
               </button>
@@ -4142,7 +4142,7 @@ export function SessionForm({
               </div>
             )}
 
-            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-350 cursor-pointer">
+            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={ex.needs_groups ?? false}
@@ -4225,7 +4225,7 @@ export function SessionForm({
               placeholder="Describir el foco de esta tarea..."
               value={ex.objective_notes ?? ""}
               onChange={(e) => updateExerciseField(index, "objective_notes", e.target.value)}
-              className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-1.5 text-xs text-white placeholder-slate-650 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
+              className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
             />
           </div>
           <div>
@@ -4235,7 +4235,7 @@ export function SessionForm({
               placeholder="Normas básicas de juego, comodines, etc..."
               value={ex.rules ?? ""}
               onChange={(e) => updateExerciseField(index, "rules", e.target.value)}
-              className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-1.5 text-xs text-white placeholder-slate-650 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
+              className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
             />
           </div>
         </div>
@@ -4274,7 +4274,7 @@ export function SessionForm({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/10 hover:border-white/20 bg-white/5 hover:bg-white/10 text-white text-[11px] font-bold transition-all cursor-pointer select-none"
             title="Contraer esta tarea"
           >
-            <ChevronUp className="h-3.5 w-3.5 text-emerald-450" />
+            <ChevronUp className="h-3.5 w-3.5 text-emerald-400" />
             <span>Listo / Contraer Tarea</span>
           </button>
         </div>

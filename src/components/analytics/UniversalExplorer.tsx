@@ -1633,7 +1633,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                     </button>
 
                     {activeSeasonSelectorPlayerId === ent.id && (
-                      <div className="absolute top-[34px] left-0 w-60 rounded-xl border border-slate-800 bg-slate-950 shadow-sm z-60 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
+                      <div className="absolute top-[34px] left-0 w-60 rounded-xl border border-slate-800 bg-slate-950 shadow-sm z-50 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
                         {loadingPlayerSeasons ? (
                           <div className="px-3 py-2.5 text-xxs text-slate-500 italic text-center flex items-center justify-center gap-1.5">
                             <Loader2 className="h-3 w-3 animate-spin text-primary" />
@@ -1739,7 +1739,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
               {entityType === "player" && (
                 <div className="relative w-64 ml-auto" ref={compareSearchRef}>
                   <div className="relative">
-                    <Search className="absolute left-3 top-2.5 text-slate-550 h-3.5 w-3.5" />
+                    <Search className="absolute left-3 top-2.5 text-slate-500 h-3.5 w-3.5" />
                     <input
                       type="text"
                       placeholder="Comparar con otro jugador..."
@@ -1868,7 +1868,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                         className={`rounded-lg px-2.5 py-1 text-xxs font-semibold border transition-all cursor-pointer ${
                           isActive
                             ? "bg-primary/10 border-primary text-white"
-                            : "bg-slate-950 border-slate-850 text-slate-500 hover:text-slate-300"
+                            : "bg-slate-950 border-white/10 text-slate-500 hover:text-slate-300"
                         }`}
                       >
                         {label}

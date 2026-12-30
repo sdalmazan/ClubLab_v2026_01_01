@@ -29,11 +29,12 @@ import {
   FileText,
 } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { ClipExplorer } from "./ClipExplorer";
-import { TeamPerformancePanel } from "@/components/matches/TeamPerformancePanel";
-import { TacticalReportGrid } from "@/components/matches/TacticalReportGrid";
-import { LeagueLeadersPanel } from "@/components/matches/LeagueLeadersPanel";
+const ClipExplorer = dynamic(() => import("./ClipExplorer").then((m) => m.ClipExplorer), { ssr: false });
+const TeamPerformancePanel = dynamic(() => import("@/components/matches/TeamPerformancePanel").then((m) => m.TeamPerformancePanel), { ssr: false });
+const TacticalReportGrid = dynamic(() => import("@/components/matches/TacticalReportGrid").then((m) => m.TacticalReportGrid), { ssr: false });
+const LeagueLeadersPanel = dynamic(() => import("@/components/matches/LeagueLeadersPanel").then((m) => m.LeagueLeadersPanel), { ssr: false });
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { formatToDDMMAAAA } from "@/lib/utils";

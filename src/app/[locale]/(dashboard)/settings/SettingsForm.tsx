@@ -1296,7 +1296,7 @@ export function SettingsForm({
                         <p className="text-slate-500 text-xs italic">Cargando personal técnico...</p>
                       ) : (
                         staffList.map((member) => (
-                          <label key={member.id} className="flex items-center gap-2.5 text-xs text-slate-350 cursor-pointer hover:text-white transition-colors">
+                          <label key={member.id} className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer hover:text-white transition-colors">
                             <input
                               type="checkbox"
                               checked={alertsDefaultWarmup.includes(member.id)}
@@ -1324,7 +1324,7 @@ export function SettingsForm({
                         <p className="text-slate-500 text-xs italic">Cargando personal técnico...</p>
                       ) : (
                         staffList.map((member) => (
-                          <label key={member.id} className="flex items-center gap-2.5 text-xs text-slate-350 cursor-pointer hover:text-white transition-colors">
+                          <label key={member.id} className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer hover:text-white transition-colors">
                             <input
                               type="checkbox"
                               checked={alertsDefaultCooldown.includes(member.id)}
@@ -1463,7 +1463,7 @@ export function SettingsForm({
                       {customConcepts.map((c) => (
                         <div
                           key={c.key}
-                          className="flex items-center justify-between p-2 rounded-lg bg-slate-900 border border-white/5 text-xs text-slate-350 hover:text-white"
+                          className="flex items-center justify-between p-2 rounded-lg bg-slate-900 border border-white/5 text-xs text-slate-300 hover:text-white"
                         >
                           <div>
                             <span className="font-bold text-white block">{c.label}</span>
@@ -1472,7 +1472,7 @@ export function SettingsForm({
                           <button
                             type="button"
                             onClick={() => removeConcept(c.key)}
-                            className="text-slate-550 hover:text-rose-400 font-bold p-1 cursor-pointer transition-colors"
+                            className="text-slate-500 hover:text-rose-400 font-bold p-1 cursor-pointer transition-colors"
                           >
                             ×
                           </button>

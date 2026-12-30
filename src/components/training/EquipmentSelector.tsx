@@ -137,7 +137,7 @@ export function EquipmentSelector({
                   <button
                     type="button"
                     onClick={() => handleRemoveItem(std.name)}
-                    className="text-rose-455 hover:text-rose-350 p-1 hover:bg-rose-500/10 rounded transition-all ml-1 cursor-pointer"
+                    className="text-rose-400 hover:text-rose-350 p-1 hover:bg-rose-500/10 rounded transition-all ml-1 cursor-pointer"
                     title="Quitar"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -204,7 +204,7 @@ export function EquipmentSelector({
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(item.name)}
-                        className="text-rose-455 hover:text-rose-350 p-1 hover:bg-rose-500/10 rounded transition-all cursor-pointer"
+                        className="text-rose-400 hover:text-rose-350 p-1 hover:bg-rose-500/10 rounded transition-all cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

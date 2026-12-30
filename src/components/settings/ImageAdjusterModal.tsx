@@ -386,7 +386,7 @@ export default function ImageAdjusterModal({ file, onClose, onConfirm }: ImageAd
                     onChange={(e) => setRemoveBg(e.target.checked)}
                     className="sr-only peer" 
                   />
-                  <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-350 after:border-slate-350 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                  <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-350 after:border-white/15 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
                 </label>
               </div>
 
@@ -497,7 +497,7 @@ export default function ImageAdjusterModal({ file, onClose, onConfirm }: ImageAd
 
                 {/* 3. Official Printable Report Mock */}
                 <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center gap-3 text-slate-900">
-                  <div className="h-10 w-10 border border-slate-350 bg-white p-0.5 overflow-hidden flex items-center justify-center shrink-0">
+                  <div className="h-10 w-10 border border-white/15 bg-white p-0.5 overflow-hidden flex items-center justify-center shrink-0">
                     {previewUrl ? (
                       <img src={previewUrl} className="h-full w-full object-contain" alt="Report preview" />
                     ) : (

@@ -1918,7 +1918,7 @@ export function TaskWhiteboard({
       {selectedId && (
         <div className="flex flex-wrap items-center justify-between gap-3 bg-white/5 border border-emerald-500/20 px-4 py-2.5 rounded-xl animate-fade-in no-print">
           <div className="flex items-center gap-2 text-xs">
-            <span className="font-extrabold text-emerald-450 uppercase tracking-wide">
+            <span className="font-extrabold text-emerald-400 uppercase tracking-wide">
               Selección Activa
             </span>
             <span className="text-slate-700">|</span>

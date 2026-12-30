@@ -215,7 +215,7 @@ export default function TestingPerformancePage() {
 
         <Link
           href="/performance/settings"
-          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-800 px-4 py-2 text-xs font-bold text-slate-200 hover:text-white hover:bg-slate-850 transition-all shadow-md w-fit cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-800 px-4 py-2 text-xs font-bold text-slate-200 hover:text-white hover:bg-white/5 transition-all shadow-md w-fit cursor-pointer"
         >
           <Settings className="h-4 w-4 corp-text" />
           Añadir / Quitar Tests en Ajustes

@@ -24,7 +24,7 @@ export function ExpandableList({ children, initialCount = 4 }: ExpandableListPro
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="w-full py-2 px-4 rounded-xl border border-white/5 bg-white/2 text-slate-350 hover:bg-white/5 hover:text-white font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.01)]"
+        className="w-full py-2 px-4 rounded-xl border border-white/5 bg-white/2 text-slate-300 hover:bg-white/5 hover:text-white font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.01)]"
       >
         {expanded ? (
           <>

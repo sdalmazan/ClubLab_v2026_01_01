@@ -454,7 +454,7 @@ export default function ExercisesLibraryPage() {
                 </div>
 
                 {/* Subheader info */}
-                <div className="flex items-center justify-between text-[9px] text-emerald-450 font-bold uppercase tracking-wider">
+                <div className="flex items-center justify-between text-[9px] text-emerald-400 font-bold uppercase tracking-wider">
                   <span>{ex.category || "General"}</span>
                   <span>
                     {ex.difficulty === "beginner"
@@ -481,7 +481,7 @@ export default function ExercisesLibraryPage() {
                     />
                   ) : (
                     <div className="text-center p-4 flex flex-col items-center gap-1.5 opacity-40">
-                      <Sparkles className="h-6 w-6 text-slate-550" />
+                      <Sparkles className="h-6 w-6 text-slate-500" />
                       <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Sin dibujo táctico</span>
                     </div>
                   )}
@@ -556,7 +556,7 @@ export default function ExercisesLibraryPage() {
                     {(ex.muscle_groups ?? []).slice(0, 2).map((m) => (
                       <span
                         key={m}
-                        className="text-[8px] bg-slate-500/10 border border-white/5 text-slate-350 rounded px-1.5 py-0.5 font-bold uppercase tracking-wider"
+                        className="text-[8px] bg-slate-500/10 border border-white/5 text-slate-300 rounded px-1.5 py-0.5 font-bold uppercase tracking-wider"
                       >
                         {m}
                       </span>

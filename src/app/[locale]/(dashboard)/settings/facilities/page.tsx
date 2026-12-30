@@ -210,7 +210,7 @@ export default function FacilitiesPage() {
   }
 
   const inputClass =
-    "w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-650 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all";
+    "w-full rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all";
   const labelClass = "block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5";
 
   return (
@@ -237,7 +237,7 @@ export default function FacilitiesPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-sm text-rose-455">
+        <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-sm text-rose-400">
           {error}
         </div>
       )}

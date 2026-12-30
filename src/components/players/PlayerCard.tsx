@@ -50,7 +50,7 @@ export function PlayerCard({
     labelColor = "bg-amber-500/10 text-amber-400 border-amber-500/20";
   } else if (isDifficult) {
     borderStyle = "border-rose-500/40 bg-rose-500/5 hover:border-rose-500/80 shadow-md shadow-rose-950/30 ring-1 ring-rose-500/20";
-    labelColor = "bg-rose-500/10 text-rose-455 border-rose-500/20";
+    labelColor = "bg-rose-500/10 text-rose-400 border-rose-500/20";
   } else if (isReserve) {
     borderStyle = "border-purple-500/45 bg-purple-500/5 hover:border-purple-500/80 shadow-md shadow-purple-950/30 ring-1 ring-purple-500/20";
     labelColor = "bg-purple-500/10 text-purple-400 border-purple-500/20";

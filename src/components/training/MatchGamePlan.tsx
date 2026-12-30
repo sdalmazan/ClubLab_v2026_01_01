@@ -579,7 +579,7 @@ export function MatchGamePlan({
           .text-white {
             color: black !important;
           }
-          .text-slate-300, .text-slate-400, .text-slate-350, .text-slate-450 {
+          .text-slate-300, .text-slate-400, .text-slate-300, .text-slate-450 {
             color: #1e293b !important;
           }
           /* Keep soccer pitch visual background */
@@ -720,7 +720,7 @@ export function MatchGamePlan({
                               ? "border-emerald-500/10 bg-emerald-500/5 opacity-40 cursor-not-allowed"
                               : isSub
                               ? "border-sky-500/30 bg-sky-500/5 text-sky-400 font-extrabold cursor-grab"
-                              : "border-white/5 bg-white/1 hover:bg-white/3 text-slate-350 hover:text-white cursor-grab"
+                              : "border-white/5 bg-white/1 hover:bg-white/3 text-slate-300 hover:text-white cursor-grab"
                           )}
                         >
                           <div className="flex items-center gap-2">
@@ -770,7 +770,7 @@ export function MatchGamePlan({
                     {substitutes.map((id) => (
                       <div
                         key={id}
-                        className="p-2.5 rounded-lg border border-white/5 bg-white/2 text-xs font-semibold text-slate-350 print:border-slate-200 print:text-slate-800"
+                        className="p-2.5 rounded-lg border border-white/5 bg-white/2 text-xs font-semibold text-slate-300 print:border-slate-200 print:text-slate-800"
                       >
                         {getPlayerNameShort(id)} (Suplente)
                       </div>
@@ -812,7 +812,7 @@ export function MatchGamePlan({
                 </select>
               </div>
             ) : (
-              <span className="text-xs font-extrabold text-emerald-450 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
+              <span className="text-xs font-extrabold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
                 Formación: {formation}
               </span>
             )}
@@ -1477,7 +1477,7 @@ export function MatchGamePlan({
                           key={p.id}
                           draggable
                           onDragStart={(e) => handleDragStart(e, p.id)}
-                          className="p-1.5 rounded-lg border border-white/5 bg-white/1 hover:bg-white/3 text-xs text-slate-350 hover:text-white cursor-grab select-none flex items-center justify-between transition-all"
+                          className="p-1.5 rounded-lg border border-white/5 bg-white/1 hover:bg-white/3 text-xs text-slate-300 hover:text-white cursor-grab select-none flex items-center justify-between transition-all"
                         >
                           <div className="flex items-center gap-1.5">
                             <span
@@ -1511,7 +1511,7 @@ export function MatchGamePlan({
                           key={rivalId}
                           draggable
                           onDragStart={(e) => handleDragStart(e, rivalId)}
-                          className="p-1.5 rounded-lg border border-white/5 bg-white/1 hover:bg-white/3 text-xs text-slate-350 hover:text-white cursor-grab select-none flex items-center justify-between transition-all"
+                          className="p-1.5 rounded-lg border border-white/5 bg-white/1 hover:bg-white/3 text-xs text-slate-300 hover:text-white cursor-grab select-none flex items-center justify-between transition-all"
                         >
                           <span>Rival {idx + 1}</span>
                           <span className="text-[9px] font-extrabold text-rose-400">
@@ -2413,7 +2413,7 @@ function WhiteboardCanvas({
                   title="Pincel"
                   className={cn(
                     "p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-all cursor-pointer",
-                    activeDrawMode === "pencil" && "bg-emerald-500/25 text-emerald-450 hover:bg-emerald-500/25 hover:text-emerald-450"
+                    activeDrawMode === "pencil" && "bg-emerald-500/25 text-emerald-400 hover:bg-emerald-500/25 hover:text-emerald-400"
                   )}
                 >
                   <Pencil className="h-4.5 w-4.5" />
@@ -2424,7 +2424,7 @@ function WhiteboardCanvas({
                   title="Flecha (Recta)"
                   className={cn(
                     "p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-all cursor-pointer",
-                    activeDrawMode === "arrow" && "bg-emerald-500/25 text-emerald-450 hover:bg-emerald-500/25 hover:text-emerald-450"
+                    activeDrawMode === "arrow" && "bg-emerald-500/25 text-emerald-400 hover:bg-emerald-500/25 hover:text-emerald-400"
                   )}
                 >
                   <ArrowUpRight className="h-4.5 w-4.5" />

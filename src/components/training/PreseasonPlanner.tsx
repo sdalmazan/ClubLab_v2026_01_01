@@ -341,7 +341,7 @@ function AddSessionModal({
                     type="time"
                     value={modal.startTime}
                     onChange={(e) => onChange({ startTime: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 focus:outline-none focus:border-slate-350 transition-colors"
+                    className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 focus:outline-none focus:border-white/15 transition-colors"
                   />
                 </div>
                 <div>
@@ -353,7 +353,7 @@ function AddSessionModal({
                     value={modal.location}
                     onChange={(e) => onChange({ location: e.target.value })}
                     placeholder="Campo Municipal…"
-                    className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-slate-350 transition-colors"
+                    className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-white/15 transition-colors"
                   />
                 </div>
               </div>
@@ -370,7 +370,7 @@ function AddSessionModal({
                       value={modal.opponent}
                       onChange={(e) => onChange({ opponent: e.target.value })}
                       placeholder="Nombre del rival…"
-                      className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-slate-350 transition-colors"
+                      className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-white/15 transition-colors"
                     />
                   </div>
 
@@ -383,7 +383,7 @@ function AddSessionModal({
                         <select
                           value={modal.fieldType}
                           onChange={(e) => onChange({ fieldType: e.target.value })}
-                          className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2.5 focus:outline-none focus:border-slate-350 transition-colors appearance-none cursor-pointer pr-8"
+                          className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2.5 focus:outline-none focus:border-white/15 transition-colors appearance-none cursor-pointer pr-8"
                         >
                           <option value="">— Seleccionar —</option>
                           {FIELD_TYPES.map((f) => (
@@ -408,7 +408,7 @@ function AddSessionModal({
                           onChange({ fieldDimensions: e.target.value })
                         }
                         placeholder="105/68"
-                        className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-slate-350 transition-colors"
+                        className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-white/15 transition-colors"
                       />
                     </div>
                   </div>
@@ -425,7 +425,7 @@ function AddSessionModal({
                   onChange={(e) => onChange({ comments: e.target.value })}
                   rows={2}
                   placeholder="Notas adicionales…"
-                  className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-slate-350 transition-colors resize-none"
+                  className="w-full rounded-xl border border-slate-200 bg-white text-slate-800 text-sm px-3 py-2 placeholder:text-slate-400 focus:outline-none focus:border-white/15 transition-colors resize-none"
                 />
               </div>
             </>
@@ -542,8 +542,8 @@ function DayCell({
         "rounded-xl border p-3 flex flex-col h-[144px] group transition-all relative overflow-hidden select-none",
         isSingle && singleSession
           ? cn("cursor-pointer hover:-translate-y-0.5 hover:shadow-lg transition-transform", {
-              "bg-amber-500/10 border-amber-500/35 text-amber-250 hover:bg-amber-500/20": singleSession.type === "training",
-              "bg-emerald-500/10 border-emerald-500/35 text-emerald-250 hover:bg-emerald-500/20": singleSession.type === "friendly",
+              "bg-amber-500/10 border-amber-500/35 text-amber-300 hover:bg-amber-500/20": singleSession.type === "training",
+              "bg-emerald-500/10 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/20": singleSession.type === "friendly",
               "bg-blue-500/10 border-blue-500/35 text-blue-250 hover:bg-blue-500/20": singleSession.type === "league",
               "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10": singleSession.type === "rest",
             })
@@ -625,7 +625,7 @@ function DayCell({
                 <div className="flex items-center gap-1">
                   <span className={cn("text-[8px] font-bold uppercase tracking-wider", {
                     "text-amber-400": singleSession.type === "training",
-                    "text-emerald-450": singleSession.type === "friendly",
+                    "text-emerald-400": singleSession.type === "friendly",
                     "text-blue-400": singleSession.type === "league",
                   })}>
                     {(() => {
@@ -734,8 +734,8 @@ function DayCell({
                 className={cn(
                   "relative w-full text-left rounded-lg border pt-2.5 pb-1.5 px-2.5 text-[10px] leading-tight transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer flex flex-col overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.02)]",
                   {
-                    "bg-orange-500/10 border-orange-500/20 text-orange-255 hover:bg-orange-500/20": session.type === "training",
-                    "bg-emerald-500/10 border-emerald-500/20 text-emerald-250 hover:bg-emerald-500/20": session.type === "friendly",
+                    "bg-orange-500/10 border-orange-500/20 text-orange-300 hover:bg-orange-500/20": session.type === "training",
+                    "bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20": session.type === "friendly",
                     "bg-blue-500/10 border-blue-500/20 text-blue-250 hover:bg-blue-500/20": session.type === "league",
                     "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10": session.type === "rest",
                   },
@@ -762,7 +762,7 @@ function DayCell({
                     <div className="text-[7.5px] font-bold uppercase tracking-wider">
                       <span className={cn({
                         "text-amber-400": session.type === "training",
-                        "text-emerald-450": session.type === "friendly",
+                        "text-emerald-400": session.type === "friendly",
                         "text-blue-400": session.type === "league",
                       })}>
                         {session.type === "league" 
@@ -1468,7 +1468,7 @@ export function PreseasonPlanner({
           .no-print-bg .text-white,
           .no-print-bg .text-slate-100,
           .no-print-bg .text-slate-200,
-          .no-print-bg .text-slate-350 {
+          .no-print-bg .text-slate-300 {
             color: #0f172a !important;
           }
           .no-print-bg .text-slate-400,
@@ -1481,7 +1481,7 @@ export function PreseasonPlanner({
           .no-print-bg [class*="text-amber-400"] {
             color: #D97706 !important;
           }
-          .no-print-bg [class*="text-emerald-450"] {
+          .no-print-bg [class*="text-emerald-400"] {
             color: #059669 !important;
           }
           .no-print-bg [class*="text-blue-400"] {
@@ -1607,7 +1607,7 @@ export function PreseasonPlanner({
             <h1 className="text-xl font-extrabold text-white leading-tight">
               {orgSettings?.club_name || "ClubLab"}
             </h1>
-            <h2 className="text-sm font-semibold text-slate-350 mt-0.5 flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-slate-300 mt-0.5 flex items-center gap-2">
               <span>Planning de Pretemporada</span>
               {isAdmin && syncStatus === "loading" && (
                 <span className="text-[9px] text-slate-400 font-normal px-2 py-0.5 rounded-full bg-slate-500/10 border border-slate-500/20 animate-pulse no-print">
@@ -1808,7 +1808,7 @@ export function PreseasonPlanner({
               <span className={cn("font-bold text-sm mr-1", {
                 "text-amber-450": t === "training",
                 "text-slate-300": t === "rest",
-                "text-emerald-450": t === "friendly",
+                "text-emerald-400": t === "friendly",
                 "text-blue-400": t === "league",
               })}>
                 {stats[t]}

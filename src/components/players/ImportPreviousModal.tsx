@@ -342,7 +342,7 @@ export function ImportPreviousModal({
                             </span>
                           </div>
                           {p.id ? (
-                            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-450 border border-emerald-500/20 shrink-0">
+                            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
                               Historial Club
                             </span>
                           ) : (

@@ -142,47 +142,47 @@ export function PlayerDailyCheckDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="bg-card w-full max-w-xl rounded-3xl border border-border/80 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-slate-900 w-full max-w-xl rounded-xl border border-white/15 overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Header */}
-        <div className="p-5 border-b border-border/50 flex items-center justify-between bg-accent/30">
+        <div className="p-5 border-b border-white/10 flex items-center justify-between bg-slate-950">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary font-black text-sm">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 border border-primary/25 flex items-center justify-center text-primary font-mono font-bold text-xs tabular-nums">
               #{player.jerseyNumber || "–"}
             </div>
             <div>
-              <span className="text-[10px] font-black text-primary uppercase tracking-widest block">
-                Detalle Diario & Histórico de Jugador
+              <span className="text-[10px] font-mono font-bold text-primary uppercase tracking-wider block">
+                Detalle diario e histórico
               </span>
-              <h3 className="text-lg font-bold text-foreground mt-0.5">{player.name}</h3>
+              <h3 className="text-base font-bold text-white mt-0.5">{player.name}</h3>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-accent text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Session Selector Bar (Revisión por sesión seleccionable) */}
         {sessions.length > 0 && (
           <div className="bg-slate-900 border-b border-white/10 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 shrink-0">
-              <Calendar className="w-3.5 h-3.5 text-emerald-400" />
-              Sesión a Revisar:
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 shrink-0">
+              <Calendar className="w-3.5 h-3.5 text-primary" />
+              Sesión:
             </span>
             <select
               value={selectedSessionId || sessions[0]?.id || ""}
               onChange={(e) => setSelectedSessionId(e.target.value)}
-              className="w-full sm:w-auto bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+              className="w-full sm:w-auto bg-slate-950 border border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-primary/50 cursor-pointer"
             >
               {sessions.map((s, idx) => {
                 const sCheckin = s.checkin || player.checkin;
                 const sCheckout = s.checkout;
                 return (
                   <option key={s.id} value={s.id}>
-                    {s.title || `Sesión ${idx + 1}`} ({s.date || "Hoy"}) — In: {sCheckin ? "✓" : "⏳"} | Out: {sCheckout ? `RPE ${sCheckout.rpe}` : "⏳ Pendiente"}
+                    {s.title || `Sesión ${idx + 1}`} ({s.date || "Hoy"}) — In: {sCheckin ? "OK" : "Pend."} | Out: {sCheckout ? `RPE ${sCheckout.rpe}` : "Pend."}
                   </option>
                 );
               })}

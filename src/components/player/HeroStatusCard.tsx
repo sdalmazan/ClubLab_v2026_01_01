@@ -100,34 +100,31 @@ export function HeroStatusCard({
   const Icon = config.icon;
 
   return (
-    <div className={`relative overflow-hidden rounded-3xl border border-blue-500/20 bg-card/90 p-6 backdrop-blur-xl shadow-xl transition-all`}>
-      {/* Background Gradient Ambient Light (SD Almazán Corporate Blue) */}
-      <div className={`absolute top-0 right-0 w-64 h-64 bg-gradient-to-br ${config.glowColor} rounded-full blur-3xl pointer-events-none -mr-16 -mt-16`} />
-
-      <div className="relative z-10 flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+    <div className="rounded-xl border border-border bg-card p-5">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <ClubBranding logoUrl={clubLogoUrl} clubName={clubName} size="md" />
-            <div>
-              <p className="text-[10px] uppercase tracking-wider font-extrabold text-blue-500">
-                Tu Estado de Hoy
+            <div className="min-w-0">
+              <p className="text-[10px] font-mono uppercase tracking-wider text-primary">
+                Tu estado de hoy
               </p>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground mt-0.5">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
                 Hola, {playerName}
               </h1>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${config.badgeBg} font-extrabold text-xs tracking-wide shadow-sm shrink-0`}>
-              <Icon className="w-4 h-4 animate-pulse" />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border ${config.badgeBg} font-mono font-bold text-[10px] uppercase tracking-wider shrink-0`}>
+              <Icon className="w-3.5 h-3.5" />
               <span>{config.label}</span>
             </div>
 
             {onOpenSettings && (
               <button
                 onClick={onOpenSettings}
-                className="p-2 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary transition-all active:scale-95 cursor-pointer shrink-0"
-                title="Ajustes y Datos del Perfil"
+                className="p-2 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+                title="Ajustes y datos del perfil"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -136,16 +133,16 @@ export function HeroStatusCard({
             <button
               onClick={handleLogout}
               disabled={isLoggingOut}
-              className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 transition-all active:scale-95 cursor-pointer shrink-0 disabled:opacity-50"
-              title="Cerrar Sesión"
+              className="p-2 rounded-lg bg-background hover:bg-rose-500/10 border border-border hover:border-rose-500/30 text-muted-foreground hover:text-rose-400 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+              title="Cerrar sesión"
             >
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <p className="text-sm text-foreground/90 font-medium leading-relaxed bg-accent/40 rounded-2xl p-3.5 border border-border/40">
-          "{message}"
+        <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed bg-muted/40 rounded-lg p-3 border border-border">
+          {message}
         </p>
       </div>
     </div>

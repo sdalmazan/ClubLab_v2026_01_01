@@ -192,7 +192,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
       <div className="flex items-center justify-between border-b border-white/5 pb-4">
         <div>
           <h1 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-emerald-450" />
+            <ShieldCheck className="h-6 w-6 text-emerald-400" />
             Portal de Super Administración
           </h1>
           <p className="text-xs text-slate-400 mt-1">
@@ -253,7 +253,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
             className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-all cursor-pointer ${
               activeTab === tab.id
                 ? "border-emerald-500 text-white"
-                : "border-transparent text-slate-500 hover:text-slate-350"
+                : "border-transparent text-slate-500 hover:text-slate-300"
             }`}
           >
             <tab.icon className="h-4 w-4" />
@@ -381,7 +381,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
                       ) : (
                         initialData.topFeatures.map((f, idx) => (
                           <tr key={idx} className="hover:bg-white/2">
-                            <td className="py-2.5 font-semibold text-slate-350">{f.feature_name}</td>
+                            <td className="py-2.5 font-semibold text-slate-300">{f.feature_name}</td>
                             <td className="py-2.5 text-right font-bold text-white">{f.count}</td>
                           </tr>
                         ))
@@ -411,7 +411,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
                   <tbody className="divide-y divide-white/5">
                     {dailyStats.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-4 text-center text-slate-550 italic">
+                        <td colSpan={5} className="py-4 text-center text-slate-500 italic">
                           No hay agregaciones diarias de telemetría registradas. Ejecuta la recarga de datos.
                         </td>
                       </tr>
@@ -422,7 +422,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
                           <td className="py-2.5 font-semibold text-slate-300">{stat.active_users}</td>
                           <td className="py-2.5 text-slate-300">{stat.total_page_views}</td>
                           <td className="py-2.5 font-mono text-emerald-400">{stat.most_viewed_screen}</td>
-                          <td className="py-2.5 text-slate-350">{stat.most_used_feature}</td>
+                          <td className="py-2.5 text-slate-300">{stat.most_used_feature}</td>
                         </tr>
                       ))
                     )}
@@ -498,7 +498,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
               {/* Create Organization Form (Right Column) */}
               <div className="bg-card rounded-lg p-5 border border-border space-y-4 h-fit">
                 <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                  <Plus className="h-4 w-4 text-emerald-450" />
+                  <Plus className="h-4 w-4 text-emerald-400" />
                   Crear Nueva Organización
                 </h3>
 
@@ -732,7 +732,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
               {/* Send Invitation Form (Right Column) */}
               <div className="bg-card rounded-lg p-5 border border-border space-y-4 h-fit">
                 <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                  <Mail className="h-4 w-4 text-emerald-450" />
+                  <Mail className="h-4 w-4 text-emerald-400" />
                   Enviar Invitación de Registro
                 </h3>
                 
@@ -895,7 +895,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
                 <tbody className="divide-y divide-white/5">
                   {pendingRequests.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="p-4 text-center text-slate-550 italic">
+                      <td colSpan={4} className="p-4 text-center text-slate-500 italic">
                         No hay solicitudes de cambio de posición pendientes de aprobación.
                       </td>
                     </tr>
@@ -905,7 +905,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
                         <td className="p-4 font-bold text-white">
                           {req.playerName}
                         </td>
-                        <td className="p-4 text-slate-350 font-semibold">
+                        <td className="p-4 text-slate-300 font-semibold">
                           {req.organizationName}
                           <span className="block font-mono text-[9px] text-slate-600 mt-0.5">ID: {req.organizationId}</span>
                         </td>

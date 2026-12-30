@@ -193,15 +193,15 @@ export default function PerformanceDashboardPage() {
       <PerformanceSubNav />
 
       {/* ── BANDEJA DE SUGERENCIAS DE ENFERMERÍA (PHYSIO INBOX) ── */}
-      <div className="bg-slate-900 border border-white/10 rounded-2xl p-5 space-y-4 text-white shadow-xl">
+      <div className="bg-slate-900 border border-white/10 rounded-xl p-5 space-y-4 text-white">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2">
-            <HeartPulse className="size-4 text-emerald-400" />
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-200">
+            <HeartPulse className="size-4 text-primary" />
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200">
               Sugerencias e Indicaciones de Enfermería ({physioInbox.filter(s => s.status === "pending").length} pendientes)
             </h3>
           </div>
-          <span className="text-[10px] text-slate-400">Recibidas del Fisioterapeuta en tiempo real</span>
+          <span className="text-[10px] font-mono text-slate-400">Sincronizado con Enfermería</span>
         </div>
 
         {physioInbox.filter(s => s.status === "pending").length === 0 ? (

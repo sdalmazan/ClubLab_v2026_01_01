@@ -82,7 +82,7 @@ export default async function PlayerTestsPage({
               <tbody className="divide-y divide-white/5">
                 {tests.map((test) => (
                   <tr key={test.id} className="hover:bg-white/[0.01] transition-colors">
-                    <td className="py-4 pr-4 font-semibold text-slate-350 whitespace-nowrap">
+                    <td className="py-4 pr-4 font-semibold text-slate-300 whitespace-nowrap">
                       {test.date}
                     </td>
                     <td className="py-4 px-4">

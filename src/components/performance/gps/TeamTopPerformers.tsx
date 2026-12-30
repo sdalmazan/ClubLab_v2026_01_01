@@ -1,6 +1,5 @@
-import React from 'react';
-import { TopPerformer } from '@/types/gps';
-import { SampleSizeWarning } from './SampleSizeWarning';
+import React from "react";
+import { TopPerformer } from "@/types/gps";
 
 interface TeamTopPerformersProps {
   title: string;
@@ -8,29 +7,33 @@ interface TeamTopPerformersProps {
   performers: TopPerformer[];
 }
 
-export function TeamTopPerformers({ title, metric, performers }: TeamTopPerformersProps) {
+export function TeamTopPerformers({ title, performers }: TeamTopPerformersProps) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
-      <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-        <h3 className="font-semibold text-slate-800 text-sm">{title}</h3>
+    <div className="bg-slate-900 rounded-xl border border-white/10 overflow-hidden flex flex-col h-full">
+      <div className="p-3.5 border-b border-white/10 bg-slate-950">
+        <h3 className="font-mono font-bold uppercase tracking-wider text-slate-300 text-[11px]">
+          {title}
+        </h3>
       </div>
-      
-      <div className="p-4 flex-1">
+
+      <div className="p-3.5 flex-1">
         {performers.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-sm text-slate-400 italic">
-            No data available
+          <div className="h-full flex items-center justify-center text-xs text-slate-500 py-4">
+            Sin datos disponibles
           </div>
         ) : (
-          <ul className="space-y-3">
+          <ul className="divide-y divide-white/5">
             {performers.map((p, i) => (
-              <li key={p.player_id} className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-slate-400 w-4">{i + 1}.</span>
-                  <span className="text-sm font-medium text-slate-700">{p.player_name}</span>
+              <li key={p.player_id} className="flex items-center justify-between py-2 first:pt-0 last:pb-0 gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-[10px] font-mono text-slate-500 tabular-nums w-4 shrink-0">
+                    {i + 1}
+                  </span>
+                  <span className="text-xs font-medium text-white truncate">{p.player_name}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900">{p.value.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span>
-                </div>
+                <span className="font-mono font-bold text-xs text-primary tabular-nums shrink-0">
+                  {p.value.toLocaleString("es-ES", { maximumFractionDigits: 1 })}
+                </span>
               </li>
             ))}
           </ul>

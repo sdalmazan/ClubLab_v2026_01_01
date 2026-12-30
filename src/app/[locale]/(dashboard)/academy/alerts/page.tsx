@@ -371,7 +371,7 @@ export default function MethodologyAlertsPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-sm text-rose-455">
+        <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-sm text-rose-400">
           {error}
         </div>
       )}
@@ -510,7 +510,7 @@ export default function MethodologyAlertsPage() {
                       <span className="block text-[9px] text-slate-500 font-bold uppercase tracking-wider">
                         {item.category} • {isOveruse ? "SOBRE-ENTRENAMIENTO" : "INACTIVIDAD"}
                       </span>
-                      <p className="text-xs text-slate-350 leading-relaxed font-medium pt-1">
+                      <p className="text-xs text-slate-300 leading-relaxed font-medium pt-1">
                         {item.details}
                       </p>
                     </div>

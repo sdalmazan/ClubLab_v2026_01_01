@@ -49,7 +49,7 @@ export function AttendanceView({ present, absent, injured, attendance }: Attenda
             className={`flex items-center gap-1 px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
               viewMode === "list"
                 ? "bg-white/5 border border-white/10 text-white shadow-sm"
-                : "text-slate-500 hover:text-slate-350"
+                : "text-slate-500 hover:text-slate-300"
             }`}
           >
             <LayoutGrid className="h-3 w-3" />
@@ -61,7 +61,7 @@ export function AttendanceView({ present, absent, injured, attendance }: Attenda
             className={`flex items-center gap-1 px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
               viewMode === "pitch"
                 ? "bg-white/5 border border-white/10 text-white shadow-sm"
-                : "text-slate-500 hover:text-slate-350"
+                : "text-slate-500 hover:text-slate-300"
             }`}
           >
             <Calendar className="h-3 w-3" />

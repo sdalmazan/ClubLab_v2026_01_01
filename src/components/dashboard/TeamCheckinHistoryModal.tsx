@@ -189,25 +189,25 @@ export function TeamCheckinHistoryModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200">
-      <div className="bg-slate-900 border border-white/15 w-full max-w-5xl rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+    <div className="fixed inset-0 z-[110] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+      <div className="bg-slate-900 border border-white/15 w-full max-w-5xl rounded-xl flex flex-col max-h-[92vh] overflow-hidden">
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-slate-950/60">
+        <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-slate-950">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400">
-              <Calendar className="w-5 h-5" />
+            <div className="p-2 rounded-lg bg-primary/10 border border-primary/25 text-primary">
+              <Calendar className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-emerald-400">
-                  Histórico de Registros
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-primary">
+                  Histórico de registros
                 </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
-                  {filteredEntries.length} registros
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300 tabular-nums">
+                  {filteredEntries.length}
                 </span>
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-white mt-0.5">
-                Historial Completo de Check-in (Wellness) & Check-out (RPE)
+              <h2 className="text-sm sm:text-base font-bold text-white mt-0.5">
+                Historial de Check-in (Wellness) y Check-out (RPE)
               </h2>
             </div>
           </div>

@@ -65,17 +65,17 @@ export function ReadinessGrid({
           type="button"
           onClick={() => setSelectedCategory(selectedCategory === "ready" ? "all" : "ready")}
           className={cn(
-            "p-4 rounded-2xl border text-left transition-all cursor-pointer space-y-2 relative overflow-hidden",
+            "p-4 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5",
             selectedCategory === "ready"
-              ? "bg-emerald-500/15 border-emerald-500/40 ring-2 ring-emerald-500/30"
+              ? "bg-emerald-500/10 border-emerald-500/40"
               : "bg-slate-900 border-white/10 hover:border-white/20"
           )}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="size-4" /> Listo 100% (Aptos)
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="size-3.5" /> Listo 100%
             </span>
-            <span className="text-xl font-black text-white">{readyPlayers.length}</span>
+            <span className="text-xl font-mono font-bold text-white tabular-nums">{readyPlayers.length}</span>
           </div>
           <p className="text-[11px] text-slate-400 leading-tight">
             Disponibles para entrenamiento completo sin restricciones de carga.
@@ -87,17 +87,17 @@ export function ReadinessGrid({
           type="button"
           onClick={() => setSelectedCategory(selectedCategory === "adapted" ? "all" : "adapted")}
           className={cn(
-            "p-4 rounded-2xl border text-left transition-all cursor-pointer space-y-2 relative overflow-hidden",
+            "p-4 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5",
             selectedCategory === "adapted"
-              ? "bg-amber-500/15 border-amber-500/40 ring-2 ring-amber-500/30"
+              ? "bg-amber-500/10 border-amber-500/40"
               : "bg-slate-900 border-white/10 hover:border-white/20"
           )}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-              <Activity className="size-4" /> Carga Reducida / Adaptado
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <Activity className="size-3.5" /> Adaptado
             </span>
-            <span className="text-xl font-black text-white">{adaptedPlayers.length}</span>
+            <span className="text-xl font-mono font-bold text-white tabular-nums">{adaptedPlayers.length}</span>
           </div>
           <p className="text-[11px] text-slate-400 leading-tight">
             Recomendación de limitar minutos, evitar contactos o trabajo específico.
@@ -109,17 +109,17 @@ export function ReadinessGrid({
           type="button"
           onClick={() => setSelectedCategory(selectedCategory === "unavailable" ? "all" : "unavailable")}
           className={cn(
-            "p-4 rounded-2xl border text-left transition-all cursor-pointer space-y-2 relative overflow-hidden",
+            "p-4 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5",
             selectedCategory === "unavailable"
-              ? "bg-destructive/15 border-destructive/40 ring-2 ring-destructive/30"
+              ? "bg-destructive/10 border-destructive/40"
               : "bg-slate-900 border-white/10 hover:border-white/20"
           )}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-wider text-destructive flex items-center gap-1.5">
-              <AlertTriangle className="size-4" /> Baja Médica / Reposo
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-destructive flex items-center gap-1.5">
+              <AlertTriangle className="size-3.5" /> Baja Médica
             </span>
-            <span className="text-xl font-black text-white">{unavailablePlayers.length}</span>
+            <span className="text-xl font-mono font-bold text-white tabular-nums">{unavailablePlayers.length}</span>
           </div>
           <p className="text-[11px] text-slate-400 leading-tight">
             En tratamiento o readaptación individual con Enfermería (Fase 1/2).
@@ -128,12 +128,12 @@ export function ReadinessGrid({
       </div>
 
       {/* ── LISTADO DE DISPONIBILIDAD MATUTINA DE FUTBOLISTAS ── */}
-      <div className="bg-slate-900 rounded-2xl border border-white/10 overflow-hidden text-white shadow-xl">
-        <div className="p-4 border-b border-white/10 bg-white/[0.02] flex items-center justify-between flex-wrap gap-2">
+      <div className="bg-slate-900 rounded-xl border border-white/10 overflow-hidden text-white">
+        <div className="p-4 border-b border-white/10 bg-slate-950 flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-200 flex items-center gap-2">
-              <Dumbbell className="size-4 text-primary" />
-              Semáforo Matutino de la Plantilla ({filteredPlayers.length} jugadores)
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+              <Dumbbell className="size-3.5 text-primary" />
+              Semáforo matutino de la plantilla ({filteredPlayers.length})
             </h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
               Ajuste dinámico de minutos proyectados y restricciones antes del entrenamiento
@@ -179,33 +179,40 @@ export function ReadinessGrid({
 
                     {/* Readiness Status Badge */}
                     {player.readinessState === "ready" && (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase">
-                        🟩 Listo 100%
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase">
+                        Listo 100%
                       </span>
                     )}
                     {player.readinessState === "adapted" && (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 uppercase">
-                        🟧 Carga Reducida
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 uppercase">
+                        Adaptado
                       </span>
                     )}
                     {player.readinessState === "unavailable" && (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-destructive/10 text-destructive border border-destructive/20 uppercase">
-                        🔴 Baja Médica
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-destructive/10 text-destructive border border-destructive/20 uppercase">
+                        Baja médica
                       </span>
                     )}
                   </div>
 
                   {/* Physical metrics pills: Wellness & ACWR */}
                   <div className="flex items-center gap-3 text-[11px] text-slate-400 flex-wrap">
-                    <span className="flex items-center gap-1 font-mono">
-                      Wellness: <strong className={player.wellnessScore < 12 ? "text-amber-400" : "text-emerald-400"}>{player.wellnessScore}/25</strong>
+                    <span className="flex items-center gap-1 font-mono tabular-nums">
+                      Wellness:{" "}
+                      {player.wellnessScore > 0 ? (
+                        <strong className={player.wellnessScore < 12 ? "text-amber-400" : "text-emerald-400"}>
+                          {player.wellnessScore}/25
+                        </strong>
+                      ) : (
+                        <span className="text-slate-500">Sin check-in</span>
+                      )}
                     </span>
-                    <span className="flex items-center gap-1 font-mono">
+                    <span className="flex items-center gap-1 font-mono tabular-nums">
                       ACWR: <strong className={player.acwrRatio > 1.4 ? "text-rose-400" : "text-emerald-400"}>{player.acwrRatio}</strong>
                     </span>
                     {player.physioNote && (
-                      <span className="text-amber-300 italic bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                        🩺 Fisio: "{player.physioNote}"
+                      <span className="text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 font-mono text-[10px]">
+                        Fisio: {player.physioNote}
                       </span>
                     )}
                   </div>

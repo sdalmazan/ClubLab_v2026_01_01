@@ -94,7 +94,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute top-[54px] left-0 w-full rounded-xl border border-slate-850 bg-slate-950 shadow-sm z-45 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
+        <div className="absolute top-[54px] left-0 w-full rounded-xl border border-white/10 bg-slate-950 shadow-sm z-40 max-h-56 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
           {options.map((opt) => {
             const active = isChecked(opt.value);
             return (
@@ -712,7 +712,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
 
           {/* Autocomplete suggestions dropdown */}
           {showSuggestions && suggestions.length > 0 && (
-            <div className="absolute top-[52px] left-0 w-full rounded-xl border border-slate-850 bg-slate-950 shadow-sm max-h-48 overflow-y-auto premium-scrollbar z-45 divide-y divide-slate-900">
+            <div className="absolute top-[52px] left-0 w-full rounded-xl border border-white/10 bg-slate-950 shadow-sm max-h-48 overflow-y-auto premium-scrollbar z-40 divide-y divide-slate-900">
               {suggestions.map((sug) => {
                 const isOwnTeamPlayer = myTeamPlayers?.some(
                   (p) => p.name.toLowerCase().trim() === sug.toLowerCase().trim()
@@ -724,7 +724,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                     className={`flex items-center justify-between px-3.5 py-2.5 text-xs transition-colors cursor-pointer ${
                       isOwnTeamPlayer
                         ? "bg-primary/10 hover:bg-primary/20 text-primary font-bold border-l-2 border-primary"
-                        : "text-slate-350 hover:bg-slate-900 hover:text-white"
+                        : "text-slate-300 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
                     <span className="flex items-center gap-1.5">
@@ -784,7 +784,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
 
             {/* Team Autocomplete suggestions dropdown */}
             {showTeamSuggestions && teamSuggestions.length > 0 && (
-              <div className="absolute top-[58px] left-0 w-full rounded-xl border border-slate-855 bg-slate-950 shadow-sm z-45 max-h-48 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
+              <div className="absolute top-[58px] left-0 w-full rounded-xl border border-white/10 bg-slate-950 shadow-sm z-40 max-h-48 overflow-y-auto premium-scrollbar divide-y divide-slate-900">
                 {teamSuggestions.map((sug) => (
                   <div
                     key={sug}
@@ -832,7 +832,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                 return (
                   <div key={mId} className="flex flex-col gap-1">
                     <label
-                      className="text-xxs font-bold text-slate-500 uppercase tracking-wider truncate cursor-help border-b border-dotted border-slate-850 pb-0.5"
+                      className="text-xxs font-bold text-slate-500 uppercase tracking-wider truncate cursor-help border-b border-dotted border-white/10 pb-0.5"
                       title={def.description}
                     >
                       Mín. {def.name}
@@ -888,7 +888,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                   value={viewName}
                   onChange={(e) => setViewName(e.target.value)}
                   placeholder="Ej. Porteros con vallas invictas, Delanteros goleadores..."
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-sm text-white placeholder-slate-655 focus:border-primary focus:outline-none"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -899,7 +899,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                   onChange={(e) => setViewDescription(e.target.value)}
                   placeholder="Explica el criterio..."
                   rows={2}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-sm text-white placeholder-slate-655 focus:border-primary focus:outline-none resize-none"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-primary focus:outline-none resize-none"
                 />
               </div>
 
@@ -907,7 +907,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSaveModal(false)}
-                  className="rounded-xl border border-slate-850 bg-slate-900/60 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-900 transition-all"
+                  className="rounded-xl border border-white/10 bg-slate-900/60 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-900 transition-all"
                 >
                   Cancelar
                 </button>

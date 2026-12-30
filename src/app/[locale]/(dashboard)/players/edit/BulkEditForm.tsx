@@ -446,7 +446,7 @@ export function BulkEditForm({
                         onChange={(e) =>
                           updatePlayerField(p.id, "jerseyNumber", e.target.value.replace(/\D/g, ""))
                         }
-                        className={`${inputClass} text-center font-bold text-emerald-450`}
+                        className={`${inputClass} text-center font-bold text-emerald-400`}
                         placeholder="-"
                         disabled={p.signingStatus !== "signed"}
                       />
@@ -523,7 +523,7 @@ export function BulkEditForm({
                           p.signingStatus === "close"
                             ? "border-amber-500/40 text-amber-400 bg-amber-500/5"
                             : p.signingStatus === "difficult"
-                            ? "border-rose-500/40 text-rose-455 bg-rose-500/5"
+                            ? "border-rose-500/40 text-rose-400 bg-rose-500/5"
                             : "border-white/10 text-emerald-400 bg-emerald-500/5"
                         }`}
                       >
@@ -626,7 +626,7 @@ export function BulkEditForm({
                       <button
                         type="button"
                         onClick={() => handleDeletePlayer(p.id)}
-                        className="text-slate-500 hover:text-rose-455 transition-colors p-1.5 cursor-pointer rounded-lg hover:bg-rose-500/10"
+                        className="text-slate-500 hover:text-rose-400 transition-colors p-1.5 cursor-pointer rounded-lg hover:bg-rose-500/10"
                         title="Eliminar fila"
                       >
                         <Trash2 className="h-4 w-4 shrink-0" />
@@ -741,7 +741,7 @@ function AlertModal({
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
       <div className="bg-popover border border-border shadow-md max-w-md w-full rounded-lg p-6 space-y-4 animate-in fade-in duration-200">
         <h3 className="text-base font-bold text-white uppercase tracking-wider">{title}</h3>
-        <p className="text-slate-350 text-xs leading-relaxed font-medium">{message}</p>
+        <p className="text-slate-300 text-xs leading-relaxed font-medium">{message}</p>
         <div className="flex gap-2.5 justify-end pt-2 flex-wrap sm:flex-nowrap">
           {cancelLabel && onCancel && (
             <button
@@ -756,7 +756,7 @@ function AlertModal({
             <button
               type="button"
               onClick={onDiscard}
-              className="px-3.5 py-2 rounded-xl border border-rose-500/20 bg-rose-500/10 text-rose-455 hover:bg-rose-500/20 text-xs font-semibold transition-all cursor-pointer flex-1 sm:flex-initial"
+              className="px-3.5 py-2 rounded-xl border border-rose-500/20 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-xs font-semibold transition-all cursor-pointer flex-1 sm:flex-initial"
             >
               {discardLabel}
             </button>
