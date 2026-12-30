@@ -27,9 +27,21 @@
 import { AnalysisService } from './index';
 import type { ExplorerQuery, ExplorerResult, SavedView, UserDataConsent, ReportConfig, EntityType } from './types';
 import { statsAdmin } from "@/lib/supabase/stats-admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { STAFF_ROLES } from "@/lib/auth/playerContext";
 import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
 import { expandClubNameVariants, isYouthCompetition, pickPrimarySeniorCompetition } from "@/lib/scouting/teamUtils";
+import { assertNotBot } from "@/lib/security/botGuard";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  RATE_LIMIT_ACTION,
+} from "@/lib/security/rateLimit";
+import {
+  ALLOWED_STAT_POSITIONS,
+  doesPlayerBelongToOrgClub,
+  normalizePlayerPositionKey,
+} from "@/lib/scouting/playerPositions";
 
 async function requireAuthenticatedUser() {
   const { createClient } = await import("@/lib/supabase/server");
@@ -37,6 +49,52 @@ async function requireAuthenticatedUser() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Unauthorized");
   return { supabase, user };
+}
+
+async function runGuardedAnalysisAction<T>(
+  actionName: string,
+  fn: (ctx: { supabase: any; user: any }) => Promise<T>
+): Promise<T> {
+  const botCheck = await assertNotBot();
+  if (botCheck.blocked) {
+    throw new Error("Acceso bloqueado: tráfico automatizado detectado.");
+  }
+
+  const ctx = await requireAuthenticatedUser();
+  const rl = checkRateLimit(`action:${actionName}:${ctx.user.id}`, RATE_LIMIT_ACTION);
+  if (!rl.allowed) {
+    throw new Error("Demasiadas solicitudes simultáneas. Espera unos segundos e inténtalo de nuevo.");
+  }
+
+  const slot = acquireConcurrencySlot(`action-slot:${ctx.user.id}`, RATE_LIMIT_ACTION.maxConcurrent ?? 4);
+  if (!slot.allowed) {
+    throw new Error("Ya tienes varias consultas de análisis en curso. Espera a que terminen.");
+  }
+
+  try {
+    return await fn(ctx);
+  } finally {
+    slot.release();
+  }
+}
+
+async function resolvePositionEditorAccess(user: any, organizationId: string, supabase: any) {
+  const sbAdmin = createAdminClient();
+  const { data: allRoles } = await sbAdmin
+    .from("user_organization_roles")
+    .select("role, organization_id")
+    .eq("user_id", user.id);
+
+  const isSuperAdmin = Boolean(
+    isSuperAdminUser((allRoles?.[0]?.role as any) || "player", user.email) ||
+      allRoles?.some((r: any) => r.role === "super_admin")
+  );
+
+  const orgRoleRow = allRoles?.find((r: any) => r.organization_id === organizationId);
+  const role = isSuperAdmin ? "super_admin" : orgRoleRow?.role || "trainer";
+  const isStaff = !isSuperAdmin && Boolean(orgRoleRow?.role && STAFF_ROLES.has(orgRoleRow.role));
+
+  return { isSuperAdmin, isStaff, role, hasOrgMembership: Boolean(orgRoleRow) || isSuperAdmin };
 }
 
 // ============================================================
@@ -48,8 +106,9 @@ async function requireAuthenticatedUser() {
  * Replaces the direct AnalysisService.explore() call in UniversalExplorer.
  */
 export async function exploreAction(query: ExplorerQuery): Promise<ExplorerResult> {
-  await requireAuthenticatedUser();
-  return AnalysisService.explore(query);
+  return runGuardedAnalysisAction("explore", async () => {
+    return AnalysisService.explore(query);
+  });
 }
 
 // ============================================================
@@ -88,16 +147,18 @@ export async function deleteSavedViewAction(
  * Fetches detailed player analysis (metrics + insights) for a specific player/season.
  */
 export async function getPlayerAnalysisAction(playerName: string, season: string) {
-  await requireAuthenticatedUser();
-  return AnalysisService.getPlayerAnalysis(playerName, season);
+  return runGuardedAnalysisAction("playerAnalysis", async () => {
+    return AnalysisService.getPlayerAnalysis(playerName, season);
+  });
 }
 
 /**
  * Fetches detailed team analysis (metrics + insights) for a specific team/season.
  */
 export async function getTeamAnalysisAction(teamName: string, season: string) {
-  await requireAuthenticatedUser();
-  return AnalysisService.getTeamAnalysis(teamName, season);
+  return runGuardedAnalysisAction("teamAnalysis", async () => {
+    return AnalysisService.getTeamAnalysis(teamName, season);
+  });
 }
 
 // ============================================================
@@ -125,8 +186,9 @@ export async function saveUserConsentAction(consent: UserDataConsent): Promise<a
  * ReportBuilder uses ExplorerEngine and AnalysisDataProvider, which are server-only.
  */
 export async function buildReportAction(config: ReportConfig): Promise<any> {
-  await requireAuthenticatedUser();
-  return AnalysisService.buildReport(config);
+  return runGuardedAnalysisAction("buildReport", async () => {
+    return AnalysisService.buildReport(config);
+  });
 }
 
 // ============================================================
@@ -264,49 +326,124 @@ export async function getSuggestionsAction(
 }
 
 /**
- * Fetches the player position override settings and user role.
+ * Fetches the effective player position override (org + global) and server-verified edit permissions.
+ * - super_admin: can edit ANY player globally across all organizations.
+ * - coaching staff: can directly edit ONLY players belonging to their own club; can propose changes for external players.
+ * - players/others: read-only.
  */
-export async function getPlayerPositionOverrideAction(playerName: string, organizationId: string) {
+export async function getPlayerPositionOverrideAction(
+  playerName: string,
+  organizationId: string,
+  teamNameHint?: string
+) {
   try {
     const { createClient } = await import("@/lib/supabase/server");
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { override: null, role: "trainer", currentUserId: null };
+    if (!user) {
+      return {
+        override: null,
+        scope: null as "org" | "global" | "pending" | null,
+        role: "trainer",
+        isSuperAdmin: false,
+        isStaff: false,
+        belongsToOwnClub: false,
+        canEditDirectly: false,
+        canPropose: false,
+        clubName: "",
+        currentUserId: null,
+      };
+    }
 
-    const { data: userRole } = await supabase
-      .from("user_organization_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("organization_id", organizationId)
-      .maybeSingle();
+    const sbAdmin = createAdminClient();
+    const key = normalizePlayerPositionKey(playerName);
 
-    const role = userRole?.role || "trainer";
+    const [access, ownership, { data: org }, { data: globalRow }] = await Promise.all([
+      resolvePositionEditorAccess(user, organizationId, supabase),
+      organizationId
+        ? doesPlayerBelongToOrgClub(playerName, organizationId, supabase, teamNameHint)
+        : Promise.resolve({ belongsToOwnClub: false, clubName: "", resolvedTeamName: teamNameHint || null }),
+      organizationId
+        ? supabase.from("organizations").select("settings").eq("id", organizationId).maybeSingle()
+        : Promise.resolve({ data: null }),
+      sbAdmin
+        .from("global_player_position_overrides")
+        .select("position, player_name, team_name, updated_at")
+        .eq("player_key", key)
+        .maybeSingle(),
+    ]);
 
-    const { data: org } = await supabase
-      .from("organizations")
-      .select("settings")
-      .eq("id", organizationId)
-      .single();
+    const orgOverride = org?.settings?.scouting?.player_positions?.[key] || null;
 
-    const playerPositions = org?.settings?.scouting?.player_positions || {};
-    const key = playerName.toUpperCase().trim().toLowerCase();
-    const override = playerPositions[key] || null;
+    let override: {
+      position: string;
+      status: string;
+      suggestedPosition?: string;
+      proposedByUserId?: string;
+    } | null = null;
+    let scope: "org" | "global" | "pending" | null = null;
 
-    return { override, role, currentUserId: user.id };
+    if (orgOverride?.status === "approved" && orgOverride?.position) {
+      override = orgOverride;
+      scope = "org";
+    } else if (globalRow?.position) {
+      override = {
+        position: globalRow.position,
+        status: "approved",
+        ...(orgOverride?.status === "pending"
+          ? {
+              suggestedPosition: orgOverride.suggestedPosition,
+              proposedByUserId: orgOverride.proposedByUserId,
+            }
+          : {}),
+      };
+      scope = orgOverride?.status === "pending" ? "pending" : "global";
+    } else if (orgOverride?.status === "pending") {
+      override = orgOverride;
+      scope = "pending";
+    }
+
+    const canEditDirectly = access.isSuperAdmin || (access.isStaff && ownership.belongsToOwnClub);
+    const canPropose = access.isStaff && !ownership.belongsToOwnClub;
+
+    return {
+      override,
+      scope,
+      role: access.role,
+      isSuperAdmin: access.isSuperAdmin,
+      isStaff: access.isStaff,
+      belongsToOwnClub: ownership.belongsToOwnClub,
+      canEditDirectly,
+      canPropose,
+      clubName: ownership.clubName,
+      currentUserId: user.id,
+    };
   } catch (err) {
     console.error("Error fetching player position override:", err);
-    return { override: null, role: "trainer", currentUserId: null };
+    return {
+      override: null,
+      scope: null as "org" | "global" | "pending" | null,
+      role: "trainer",
+      isSuperAdmin: false,
+      isStaff: false,
+      belongsToOwnClub: false,
+      canEditDirectly: false,
+      canPropose: false,
+      clubName: "",
+      currentUserId: null,
+    };
   }
 }
 
 /**
- * Saves or proposes a player position override in the organization settings.
+ * Saves or proposes a player position override with strict role + club-ownership enforcement.
  */
 export async function savePlayerPositionOverrideAction(
   playerName: string,
   organizationId: string,
   newPosition: string,
-  status: "approved" | "pending" | "rejected"
+  status: "approved" | "pending" | "rejected",
+  teamNameHint?: string
 ) {
   try {
     const { createClient } = await import("@/lib/supabase/server");
@@ -314,23 +451,95 @@ export async function savePlayerPositionOverrideAction(
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error("Unauthorized");
 
-    const { data: roleRow } = await supabase
-      .from("user_organization_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("organization_id", organizationId)
-      .maybeSingle();
+    const cleanName = String(playerName || "").trim();
+    if (!cleanName) throw new Error("Nombre de jugador inválido");
 
-    if (!roleRow?.role) throw new Error("Forbidden");
+    if (status !== "rejected" && !ALLOWED_STAT_POSITIONS.has(newPosition)) {
+      throw new Error("Posición no válida");
+    }
 
-    const canApprove =
-      isSuperAdminUser(roleRow.role, user.email) ||
-      STAFF_ROLES.has(roleRow.role);
+    const access = await resolvePositionEditorAccess(user, organizationId, supabase);
+    if (!access.isSuperAdmin && !access.isStaff) {
+      throw new Error("Forbidden: no tienes permiso para modificar posiciones de jugadores");
+    }
 
-    const effectiveStatus =
-      (status === "approved" || status === "rejected") && !canApprove
-        ? "pending"
-        : status;
+    const ownership = await doesPlayerBelongToOrgClub(
+      cleanName,
+      organizationId,
+      supabase,
+      teamNameHint
+    );
+
+    const key = normalizePlayerPositionKey(cleanName);
+    const sbAdmin = createAdminClient();
+
+    // Case 1: super_admin -> global edit across all organizations
+    if (access.isSuperAdmin) {
+      if (status === "rejected") {
+        await sbAdmin
+          .from("global_player_position_overrides")
+          .delete()
+          .eq("player_key", key);
+
+        if (organizationId) {
+          const { data: org } = await sbAdmin
+            .from("organizations")
+            .select("settings")
+            .eq("id", organizationId)
+            .maybeSingle();
+          if (org?.settings?.scouting?.player_positions?.[key]) {
+            const settings = { ...org.settings };
+            settings.scouting = { ...settings.scouting };
+            settings.scouting.player_positions = { ...settings.scouting.player_positions };
+            delete settings.scouting.player_positions[key];
+            await sbAdmin.from("organizations").update({ settings }).eq("id", organizationId);
+          }
+        }
+        return { success: true, scope: "global" as const, status: "rejected" as const };
+      }
+
+      const { error: upsertErr } = await sbAdmin
+        .from("global_player_position_overrides")
+        .upsert(
+          {
+            player_key: key,
+            player_name: cleanName,
+            team_name: ownership.resolvedTeamName || teamNameHint || null,
+            position: newPosition,
+            updated_by: user.id,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "player_key" }
+        );
+      if (upsertErr) throw upsertErr;
+
+      // Keep active org override aligned if one existed so it cannot shadow the global super_admin edit
+      if (organizationId) {
+        const { data: org } = await sbAdmin
+          .from("organizations")
+          .select("settings")
+          .eq("id", organizationId)
+          .maybeSingle();
+        if (org?.settings?.scouting?.player_positions?.[key]) {
+          const settings = { ...org.settings };
+          settings.scouting = { ...settings.scouting };
+          settings.scouting.player_positions = { ...settings.scouting.player_positions };
+          settings.scouting.player_positions[key] = {
+            playerName: cleanName,
+            position: newPosition,
+            status: "approved",
+          };
+          await sbAdmin.from("organizations").update({ settings }).eq("id", organizationId);
+        }
+      }
+
+      return { success: true, scope: "global" as const, status: "approved" as const };
+    }
+
+    // Case 2 & 3: Coaching staff (own club = direct approved edit; external = forced pending proposal)
+    const canApproveDirectly = access.isStaff && ownership.belongsToOwnClub;
+    const effectiveStatus: "approved" | "pending" | "rejected" =
+      canApproveDirectly ? status : "pending";
 
     const { data: org } = await supabase
       .from("organizations")
@@ -342,8 +551,6 @@ export async function savePlayerPositionOverrideAction(
     if (!settings.scouting) settings.scouting = {};
     if (!settings.scouting.player_positions) settings.scouting.player_positions = {};
 
-    const key = playerName.toUpperCase().trim().toLowerCase();
-
     if (effectiveStatus === "rejected") {
       delete settings.scouting.player_positions[key];
     } else if (effectiveStatus === "approved") {
@@ -352,18 +559,18 @@ export async function savePlayerPositionOverrideAction(
         ...existing,
         position: newPosition,
         status: "approved",
-        playerName: playerName
+        playerName: cleanName,
       };
       delete settings.scouting.player_positions[key].suggestedPosition;
       delete settings.scouting.player_positions[key].proposedByUserId;
-    } else if (effectiveStatus === "pending") {
+    } else {
       const existing = settings.scouting.player_positions[key] || {};
       settings.scouting.player_positions[key] = {
         ...existing,
-        playerName: playerName,
+        playerName: cleanName,
         suggestedPosition: newPosition,
         status: "pending",
-        proposedByUserId: user.id
+        proposedByUserId: user.id,
       };
     }
 
@@ -373,7 +580,11 @@ export async function savePlayerPositionOverrideAction(
       .eq("id", organizationId);
 
     if (error) throw error;
-    return { success: true };
+    return {
+      success: true,
+      scope: effectiveStatus === "pending" ? ("pending" as const) : ("org" as const),
+      status: effectiveStatus,
+    };
   } catch (err) {
     console.error("Error saving player position override:", err);
     throw err;
@@ -385,71 +596,72 @@ export async function savePlayerPositionOverrideAction(
  */
 export async function getScoutingOpportunitiesAction(organizationId: string, season: string) {
   try {
-    const { supabase } = await requireAuthenticatedUser();
+    return await runGuardedAnalysisAction("scoutingOpportunities", async ({ supabase }) => {
 
-    // Resolve organization setting to find their club name
-    const { data: org } = await supabase
-      .from("organizations")
-      .select("name, settings")
-      .eq("id", organizationId)
-      .single();
+      // Resolve organization setting to find their club name
+      const { data: org } = await supabase
+        .from("organizations")
+        .select("name, settings")
+        .eq("id", organizationId)
+        .single();
 
-    const orgName = (org?.settings as any)?.club_name || org?.name || "";
-    const variants = expandClubNameVariants(orgName).filter(Boolean);
+      const orgName = (org?.settings as any)?.club_name || org?.name || "";
+      const variants = expandClubNameVariants(orgName).filter(Boolean);
 
-    let league = "Tercera Federación - Grupo 8"; // default fallback
+      let league = "Tercera Federación - Grupo 8"; // default fallback
 
-    if (variants.length > 0) {
-      const orClause = variants
-        .slice(0, 6)
-        .map((v) => {
-          const safe = v.replace(/[%,()]/g, "").trim();
-          return `home_team.ilike.%${safe}%,away_team.ilike.%${safe}%`;
-        })
-        .join(",");
+      if (variants.length > 0) {
+        const orClause = variants
+          .slice(0, 6)
+          .map((v) => {
+            const safe = v.replace(/[%,()]/g, "").trim();
+            return `home_team.ilike.%${safe}%,away_team.ilike.%${safe}%`;
+          })
+          .join(",");
 
-      const { data: matchedRows } = await statsAdmin
-        .from("stat_matches")
-        .select("competition, home_team, away_team")
-        .eq("season", season)
-        .or(orClause)
-        .limit(200);
+        const { data: matchedRows } = await statsAdmin
+          .from("stat_matches")
+          .select("competition, home_team, away_team")
+          .eq("season", season)
+          .or(orClause)
+          .limit(200);
 
-      const seniorMatches = (matchedRows || []).filter((m: any) => !isYouthCompetition(m.competition));
-      if (seniorMatches.length > 0) {
-        league = pickPrimarySeniorCompetition(seniorMatches, league);
+        const seniorMatches = (matchedRows || []).filter((m: any) => !isYouthCompetition(m.competition));
+        if (seniorMatches.length > 0) {
+          league = pickPrimarySeniorCompetition(seniorMatches, league);
+        }
       }
-    }
 
-    const allMetrics = [
-      "goals",
-      "goals90",
-      "minutes",
-      "starts",
-      "matches",
-      "impact",
-      "yellowCards",
-      "redCards",
-      "cleanSheetRatio",
-      "goalsConceded90",
-    ];
+      const allMetrics = [
+        "goals",
+        "goals90",
+        "minutes",
+        "starts",
+        "matches",
+        "impact",
+        "yellowCards",
+        "redCards",
+        "cleanSheetRatio",
+        "goalsConceded90",
+      ];
 
-    const result = await AnalysisService.explore({
-      entityType: "player",
-      filters: {
-        condition: "AND",
-        rules: [
-          { field: "season", operator: "eq", value: season },
-          { field: "competition", operator: "eq", value: league }
-        ]
-      },
-      metrics: allMetrics,
-      page: 1,
-      pageSize: 1000, // Load all players in the league
-      organizationId,
+      const result = await AnalysisService.explore({
+        entityType: "player",
+        filters: {
+          condition: "AND",
+          rules: [
+            { field: "season", operator: "eq", value: season },
+            { field: "competition", operator: "eq", value: league }
+          ]
+        },
+        metrics: allMetrics,
+        page: 1,
+        pageSize: 1000, // Load all players in the league
+        organizationId,
+      });
+
+      return result.rows;
     });
-
-    return result.rows;
   } catch (err) {
     console.error("Error loading scouting opportunities:", err);
     return [];

@@ -2083,6 +2083,20 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           organizationId={organizationId}
           playerName={profilePlayerName}
           onClose={handleClosePlayerProfile}
+          onPositionUpdated={(updatedName, newPosition) => {
+            const targetKey = updatedName.trim().toLowerCase();
+            setExplorerData((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                rows: prev.rows.map((r) =>
+                  r.name.trim().toLowerCase() === targetKey
+                    ? { ...r, details: { ...r.details, position: newPosition } }
+                    : r
+                ),
+              };
+            });
+          }}
           isAlreadySelected={
             explorerData
               ? selectedRowIds.includes(

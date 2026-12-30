@@ -11,8 +11,21 @@ import {
   pickPrimarySeniorCompetition,
   toAccentTolerantPattern,
 } from "@/lib/scouting/teamUtils";
+import { assertNotBot } from "@/lib/security/botGuard";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  RATE_LIMIT_HEAVY,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 export async function GET(request: Request) {
+  const botCheck = await assertNotBot();
+  if (botCheck.blocked) {
+    return NextResponse.json({ error: "Acceso denegado: tráfico automatizado detectado." }, { status: 403 });
+  }
+
+  let releaseSlot = () => {};
   try {
     const supabase = await createClient();
 
@@ -24,6 +37,16 @@ export async function GET(request: Request) {
     if (authError || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
+
+    const rl = checkRateLimit(`heavy:rival-analysis:${user.id}`, RATE_LIMIT_HEAVY);
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.retryAfterSec);
+    }
+    const slot = acquireConcurrencySlot(`heavy-slot:${user.id}`, RATE_LIMIT_HEAVY.maxConcurrent ?? 3);
+    if (!slot.allowed) {
+      return rateLimitResponse(5, "Demasiadas consultas pesadas simultáneas. Espera a que terminen.");
+    }
+    releaseSlot = slot.release;
 
     // 2. Obtener parámetros de búsqueda
     const { searchParams } = new URL(request.url);
@@ -167,5 +190,7 @@ export async function GET(request: Request) {
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
+  } finally {
+    releaseSlot();
   }
 }

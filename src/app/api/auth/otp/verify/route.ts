@@ -2,8 +2,32 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePhoneNumber } from "@/lib/whatsapp/service";
+import { assertNotBot } from "@/lib/security/botGuard";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  getClientIp,
+  RATE_LIMIT_AUTH,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 export async function POST(request: Request) {
+  const botCheck = await assertNotBot();
+  if (botCheck.blocked) {
+    return NextResponse.json({ error: "Acceso denegado: tráfico automatizado detectado." }, { status: 403 });
+  }
+
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`auth:otp-verify:${ip}`, RATE_LIMIT_AUTH);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.retryAfterSec, "Demasiados intentos de verificación. Espera un minuto.");
+  }
+
+  const slot = acquireConcurrencySlot(`auth-slot:otp-verify:${ip}`, RATE_LIMIT_AUTH.maxConcurrent ?? 2);
+  if (!slot.allowed) {
+    return rateLimitResponse(5, "Ya hay una verificación en curso.");
+  }
+
   try {
     const { identifier, code, channel = "email", purpose = "onboarding" } = await request.json();
 
@@ -111,5 +135,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     console.error("[POST /api/auth/otp/verify] Error:", err);
     return NextResponse.json({ error: err.message || "Error al verificar OTP." }, { status: 500 });
+  } finally {
+    slot.release();
   }
 }

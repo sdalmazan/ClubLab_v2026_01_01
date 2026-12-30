@@ -3,6 +3,10 @@ import { FilterEngine } from "../engines/filter";
 import { MetricRegistry } from "../registry/metrics";
 import { ExplorerQuery, ExplorerResult, ExplorerRow, FilterGroup, FilterRule } from "../types";
 import { isPlayedMatch } from "@/lib/scouting/teamUtils";
+import {
+  getGlobalPlayerPositionOverridesMap,
+  normalizePlayerPositionKey,
+} from "@/lib/scouting/playerPositions";
 
 /**
  * ExplorerEngine — The analytical search engine of ClubLab.
@@ -125,35 +129,42 @@ export class ExplorerEngine {
       organizationId,
     });
 
-    // Load player position overrides from organization settings JSON
+    // Load global super_admin + org-level player position overrides in parallel
     let playerPositionOverrides: Record<string, { position: string; status: string }> = {};
-    if (organizationId) {
-      try {
-        const { createClient } = await import("@/lib/supabase/server");
-        const supabase = await createClient();
-        const { data: org } = await supabase
-          .from("organizations")
-          .select("settings")
-          .eq("id", organizationId)
-          .maybeSingle();
-        if (org?.settings?.scouting?.player_positions) {
-          playerPositionOverrides = org.settings.scouting.player_positions;
+    const [globalPositionOverrides] = await Promise.all([
+      getGlobalPlayerPositionOverridesMap(),
+      (async () => {
+        if (!organizationId) return;
+        try {
+          const { createClient } = await import("@/lib/supabase/server");
+          const supabase = await createClient();
+          const { data: org } = await supabase
+            .from("organizations")
+            .select("settings")
+            .eq("id", organizationId)
+            .maybeSingle();
+          if (org?.settings?.scouting?.player_positions) {
+            playerPositionOverrides = org.settings.scouting.player_positions;
+          }
+        } catch (e) {
+          console.warn("Could not load player position overrides:", e);
         }
-      } catch (e) {
-        console.warn("Could not load player position overrides:", e);
-      }
-    }
+      })(),
+    ]);
 
     const rows: ExplorerRow[] = [];
     for (const r of records) {
       const canonicalName = r.player_name.toUpperCase().trim();
       
-      // Resolve position overrides or infer from database record
+      // Precedence: org approved override -> global super_admin override -> DB position inference
       let finalPos = r.position ? this.inferPosition(r.position, r.shirt_number ?? null, r.goals ?? 0, r.player_name) : "midfielder";
-      const pKey = canonicalName.toLowerCase();
+      const pKey = normalizePlayerPositionKey(r.player_name);
       const override = playerPositionOverrides[pKey];
+      const globalOverride = globalPositionOverrides[pKey];
       if (override && override.position && override.status === "approved") {
         finalPos = override.position;
+      } else if (globalOverride && globalOverride.position) {
+        finalPos = globalOverride.position;
       }
 
       // Map view fields to metrics registry format

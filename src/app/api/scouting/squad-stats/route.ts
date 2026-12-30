@@ -11,8 +11,15 @@ import {
   pickPrimarySeniorCompetition,
   toAccentTolerantPattern,
 } from "@/lib/scouting/teamUtils";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  RATE_LIMIT_HEAVY,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 export async function GET(request: Request) {
+  let releaseSlot = () => {};
   try {
     const supabase = await createClient();
 
@@ -24,6 +31,16 @@ export async function GET(request: Request) {
     if (authError || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
+
+    const rl = checkRateLimit(`heavy:squad-stats:${user.id}`, RATE_LIMIT_HEAVY);
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.retryAfterSec);
+    }
+    const slot = acquireConcurrencySlot(`heavy-slot:${user.id}`, RATE_LIMIT_HEAVY.maxConcurrent ?? 3);
+    if (!slot.allowed) {
+      return rateLimitResponse(5, "Demasiadas consultas pesadas simultáneas. Espera a que terminen.");
+    }
+    releaseSlot = slot.release;
 
     // 2. Get user organization & club name
     const { data: orgRole } = await supabase
@@ -235,5 +252,7 @@ export async function GET(request: Request) {
     return NextResponse.json(squadList);
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
+  } finally {
+    releaseSlot();
   }
 }

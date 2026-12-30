@@ -2,8 +2,32 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { findAuthUserByEmail } from "@/lib/supabase/authLookup";
+import { assertNotBot } from "@/lib/security/botGuard";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  getClientIp,
+  RATE_LIMIT_AUTH,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 export async function POST(request: Request) {
+  const botCheck = await assertNotBot();
+  if (botCheck.blocked) {
+    return NextResponse.json({ error: "Acceso denegado: tráfico automatizado detectado." }, { status: 403 });
+  }
+
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`auth:reset-otp:${ip}`, RATE_LIMIT_AUTH);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.retryAfterSec, "Demasiadas solicitudes de restablecimiento. Espera un minuto.");
+  }
+
+  const slot = acquireConcurrencySlot(`auth-slot:reset-otp:${ip}`, RATE_LIMIT_AUTH.maxConcurrent ?? 2);
+  if (!slot.allowed) {
+    return rateLimitResponse(5, "Ya hay una solicitud en curso.");
+  }
+
   try {
     const { email, otpCode, newPassword } = await request.json();
 
@@ -130,5 +154,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     console.error("[POST /api/auth/reset-password-otp] Error:", err);
     return NextResponse.json({ error: err.message || "Error al restablecer la contraseña." }, { status: 500 });
+  } finally {
+    slot.release();
   }
 }

@@ -2,6 +2,7 @@ import createMiddleware from "next-intl/middleware";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing";
+import { checkRateLimit, getClientIp, RATE_LIMIT_PAGE } from "./lib/security/rateLimit";
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -24,6 +25,22 @@ const AUTH_PATHS = ["/login", "/register", "/forgot-password"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Lightweight edge rate limit before any Supabase auth roundtrip
+  const clientIp = getClientIp(request);
+  const pageLimit = checkRateLimit(`page:${clientIp}`, RATE_LIMIT_PAGE);
+  if (!pageLimit.allowed) {
+    return NextResponse.json(
+      { error: "Demasiadas solicitudes. Inténtalo de nuevo en unos segundos." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(pageLimit.retryAfterSec),
+          "X-RateLimit-Remaining": "0",
+        },
+      }
+    );
+  }
 
   const localeMatch = pathname.match(/^\/(es|en)(?:\/|$)/);
   const localePrefix = localeMatch ? `/${localeMatch[1]}` : "";

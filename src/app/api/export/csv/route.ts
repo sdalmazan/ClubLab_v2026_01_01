@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { assertNotBot } from "@/lib/security/botGuard";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  RATE_LIMIT_HEAVY,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 const STAFF_ROLES = new Set([
   "super_admin",
@@ -36,6 +43,11 @@ async function fetchPaginatedRows(
 }
 
 export async function GET(request: Request) {
+  const botCheck = await assertNotBot();
+  if (botCheck.blocked) {
+    return NextResponse.json({ error: "Acceso denegado: tráfico automatizado detectado." }, { status: 403 });
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -43,6 +55,15 @@ export async function GET(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`heavy:export-csv:${user.id}`, RATE_LIMIT_HEAVY);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.retryAfterSec);
+  }
+  const slot = acquireConcurrencySlot(`heavy-slot:${user.id}`, RATE_LIMIT_HEAVY.maxConcurrent ?? 3);
+  if (!slot.allowed) {
+    return rateLimitResponse(5, "Demasiadas exportaciones simultáneas. Espera a que termine la actual.");
   }
 
   try {
@@ -338,5 +359,7 @@ export async function GET(request: Request) {
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
+  } finally {
+    slot.release();
   }
 }

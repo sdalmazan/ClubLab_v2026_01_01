@@ -3,6 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
 import { buildTeamNameResolver, canonicalizeTeamName } from "@/lib/federation/teamAliases";
 import { didPlayerPlay, fetchByMatchIds } from "@/lib/scouting/teamUtils";
+import { assertNotBot } from "@/lib/security/botGuard";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  RATE_LIMIT_HEAVY,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +37,12 @@ function normalizePlayerKey(name: string): string {
 }
 
 export async function GET(request: Request) {
+  const botCheck = await assertNotBot();
+  if (botCheck.blocked) {
+    return NextResponse.json({ error: "Acceso denegado: tráfico automatizado detectado." }, { status: 403 });
+  }
+
+  let releaseSlot = () => {};
   try {
     const supabase = await createClient();
     const {
@@ -39,6 +52,16 @@ export async function GET(request: Request) {
     if (authError || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
+
+    const rl = checkRateLimit(`heavy:league-leaders:${user.id}`, RATE_LIMIT_HEAVY);
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.retryAfterSec);
+    }
+    const slot = acquireConcurrencySlot(`heavy-slot:${user.id}`, RATE_LIMIT_HEAVY.maxConcurrent ?? 3);
+    if (!slot.allowed) {
+      return rateLimitResponse(5, "Demasiadas consultas pesadas simultáneas. Espera a que terminen.");
+    }
+    releaseSlot = slot.release;
 
     const { searchParams } = new URL(request.url);
     const season = searchParams.get("season") || "2026/2027";
@@ -183,5 +206,7 @@ export async function GET(request: Request) {
     );
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "Error interno" }, { status: 500 });
+  } finally {
+    releaseSlot();
   }
 }

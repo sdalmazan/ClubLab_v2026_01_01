@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { findAuthUserByEmail } from "@/lib/supabase/authLookup";
+import { statsAdmin } from "@/lib/supabase/stats-admin";
+import {
+  ALLOWED_STAT_POSITIONS,
+  normalizePlayerPositionKey,
+} from "@/lib/scouting/playerPositions";
 
 export async function POST(req: NextRequest) {
   try {
@@ -44,6 +49,9 @@ export async function POST(req: NextRequest) {
       "aggregate_stats",
       "approve_position_override",
       "reject_position_override",
+      "search_stat_players",
+      "set_global_player_position",
+      "delete_global_player_position",
     ]);
 
     if (SUPER_ADMIN_ONLY_ACTIONS.has(action) && !isSuperAdmin) {
@@ -605,13 +613,15 @@ export async function POST(req: NextRequest) {
         if (!settings.scouting) settings.scouting = {};
         if (!settings.scouting.player_positions) settings.scouting.player_positions = {};
 
-        const key = playerName.toUpperCase().trim().toLowerCase();
+        const key = normalizePlayerPositionKey(playerName);
         const existing = settings.scouting.player_positions[key] || {};
+        const approvedPosition = existing.suggestedPosition || existing.position || "";
 
         settings.scouting.player_positions[key] = {
           ...existing,
-          position: existing.suggestedPosition || existing.position || "",
-          status: "approved"
+          position: approvedPosition,
+          status: "approved",
+          playerName: existing.playerName || playerName,
         };
         delete settings.scouting.player_positions[key].suggestedPosition;
         delete settings.scouting.player_positions[key].proposedByUserId;
@@ -621,6 +631,99 @@ export async function POST(req: NextRequest) {
           .update({ settings })
           .eq("id", organizationId);
         if (updateErr) throw updateErr;
+
+        // Also promote super_admin approval to global_player_position_overrides
+        if (approvedPosition && ALLOWED_STAT_POSITIONS.has(approvedPosition)) {
+          await supabaseAdmin
+            .from("global_player_position_overrides")
+            .upsert(
+              {
+                player_key: key,
+                player_name: existing.playerName || String(playerName || "").trim(),
+                position: approvedPosition,
+                updated_by: user.id,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "player_key" }
+            );
+        }
+
+        return NextResponse.json({ success: true });
+      }
+      case "search_stat_players": {
+        const rawQuery = String(body.query || "").trim();
+        if (rawQuery.length < 2) {
+          return NextResponse.json({ success: true, players: [] });
+        }
+        const safe = rawQuery.replace(/[%,()]/g, "").trim();
+        const { data: rows, error: searchErr } = await statsAdmin
+          .from("v_player_season_stats")
+          .select("player_name, team_name, competition, season, position, minutes")
+          .ilike("player_name", `%${safe}%`)
+          .order("season", { ascending: false })
+          .order("minutes", { ascending: false })
+          .limit(60);
+        if (searchErr) throw searchErr;
+
+        const dedup = new Map<string, any>();
+        for (const r of rows || []) {
+          const k = normalizePlayerPositionKey(r.player_name);
+          if (!dedup.has(k)) {
+            dedup.set(k, {
+              player_key: k,
+              player_name: r.player_name,
+              team_name: r.team_name || "",
+              competition: r.competition || "",
+              season: r.season || "",
+              db_position: r.position || "midfielder",
+              minutes: Number(r.minutes || 0),
+            });
+          }
+        }
+        return NextResponse.json({
+          success: true,
+          players: Array.from(dedup.values()).slice(0, 20),
+        });
+      }
+      case "set_global_player_position": {
+        const playerName = String(body.playerName || "").trim();
+        const position = String(body.position || "").trim();
+        const teamName = body.teamName ? String(body.teamName).trim() : null;
+
+        if (!playerName || !ALLOWED_STAT_POSITIONS.has(position)) {
+          return NextResponse.json({ error: "Jugador o posición no válidos." }, { status: 400 });
+        }
+
+        const key = normalizePlayerPositionKey(playerName);
+        const { data: saved, error: saveErr } = await supabaseAdmin
+          .from("global_player_position_overrides")
+          .upsert(
+            {
+              player_key: key,
+              player_name: playerName,
+              team_name: teamName,
+              position,
+              updated_by: user.id,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "player_key" }
+          )
+          .select("player_key, player_name, team_name, position, updated_at")
+          .single();
+        if (saveErr) throw saveErr;
+
+        return NextResponse.json({ success: true, override: saved });
+      }
+      case "delete_global_player_position": {
+        const playerKey = normalizePlayerPositionKey(body.playerKey || body.playerName || "");
+        if (!playerKey) {
+          return NextResponse.json({ error: "Identificador de jugador requerido." }, { status: 400 });
+        }
+        const { error: delErr } = await supabaseAdmin
+          .from("global_player_position_overrides")
+          .delete()
+          .eq("player_key", playerKey);
+        if (delErr) throw delErr;
 
         return NextResponse.json({ success: true });
       }
@@ -685,7 +788,7 @@ async function runDailyAggregation() {
   for (let from = 0; from < 20000; from += pageSize) {
     let q = supabaseAdmin
       .from("platform_page_views")
-      .select("viewed_at, path, user_id")
+      .select("viewed_at, path, user_id, duration_ms, session_id")
       .order("viewed_at", { ascending: true })
       .range(from, from + pageSize - 1);
     if (latestAggregated) {
@@ -767,6 +870,18 @@ async function runDailyAggregation() {
       });
     }
 
+    // Compute avg dwell time and total sessions for this day
+    const durations = views
+      .map((v) => Number(v.duration_ms || 0))
+      .filter((d) => Number.isFinite(d) && d > 0 && d <= 30 * 60 * 1000);
+    const avgDurationMs =
+      durations.length > 0
+        ? Math.round(durations.reduce((acc, d) => acc + d, 0) / durations.length)
+        : 0;
+    const sessionKeys = new Set(
+      views.map((v) => v.session_id || `${v.user_id || "anon"}:${dateStr}`)
+    );
+
     // Insert statistics summary
     await supabaseAdmin.from("platform_daily_usage_stats").upsert({
       date: dateStr,
@@ -775,6 +890,8 @@ async function runDailyAggregation() {
       most_viewed_screen: mostViewed || "Ninguna",
       least_viewed_screen: leastViewed || "Ninguna",
       most_used_feature: mostUsedFeature,
+      avg_duration_ms: avgDurationMs,
+      total_sessions: sessionKeys.size,
     });
   }
 }

@@ -12,6 +12,17 @@ import {
   isYouthCompetition,
   pickPrimarySeniorCompetition,
 } from "@/lib/scouting/teamUtils";
+import { assertNotBot } from "@/lib/security/botGuard";
+import {
+  acquireConcurrencySlot,
+  checkRateLimit,
+  RATE_LIMIT_HEAVY,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
+import {
+  getGlobalPlayerPositionOverridesMap,
+  normalizePlayerPositionKey,
+} from "@/lib/scouting/playerPositions";
 
 export interface SquadGap {
   id: string;
@@ -126,6 +137,12 @@ function toExplorerRow(p: any) {
 }
 
 export async function GET(request: Request) {
+  const botCheck = await assertNotBot();
+  if (botCheck.blocked) {
+    return NextResponse.json({ error: "Acceso denegado: tráfico automatizado detectado." }, { status: 403 });
+  }
+
+  let releaseSlot = () => {};
   try {
     const supabase = await createClient();
     const {
@@ -135,6 +152,16 @@ export async function GET(request: Request) {
     if (authErr || !user) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
+
+    const rl = checkRateLimit(`heavy:recommendations:${user.id}`, RATE_LIMIT_HEAVY);
+    if (!rl.allowed) {
+      return rateLimitResponse(rl.retryAfterSec);
+    }
+    const slot = acquireConcurrencySlot(`heavy-slot:${user.id}`, RATE_LIMIT_HEAVY.maxConcurrent ?? 3);
+    if (!slot.allowed) {
+      return rateLimitResponse(5, "Demasiadas consultas pesadas simultáneas. Espera a que terminen.");
+    }
+    releaseSlot = slot.release;
 
     const ctx = await getAuthenticatedPlayerContext(supabase, user);
     if (!ctx?.isStaff || !ctx.organizationId) {
@@ -228,21 +255,26 @@ export async function GET(request: Request) {
       );
     }
 
-    // 4. Load v_player_season_stats across ALL competitions for this season (paginated past 1,000 rows)
+    // 4. Load v_player_season_stats across ALL competitions for this season + global position overrides
     const allStats: any[] = [];
     const pageSize = 1000;
-    for (let from = 0; from < 12000; from += pageSize) {
-      const { data: page, error: stErr } = await statsAdmin
-        .from("v_player_season_stats")
-        .select("*")
-        .in("season", expandedSeasons)
-        .gte("minutes", 180)
-        .order("minutes", { ascending: false })
-        .range(from, from + pageSize - 1);
-      if (stErr || !page || page.length === 0) break;
-      allStats.push(...page);
-      if (page.length < pageSize) break;
-    }
+    const [globalPosOverrides] = await Promise.all([
+      getGlobalPlayerPositionOverridesMap(),
+      (async () => {
+        for (let from = 0; from < 12000; from += pageSize) {
+          const { data: page, error: stErr } = await statsAdmin
+            .from("v_player_season_stats")
+            .select("*")
+            .in("season", expandedSeasons)
+            .gte("minutes", 180)
+            .order("minutes", { ascending: false })
+            .range(from, from + pageSize - 1);
+          if (stErr || !page || page.length === 0) break;
+          allStats.push(...page);
+          if (page.length < pageSize) break;
+        }
+      })(),
+    ]);
 
     const posOverrides = (org?.settings as any)?.scouting?.player_positions || {};
 
@@ -255,9 +287,10 @@ export async function GET(request: Request) {
       const ga = Number(r.goals_against_on ?? 0);
       const goalsConceded90 = mins > 0 ? Number(((ga / mins) * 90).toFixed(2)) : 0;
       const impact = Number(r.net_impact ?? r.impact ?? 0);
-      const key = String(r.player_name || "").trim().toLowerCase();
-      const ovPos = posOverrides[key]?.status === "approved" ? posOverrides[key].position : null;
-      const position = inferPosCategory(ovPos || r.position, r.shirt_number, goals);
+      const key = normalizePlayerPositionKey(r.player_name || "");
+      const orgOvPos = posOverrides[key]?.status === "approved" ? posOverrides[key].position : null;
+      const globalOvPos = globalPosOverrides[key]?.position || null;
+      const position = inferPosCategory(orgOvPos || globalOvPos || r.position, r.shirt_number, goals);
 
       return {
         ...r,
@@ -559,5 +592,7 @@ export async function GET(request: Request) {
       { error: err?.message || "Error generando sugerencias de scouting" },
       { status: 500 }
     );
+  } finally {
+    releaseSlot();
   }
 }
