@@ -36,6 +36,8 @@ import { InsightsCard } from "./components/InsightsCard";
 import { ReportPreview } from "./components/ReportPreview";
 import { PlayerProfileModal } from "./components/PlayerProfileModal";
 import { BenchmarkingCard } from "./components/BenchmarkingCard";
+import { SmartRecruitmentPanel } from "./SmartRecruitmentPanel";
+import { ShortlistWorkspace } from "./ShortlistWorkspace";
 
 interface UniversalExplorerProps {
   userId: string;
@@ -58,7 +60,10 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
   defaultCompetition = "Tercera Federación - Grupo 8",
 }) => {
   // 1. TABS STATE
+  const [scoutingMode, setScoutingMode] = useState<"explorer" | "recommendations" | "shortlist">("explorer");
   const [entityType, setEntityType] = useState<EntityType>("player");
+  const [comparedEntitiesMap, setComparedEntitiesMap] = useState<Record<string, ExplorerRow>>({});
+  const [ownStartersByPosition, setOwnStartersByPosition] = useState<Record<string, ExplorerRow>>({});
 
   // 2. QUERY & EXPLORER STATE
   const [filters, setFilters] = useState<FilterGroup>({
@@ -254,9 +259,14 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
   const selectedIdsKey = selectedRowIds.join(",");
 
   const compData = useMemo(() => {
-    if (!explorerData || selectedRowIds.length === 0) return null;
+    if (selectedRowIds.length === 0) return null;
 
-    const allCandidates = [...(explorerData?.rows || []), ...scoutingRows];
+    const allCandidates = [
+      ...(explorerData?.rows || []),
+      ...scoutingRows,
+      ...Object.values(comparedEntitiesMap),
+      ...Object.values(ownStartersByPosition),
+    ];
     const uniqueCandidatesMap = new Map<string, ExplorerRow>();
     for (const r of allCandidates) {
       uniqueCandidatesMap.set(String(r.id), r);
@@ -546,22 +556,31 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
     loadSavedViews();
   }, [entityType]);
 
-  // Load independent scouting benchmarking data
+  const activeSeasonFilterValue = useMemo(() => {
+    const seasonFilter = filters.rules.find((r: any) => r && !("rules" in r) && r.field === "season") as any;
+    return Array.isArray(seasonFilter?.value)
+      ? String(seasonFilter.value[0] || activeSeasonName)
+      : String(seasonFilter?.value || activeSeasonName);
+  }, [filters.rules, activeSeasonName]);
+
+  // Load independent scouting benchmarking data ONLY when season/entity/org changes (avoids filter-rule storm)
   useEffect(() => {
+    let cancelled = false;
     async function loadScouting() {
       if (entityType === "player" && organizationId) {
-        const seasonFilter = filters.rules.find((r: any) => r && !("rules" in r) && r.field === "season") as any;
-        const activeSeason = Array.isArray(seasonFilter?.value) ? seasonFilter.value[0] : (seasonFilter?.value || activeSeasonName);
         try {
-          const rows = await getScoutingOpportunitiesAction(organizationId, activeSeason);
-          setScoutingRows(rows);
+          const rows = await getScoutingOpportunitiesAction(organizationId, activeSeasonFilterValue);
+          if (!cancelled) setScoutingRows(rows);
         } catch (e) {
           console.warn("Error loading scouting opportunities:", e);
         }
       }
     }
     loadScouting();
-  }, [entityType, filters.rules, organizationId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [entityType, activeSeasonFilterValue, organizationId]);
 
   // ============================================================
   // LOAD SAVED VIEWS
@@ -649,7 +668,12 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
   // SCOUTING CARD TRIGGER ACTIONS (SEASON SCOPED)
   // ============================================================
   const handleCompareWithClub = (otherPlayerName: string, positionCategory: string) => {
-    if (!explorerData) return;
+    const allPool = [
+      ...(explorerData?.rows || []),
+      ...scoutingRows,
+      ...Object.values(comparedEntitiesMap),
+    ];
+    if (allPool.length === 0) return;
 
     const cleanClub = clubName
       .toLowerCase()
@@ -668,31 +692,74 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
       return "fw";
     };
 
-    // Scopes positional peers strictly to the currently searched active season!
-    const activeSeason = FilterEngine.extractValues(filters, "season")[0] || activeSeasonName;
-
-    const myPosPlayers = explorerData.rows.filter(
-      (r) =>
-        r.details?.team_name
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/s\.?d\.?/gi, "")
-          .replace(/c\.?d\.?/gi, "")
-          .trim() === cleanClub &&
-        getPosCat(r.details?.position) === positionCategory &&
-        r.details?.season === activeSeason
-    );
-
-    const targetPlayer = explorerData.rows.find((r) => r.name === otherPlayerName);
+    const targetPlayer = allPool.find((r) => r.name === otherPlayerName);
     if (!targetPlayer) return;
 
-    const compareIds = [targetPlayer.id, ...myPosPlayers.map((p) => p.id)];
-    
+    const starterFallback = ownStartersByPosition[
+      positionCategory === "gk" ? "goalkeeper" : positionCategory === "df" ? "back" : positionCategory === "mc" ? "midfielder" : "striker"
+    ];
+
+    const myPosPlayers = allPool
+      .filter(
+        (r) =>
+          cleanClub &&
+          String(r.details?.team_name || "")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/s\.?d\.?/gi, "")
+            .replace(/c\.?d\.?/gi, "")
+            .trim()
+            .includes(cleanClub) &&
+          getPosCat(r.details?.position) === positionCategory &&
+          r.details?.season === activeSeasonFilterValue
+      )
+      .slice(0, 2);
+
+    const peers = myPosPlayers.length > 0 ? myPosPlayers : starterFallback ? [starterFallback] : [];
+    const entries: Record<string, ExplorerRow> = { [String(targetPlayer.id)]: targetPlayer };
+    for (const p of peers) entries[String(p.id)] = p;
+    setComparedEntitiesMap((prev) => ({ ...prev, ...entries }));
+
+    const compareIds = Array.from(new Set([targetPlayer.id, ...peers.map((p) => p.id)]));
+
     setSelectedRowIds(compareIds);
     setManualComparePosition(
       positionCategory === "gk" ? "goalkeeper" : positionCategory === "df" ? "back" : positionCategory === "mc" ? "midfielder" : "striker"
     );
+    setShowCompareModal(true);
+  };
+
+  const handleCompareCandidateVsStarter = (candidate: ExplorerRow, starter: ExplorerRow | null) => {
+    const pos = String(candidate.details?.position || "midfielder").toLowerCase();
+    const posKey =
+      pos === "goalkeeper"
+        ? "goalkeeper"
+        : pos === "back" || pos === "defender"
+          ? "back"
+          : pos === "striker" || pos === "winger" || pos === "forward"
+            ? "striker"
+            : "midfielder";
+    const resolvedStarter =
+      starter ||
+      ownStartersByPosition[posKey] ||
+      scoutingRows.find((r) => {
+        const cleanClub = clubName.toLowerCase().replace(/s\.?d\.?|c\.?d\.?/gi, "").trim();
+        return cleanClub && String(r.details?.team_name || "").toLowerCase().includes(cleanClub) && r.details?.position === posKey;
+      }) ||
+      null;
+
+    const mapPatch: Record<string, ExplorerRow> = { [String(candidate.id)]: candidate };
+    const ids = [String(candidate.id)];
+    if (resolvedStarter && resolvedStarter.id !== candidate.id) {
+      mapPatch[String(resolvedStarter.id)] = resolvedStarter;
+      ids.push(String(resolvedStarter.id));
+    }
+
+    setComparedEntitiesMap((prev) => ({ ...prev, ...mapPatch }));
+    setSelectedRowIds(ids);
+    setManualComparePosition(posKey);
+    setCompareWithAverage(true);
     setShowCompareModal(true);
   };
 
@@ -1091,58 +1158,132 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 text-slate-100">
-      {/* 1. Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between no-print">
-        <div>
-          <h2 className="text-xl font-black text-white uppercase tracking-wider">Buscador universal</h2>
-          <p className="text-xs text-slate-400">
-            Busca, analiza y compara estadísticas de jugadores, equipos, entrenadores y competiciones.
-          </p>
+    <div className="flex flex-col gap-5 text-slate-100">
+      {/* 1. Mode Switcher Bar (Explorer | Smart Suggestions | Shortlist Workspace) */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between no-print">
+        <div className="flex flex-wrap gap-1 p-1 bg-slate-950 border border-white/10 rounded-lg">
+          {[
+            { id: "explorer" as const, label: "Explorador (18 ligas)" },
+            { id: "recommendations" as const, label: "Sugerencias y Carencias" },
+            { id: "shortlist" as const, label: `Mi Cartera (${shortlistItems.length})` },
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setScoutingMode(m.id)}
+              className={`px-3.5 py-2 rounded-md text-[11px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                scoutingMode === m.id
+                  ? "bg-primary text-primary-foreground"
+                  : "text-slate-400 hover:text-white hover:bg-white/5"
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
 
-        {/* Dynamic Action Buttons */}
-        <div className="flex items-center gap-2">
-          {isComparisonMode ? (
-            <>
+        {/* Dynamic Action Buttons (Explorer mode only) */}
+        {scoutingMode === "explorer" && (
+          <div className="flex items-center gap-2">
+            {isComparisonMode ? (
+              <>
+                <button
+                  disabled={selectedRowIds.length < 2}
+                  onClick={() => {
+                    setManualComparePosition(null);
+                    setShowCompareModal(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[11px] font-mono font-bold uppercase tracking-wider text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>Confirmar Comparativa ({selectedRowIds.length})</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setIsComparisonMode(false);
+                    setSelectedRowIds([]);
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-3.5 py-2 text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <span>Cancelar</span>
+                </button>
+              </>
+            ) : (
               <button
-                disabled={selectedRowIds.length < 2}
                 onClick={() => {
-                  setManualComparePosition(null);
-                  setShowCompareModal(true);
-                }}
-                className="flex items-center gap-1.5 rounded-xl bg-primary px-4.5 py-2.5 text-xs font-bold text-primary-foreground shadow-lg shadow-primary/20 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
-              >
-                <Zap className="h-4 w-4" />
-                <span>Confirmar Comparativa ({selectedRowIds.length})</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsComparisonMode(false);
+                  setIsComparisonMode(true);
                   setSelectedRowIds([]);
                 }}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/60 px-4.5 py-2.5 text-xs font-bold text-slate-400 hover:text-white transition-all active:scale-[0.98]"
+                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-900 px-3.5 py-2 text-[11px] font-mono font-bold uppercase tracking-wider text-slate-200 hover:border-primary/40 hover:text-white transition-colors cursor-pointer"
               >
-                <span>Cancelar</span>
+                <Zap className="h-3.5 w-3.5 text-primary" />
+                <span>Comparar</span>
               </button>
-            </>
-          ) : (
-            <button
-              onClick={() => {
-                setIsComparisonMode(true);
-                setSelectedRowIds([]);
-              }}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/60 px-4.5 py-2.5 text-xs font-bold text-slate-350 hover:bg-slate-900 hover:text-white transition-all active:scale-[0.98]"
-            >
-              <Zap className="h-4 w-4 text-primary" />
-              <span>Comparar</span>
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* SMART RECRUITMENT & SQUAD GAPS PANEL */}
+      {scoutingMode === "recommendations" && (
+        <SmartRecruitmentPanel
+          season={activeSeasonFilterValue}
+          shortlistedKeys={shortlistedKeys}
+          onToggleShortlist={handleToggleShortlist}
+          onCompareCandidate={handleCompareCandidateVsStarter}
+          onOpenPlayerProfile={handleOpenPlayerProfile}
+          onStartersLoaded={(starters) => setOwnStartersByPosition(starters)}
+        />
+      )}
+
+      {/* DEDICATED SHORTLIST WORKSPACE */}
+      {scoutingMode === "shortlist" && (
+        <ShortlistWorkspace
+          items={shortlistItems as any}
+          onRefresh={async () => {
+            const res = await fetch("/api/scouting/shortlist");
+            if (res.ok) {
+              const json = await res.json();
+              setShortlistItems(json.items || []);
+            }
+          }}
+          onOpenPlayerProfile={handleOpenPlayerProfile}
+          onCompareSelected={async (chosen) => {
+            const loadedRows: ExplorerRow[] = [];
+            for (const c of chosen.slice(0, 4)) {
+              const res = await exploreAction({
+                entityType: "player",
+                filters: {
+                  condition: "AND",
+                  rules: [
+                    { field: "player_name", operator: "like", value: c.player_name },
+                    { field: "season", operator: "eq", value: c.season },
+                  ],
+                },
+                metrics: getEntityConfig("player").metrics,
+                page: 1,
+                pageSize: 5,
+                organizationId,
+              });
+              const exact = res.rows.find((r) => r.name.toLowerCase() === c.player_name.toLowerCase()) || res.rows[0];
+              if (exact) loadedRows.push(exact);
+            }
+            if (loadedRows.length >= 2) {
+              const patch: Record<string, ExplorerRow> = {};
+              for (const r of loadedRows) patch[String(r.id)] = r;
+              setComparedEntitiesMap((prev) => ({ ...prev, ...patch }));
+              setSelectedRowIds(loadedRows.map((r) => r.id));
+              setManualComparePosition(null);
+              setShowCompareModal(true);
+            }
+          }}
+        />
+      )}
+
+      {scoutingMode === "explorer" && (
+      <>
       {/* Entity Tab Nav */}
-      <div className="flex border-b border-slate-800 bg-slate-950/40 p-1 rounded-xl no-print">
+      <div className="flex border-b border-white/10 bg-slate-950 p-1 rounded-lg no-print">
         {(["player", "team", "coach", "competition"] as EntityType[]).map((type) => {
           const isActive = entityType === type;
           const config = getEntityConfig(type);
@@ -1236,22 +1377,12 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
 
           {/* Metrics Grid Area */}
           {loading ? (
-            <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/80 p-6 text-center text-slate-400 shadow-sm">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              <p className="text-sm font-bold tracking-wide text-white animate-pulse">Cargando datos...</p>
-              <p className="text-xs text-slate-400">Buscando y procesando información en la base de datos de scouting...</p>
+            <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-xl border border-white/10 bg-slate-900 p-6 text-center text-slate-400">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <p className="text-xs font-mono text-slate-300">Cargando estadísticas de scouting...</p>
             </div>
           ) : (
             <>
-              {explorerData && explorerData.rows.length === 0 && (
-                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-amber-200 flex flex-col items-center justify-center gap-2 text-center my-2 shadow-lg">
-                  <AlertCircle className="h-7 w-7 text-amber-400 shrink-0" />
-                  <p className="text-sm font-bold">Esta temporada ({activeSeasonName}) todavía no tiene información registrada</p>
-                  <p className="text-xs text-amber-300/80 max-w-lg">
-                    Los datos estadísticos de partidos disputados se van actualizando semanalmente. Puedes cambiar el filtro de temporada a <strong>2025/2026</strong> o anteriores en el panel de filtros para consultar el historial completo de rendimiento.
-                  </p>
-                </div>
-              )}
 
               {/* Scouting quick-discovery presets */}
               {entityType === "player" && (
@@ -1375,6 +1506,7 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                 }}
                 onPlayerClick={handleOpenPlayerProfile}
                 onShiftMetric={handleShiftMetric}
+                onCompareVsStarter={(row) => handleCompareCandidateVsStarter(row, null)}
                 clubName={clubName}
                 isComparisonMode={isComparisonMode}
                 shortlistedKeys={shortlistedKeys}
@@ -1427,6 +1559,8 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
           )}
         </div>
       </div>
+      </>
+      )}
 
       {/* 3. COMPARISON MODAL */}
       {showCompareModal && compData && (
@@ -1620,11 +1754,11 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                   </div>
 
                   {showCompareSuggestions && (
-                    <div className="absolute right-0 top-[38px] w-80 rounded-xl border border-slate-850 bg-slate-950 shadow-sm z-55 max-h-64 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
+                    <div className="absolute right-0 top-[38px] w-80 rounded-xl border border-white/10 bg-slate-950 shadow-sm z-50 max-h-64 overflow-y-auto premium-scrollbar divide-y divide-slate-900 no-print">
                       {/* Section: Your Team */}
                       {myTeamPlayers.length > 0 && !compareSearchQuery.trim() && (
                         <div>
-                          <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase bg-slate-900/30">
+                          <div className="px-3 py-1.5 text-[9px] font-mono font-bold text-slate-500 uppercase bg-slate-900/50">
                             Jugadores de tu equipo ({clubName})
                           </div>
                           {myTeamPlayers
@@ -1633,11 +1767,15 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                               <div
                                 key={p.id}
                                 onClick={() => {
+                                  const matchRow = scoutingRows.find((r) => r.id === p.id) || (explorerData?.rows || []).find((r) => r.id === p.id);
+                                  if (matchRow) {
+                                    setComparedEntitiesMap((prev) => ({ ...prev, [String(matchRow.id)]: matchRow }));
+                                  }
                                   setSelectedRowIds(prev => Array.from(new Set([...prev, p.id])));
                                   setShowCompareSuggestions(false);
                                   setCompareSearchQuery("");
                                 }}
-                                className="px-3 py-2 text-xxs text-slate-350 hover:bg-slate-900 hover:text-white transition-colors cursor-pointer font-medium"
+                                className="px-3 py-2 text-[11px] text-slate-300 hover:bg-slate-900 hover:text-white transition-colors cursor-pointer font-medium"
                               >
                                 {p.name}
                               </div>
@@ -1649,15 +1787,15 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                       {/* Section: Search Results */}
                       {compareSearchQuery.trim().length >= 2 && (
                         <div>
-                          <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase bg-slate-900/30">
+                          <div className="px-3 py-1.5 text-[9px] font-mono font-bold text-slate-500 uppercase bg-slate-900/50">
                             Resultados de Búsqueda
                           </div>
                           {isCompareSearching ? (
-                            <div className="px-3 py-3 text-xxs text-slate-500 italic text-center">
+                            <div className="px-3 py-3 text-[11px] text-slate-500 italic text-center">
                               Buscando...
                             </div>
                           ) : compareSearchSuggestions.length === 0 ? (
-                            <div className="px-3 py-3 text-xxs text-slate-500 italic text-center">
+                            <div className="px-3 py-3 text-[11px] text-slate-500 italic text-center">
                               No se encontraron jugadores
                             </div>
                           ) : (
@@ -1667,14 +1805,15 @@ export const UniversalExplorer: React.FC<UniversalExplorerProps> = ({
                                 <div
                                   key={p.id}
                                   onClick={() => {
+                                    setComparedEntitiesMap((prev) => ({ ...prev, [String(p.id)]: p }));
                                     setSelectedRowIds(prev => Array.from(new Set([...prev, p.id])));
                                     setShowCompareSuggestions(false);
                                     setCompareSearchQuery("");
                                   }}
-                                  className="px-3 py-2 text-xxs text-slate-300 hover:bg-slate-900 hover:text-white transition-colors cursor-pointer font-medium flex items-center justify-between"
+                                  className="px-3 py-2 text-[11px] text-slate-300 hover:bg-slate-900 hover:text-white transition-colors cursor-pointer font-medium flex items-center justify-between"
                                 >
                                   <span>{p.name}</span>
-                                  <span className="text-[9px] text-slate-500">{p.details?.team_name}</span>
+                                  <span className="text-[9px] font-mono text-slate-500">{p.details?.team_name}</span>
                                 </div>
                               ))
                           )}

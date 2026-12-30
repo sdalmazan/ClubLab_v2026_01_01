@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Star, Save, Sparkles, Folder, Search, Filter, Trash2, ChevronDown, Check } from "lucide-react";
+import { Star, Save, Folder, Search, Filter, Trash2, ChevronDown, Check } from "lucide-react";
+import { SEASON_CONFIGS } from "@/lib/federation/config";
 import { FilterGroup, FilterRule, SavedView, EntityType } from "@/features/analysis/types";
 import { MetricRegistry } from "@/features/analysis/registry/metrics";
 import { getSuggestionsAction } from "@/features/analysis/actions";
@@ -178,21 +179,21 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
 
   const seasonOptions = [
     { value: "", label: "Todas las temporadas" },
-    { value: "2026/2027", label: "2026/2027" },
-    { value: "2025/2026", label: "2025/2026" },
-    { value: "2024/2025", label: "2024/2025" },
-    { value: "2023/2024", label: "2023/2024" },
-    { value: "2022/2023", label: "2022/2023" },
-    { value: "2021/2022", label: "2021/2022" },
-    { value: "2020/2021", label: "2020/2021" },
+    ...Object.keys(SEASON_CONFIGS)
+      .sort()
+      .reverse()
+      .map((s) => ({ value: s, label: s })),
   ];
 
   const competitionOptions = [
     { value: "", label: "Todas las ligas" },
-    { value: "Tercera Federación - Grupo 8", label: "Tercera RFEF - G8" },
-    { value: "1ª División Regional Aficionados - Grupo A", label: "1ª Regional - Grupo A" },
-    { value: "1ª División Regional Aficionados - Grupo B", label: "1ª Regional - Grupo B" },
-    { value: "División de Honor - Grupo 1", label: "División de Honor - G1" },
+    ...Array.from(
+      new Set(
+        Object.values(SEASON_CONFIGS).flatMap((m) => Object.keys(m))
+      )
+    )
+      .sort((a, b) => a.localeCompare(b, "es"))
+      .map((name) => ({ value: name, label: name })),
   ];
 
   // Clear all filters when the active tab/entity type changes
@@ -256,6 +257,9 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       }
 
       const dbFieldMapReverse: Record<string, string> = {
+        goals: "goals",
+        goals_90: "goals90",
+        minutes: "minutes",
         goals_scored: "goals",
         minutes_on: "minutes",
         yellow_cards: "yellowCards",
@@ -480,11 +484,11 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       });
     }
 
-    // 6. Dynamic Metric rules (GTE logic)
+    // 6. Dynamic Metric rules (GTE logic mapped to v_player_season_stats column names)
     const dbFieldMap: Record<string, string> = {
-      goals: "goals_scored",
-      goals90: "goals_scored",
-      minutes: "minutes_on",
+      goals: "goals",
+      goals90: "goals_90",
+      minutes: "minutes",
       yellowCards: "yellow_cards",
       redCards: "red_cards",
     };
@@ -542,6 +546,9 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       if (field === "position") pos = String(val);
 
       const reverseFieldMap: Record<string, string> = {
+        goals: "goals",
+        goals_90: "goals90",
+        minutes: "minutes",
         goals_scored: "goals",
         minutes_on: "minutes",
         yellow_cards: "yellowCards",
@@ -865,7 +872,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-6 shadow-sm">
             <h3 className="flex items-center gap-2 text-base font-bold text-white mb-2">
-              <Sparkles className="h-4 w-4 text-amber-400" />
+              <Save className="h-4 w-4 text-primary" />
               <span>Guardar Configuración de Vista</span>
             </h3>
             <p className="text-xs text-slate-400 mb-4">

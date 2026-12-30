@@ -711,12 +711,7 @@ export class ExplorerEngine {
     if (goals >= 3) {
       return "striker";
     }
-    
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) {
-      hash = name.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    const posArr = ["goalkeeper", "back", "midfielder", "winger", "striker"];
-    return posArr[Math.abs(hash) % posArr.length];
+
+    return "midfielder";
   }
 }

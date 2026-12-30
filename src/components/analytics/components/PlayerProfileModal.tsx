@@ -153,12 +153,13 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
     if (!sampleRow) return null;
 
     if (entityType === "player") {
-      const isAdmin = role === "admin" || role === "owner";
+      const isAdmin = ["super_admin", "club_admin", "sporting_director", "head_coach"].includes(role || "");
       const positionsList = [
         { value: "goalkeeper", label: "Portero" },
         { value: "back", label: "Defensa" },
         { value: "midfielder", label: "Centrocampista" },
-        { value: "forward", label: "Delantero / Extremo" },
+        { value: "winger", label: "Extremo" },
+        { value: "striker", label: "Delantero" },
       ];
 
       return (
@@ -205,9 +206,9 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                           setSelectedPos(override?.status === "approved" ? override.position : (sampleRow.details?.position || "midfielder"));
                           setEditing(true);
                         }}
-                        className="text-[10px] font-bold text-primary hover:text-white transition-colors cursor-pointer border border-slate-800 bg-slate-950 px-2 py-0.5 rounded-lg"
+                        className="text-[10px] font-mono font-bold text-primary hover:text-white transition-colors cursor-pointer border border-white/10 bg-slate-950 px-2 py-0.5 rounded-md"
                       >
-                        ✏️ {isAdmin ? "Editar" : "Proponer"}
+                        {isAdmin ? "Editar" : "Proponer"}
                       </button>
                     )}
                   </div>
@@ -228,7 +229,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
           {override?.status === "pending" && override?.proposedByUserId === currentUserId && (
             <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-300 animate-fade-in">
               <div className="flex flex-col gap-0.5">
-                <span className="font-bold">⚠️ Modificación de Posición Propuesta</span>
+                <span className="font-mono uppercase font-bold">Modificación de posición propuesta</span>
                 <span className="text-xxs text-amber-400/80">
                   Has propuesto cambiar la posición de este jugador a:{" "}
                   <span className="font-bold text-white underline">

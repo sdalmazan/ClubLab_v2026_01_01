@@ -16,6 +16,7 @@ interface MetricsGridProps {
   onSort: (metricId: string) => void;
   onPlayerClick?: (playerName: string) => void;
   onShiftMetric?: (metricId: string, direction: "left" | "right") => void;
+  onCompareVsStarter?: (row: ExplorerRow) => void;
   clubName?: string;
   isComparisonMode?: boolean;
   shortlistedKeys?: Set<string>;
@@ -40,6 +41,7 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
   onSort,
   onPlayerClick,
   onShiftMetric,
+  onCompareVsStarter,
   clubName,
   isComparisonMode = false,
   shortlistedKeys,
@@ -108,7 +110,7 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
       case "player": return <User className="h-4 w-4 text-primary" />;
       case "team": return <Shield className="h-4 w-4 text-emerald-400" />;
       case "coach": return <Activity className="h-4 w-4 text-amber-400" />;
-      case "competition": return <Trophy className="h-4 w-4 text-indigo-400" />;
+      case "competition": return <Trophy className="h-4 w-4 text-primary" />;
     }
   };
 
@@ -136,8 +138,8 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
         >
           <table ref={tableRef} className="w-full border-collapse text-left text-sm text-slate-300">
             {/* Sticky Header */}
-            <thead className="sticky top-0 z-30 bg-slate-950 shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
-              <tr className="border-b border-slate-850">
+            <thead className="sticky top-0 z-30 bg-slate-950">
+              <tr className="border-b border-white/10">
                 {/* Checkbox: Sticky Left 0 */}
                 {isComparisonMode && (
                   <th className="py-4 pl-4 pr-2 w-12 text-center sticky left-0 z-30 bg-slate-950">
@@ -154,10 +156,8 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
                 )}
 
                 {/* Name / Info: Sticky Left 12 (48px) */}
-                <th className={`py-4 px-4 font-bold text-slate-400 sticky z-30 bg-slate-950 border-r border-slate-850 transition-all ${
+                <th className={`py-4 px-4 font-bold text-slate-400 sticky z-30 bg-slate-950 border-r border-white/10 transition-all ${
                   isComparisonMode ? "left-12" : "left-0"
-                } ${
-                  isScrolled ? "shadow-[4px_0_8px_rgba(0,0,0,0.5)]" : ""
                 }`}>
                   <span>Nombre</span>
                 </th>
@@ -225,10 +225,10 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
             </thead>
 
             {/* Table Body */}
-            <tbody className="divide-y divide-slate-850">
+            <tbody className="divide-y divide-white/5">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={selectedMetrics.length + 2} className="py-12 text-center text-slate-550 italic bg-slate-950">
+                  <td colSpan={selectedMetrics.length + 2} className="py-12 text-center text-slate-500 text-xs bg-slate-950">
                     No se encontraron resultados en el ámbito de búsqueda.
                   </td>
                 </tr>
@@ -276,12 +276,10 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
                       )}
 
                       {/* Row Header Information: Sticky Left 12 */}
-                      <td className={`py-3 px-4 sticky z-20 border-r border-slate-850 transition-all ${
+                      <td className={`py-3 px-4 sticky z-20 border-r border-white/10 transition-all ${
                         isComparisonMode ? "left-12" : "left-0"
                       } ${
-                        isSelected ? "bg-slate-900" : isOwnTeam ? "bg-slate-900 border-l-4 border-primary" : "bg-slate-950"
-                      } ${
-                        isScrolled ? "shadow-[4px_0_8px_rgba(0,0,0,0.5)]" : ""
+                        isSelected ? "bg-slate-900" : isOwnTeam ? "bg-slate-900 border-l-2 border-primary" : "bg-slate-950"
                       }`}>
                         <div className="flex items-center gap-2.5">
                           {entityType === "player" && onToggleShortlist && (
@@ -292,7 +290,7 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
                                 onToggleShortlist(row);
                               }}
                               title="Añadir o quitar de cartera de seguimiento"
-                              className="p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                              className="p-1 rounded hover:bg-white/5 transition-colors cursor-pointer shrink-0"
                             >
                               <Star
                                 className={`h-3.5 w-3.5 ${
@@ -305,41 +303,56 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
                               />
                             </button>
                           )}
-                          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/40 shrink-0">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900 shrink-0">
                             {getEntityIcon()}
                           </div>
                           <div className="flex flex-col max-w-[160px]">
-                            {onPlayerClick ? (
-                              <span
-                                className={`font-bold hover:underline cursor-pointer transition-colors truncate ${
-                                  isOwnTeam ? "text-primary hover:text-white" : "text-white hover:text-primary"
-                                }`}
-                                onClick={() => onPlayerClick(row.name)}
-                              >
-                                {row.name}
-                              </span>
-                            ) : (
-                              <span className={`font-semibold truncate ${isOwnTeam ? "text-primary" : "text-white"}`}>
-                                {row.name}
-                              </span>
-                            )}
-                            <span className="text-xxs text-slate-500 truncate">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {onPlayerClick ? (
+                                <span
+                                  className={`font-semibold hover:underline cursor-pointer transition-colors truncate ${
+                                    isOwnTeam ? "text-primary hover:text-white" : "text-white hover:text-primary"
+                                  }`}
+                                  onClick={() => onPlayerClick(row.name)}
+                                >
+                                  {row.name}
+                                </span>
+                              ) : (
+                                <span className={`font-semibold truncate ${isOwnTeam ? "text-primary" : "text-white"}`}>
+                                  {row.name}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-500 truncate">
                               {row.entityType === "player" && (
                                 <>
-                                  {getPositionAbbreviation(row.details?.position)} • {row.details?.team_name}
+                                  {getPositionAbbreviation(row.details?.position)} · {row.details?.team_name}
                                 </>
                               )}
                               {row.entityType === "team" && (
-                                <>{row.details?.competition} • {row.details?.season}</>
+                                <>{row.details?.competition} · {row.details?.season}</>
                               )}
                               {row.entityType === "coach" && (
-                                <>{row.details?.current_team || "Sin equipo"} • {row.details?.season}</>
+                                <>{row.details?.current_team || "Sin equipo"} · {row.details?.season}</>
                               )}
                               {row.entityType === "competition" && (
                                 <>Temporada {row.details?.season}</>
                               )}
                             </span>
                           </div>
+                          {entityType === "player" && !isOwnTeam && onCompareVsStarter && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onCompareVsStarter(row);
+                              }}
+                              title="Comparar en 1 clic contra tu titular en esta demarcación"
+                              className="ml-auto px-1.5 py-0.5 rounded border border-white/10 bg-slate-900 hover:border-primary/40 hover:text-primary text-[9px] font-mono uppercase text-slate-400 transition-colors cursor-pointer shrink-0"
+                            >
+                              vs Tit.
+                            </button>
+                          )}
                         </div>
                       </td>
 
@@ -360,7 +373,7 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
 
             {/* Table Footer - Group Averages */}
             {rows.length > 0 && (
-              <tfoot className="border-t border-slate-850 font-bold bg-slate-900/20">
+              <tfoot className="border-t border-white/10 font-bold bg-slate-900/40">
                 <tr>
                   {/* Sticky Left 0 */}
                   {isComparisonMode && (
@@ -368,10 +381,8 @@ export const MetricsGrid: React.FC<MetricsGridProps> = ({
                   )}
                   
                   {/* Sticky Left 12 */}
-                  <td className={`py-4 px-4 text-slate-400 sticky z-20 bg-slate-950 border-r border-slate-850 transition-all ${
+                  <td className={`py-4 px-4 text-slate-400 sticky z-20 bg-slate-950 border-r border-white/10 transition-all ${
                     isComparisonMode ? "left-12" : "left-0"
-                  } ${
-                    isScrolled ? "shadow-[4px_0_8px_rgba(0,0,0,0.5)]" : ""
                   }`}>
                     <div className="flex items-center gap-2">
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
