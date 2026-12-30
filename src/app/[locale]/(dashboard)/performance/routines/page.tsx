@@ -133,7 +133,7 @@ export default function RoutinesPerformancePage() {
       try {
         const [{ data: { user } }, settingsRes] = await Promise.all([
           supabase.auth.getUser(),
-          fetch("/api/organization/settings"),
+          fetch("/api/organization/settings?scope=routines"),
         ]);
 
         if (settingsRes.ok) {

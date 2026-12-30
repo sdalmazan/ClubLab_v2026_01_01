@@ -30,8 +30,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No organization associated with this user" }, { status: 400 });
     }
 
-    // Check permissions
-    const allowedRoles = ["super_admin", "club_admin", "head_coach"];
+    // Check permissions (strictly aligned with branding settings access)
+    const allowedRoles = ["super_admin", "club_admin"];
     if (!allowedRoles.includes(orgRole.role)) {
       return NextResponse.json({ error: "Forbidden: Insufficient permissions" }, { status: 403 });
     }

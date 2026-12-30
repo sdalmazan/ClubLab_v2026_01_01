@@ -1,64 +1,82 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
+import { getServerUserRole } from "@/lib/permissions/serverRole";
+import {
+  filterOrganizationSettingsForRole,
+  resolveSafeSettingsTab,
+} from "@/lib/settings/access";
 import { SettingsForm } from "./SettingsForm";
 
 export const metadata: Metadata = {
-  title: "Ajustes de Perfil — ClubLab",
-  description: "Modifica tus datos de perfil y configuración de seguridad",
+  title: "Ajustes — ClubLab",
+  description: "Gestiona tu perfil, seguridad y las opciones de configuración de tu rol",
 };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const ctx = await getServerUserRole();
+  const params = await searchParams;
   const supabase = await createClient();
 
-  // Get authenticated user
-  const { data: { user }, error } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  if (error || !user) {
-    redirect("/login");
+  const role = ctx.role;
+  const orgId = ctx.organizationId ?? "";
+  let orgName = "Sin organización";
+  let filteredSettings: Record<string, any> = {};
+
+  if (orgId) {
+    if (role === "player") {
+      // Players only receive the club name — zero organization settings exposed
+      const { data: org } = await supabase
+        .from("organizations")
+        .select("name")
+        .eq("id", orgId)
+        .maybeSingle();
+      orgName = org?.name ?? "Sin organización";
+    } else {
+      const { data: org } = await supabase
+        .from("organizations")
+        .select("name, settings")
+        .eq("id", orgId)
+        .maybeSingle();
+      orgName = org?.name ?? "Sin organización";
+      filteredSettings = filterOrganizationSettingsForRole(role, (org?.settings as any) ?? {});
+    }
   }
 
-  // Load user's organization role and details
-  const { data: orgRole } = await supabase
-    .from("user_organization_roles")
-    .select(`
-      role,
-      organization_id,
-      organizations (
-        name,
-        settings
-      )
-    `)
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .single();
-
-  const role = orgRole?.role ?? "No asignado";
-  const orgName = (orgRole as any)?.organizations?.name ?? "Sin organización";
-  const orgSettings = (orgRole as any)?.organizations?.settings ?? {};
-  const orgId = orgRole?.organization_id ?? "";
-  const fullName = user.user_metadata?.full_name ?? user.email?.split("@")[0] ?? "Usuario";
+  const fullName =
+    user?.user_metadata?.full_name ??
+    ctx.email?.split("@")[0] ??
+    "Usuario";
+  const initialTab = resolveSafeSettingsTab(role, params?.tab);
 
   return (
-    <div className="animate-fade-in space-y-6">
-      {/* Header */}
-      <div className="mb-4">
-        <h1 className="text-2xl font-extrabold text-white tracking-tight">
-          Ajustes de Perfil
+    <div className="animate-fade-in space-y-5">
+      <div className="border-b border-white/10 pb-4">
+        <h1 className="text-xl font-semibold text-white tracking-tight">
+          Ajustes
         </h1>
-        <p className="text-slate-400 text-sm mt-1">
-          Gestiona los detalles de tu cuenta y opciones de seguridad
+        <p className="text-xs text-slate-400 mt-1">
+          {role === "player"
+            ? "Gestiona tu cuenta personal, contraseña y accesos rápidos."
+            : "Opciones adaptadas a tu perfil y permisos dentro del club."}
         </p>
       </div>
 
       <SettingsForm
-        initialEmail={user.email ?? ""}
+        initialEmail={ctx.email}
         initialName={fullName}
         role={role}
         organizationName={orgName}
         organizationId={orgId}
-        organizationSettings={orgSettings}
+        organizationSettings={filteredSettings}
+        initialTab={initialTab}
       />
     </div>
   );

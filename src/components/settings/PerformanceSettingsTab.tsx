@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { DEFAULT_PERFORMANCE_THRESHOLDS, DEFAULT_PERFORMANCE_RULES } from "@/lib/performance/ruleEngine";
 import type { PerformanceThresholds, PerformanceRule } from "@/types/performance";
+import type { PerformanceSettingsMode } from "@/lib/settings/access";
 import {
   Sliders,
   ShieldCheck,
@@ -32,17 +33,51 @@ interface PhysicalTestItem {
   description?: string | null;
 }
 
-export function PerformanceSettingsTab() {
-  const [thresholds, setThresholds] = useState<PerformanceThresholds>(DEFAULT_PERFORMANCE_THRESHOLDS);
-  const [rules, setRules] = useState<PerformanceRule[]>(DEFAULT_PERFORMANCE_RULES);
-  const [gpsEnabled, setGpsEnabled] = useState(true);
+interface PerformanceSettingsTabProps {
+  mode?: PerformanceSettingsMode;
+  initialSettings?: Record<string, any>;
+}
+
+function mergeRules(saved: any): PerformanceRule[] {
+  if (!Array.isArray(saved) || saved.length === 0) return DEFAULT_PERFORMANCE_RULES;
+  const enabledMap = new Map<string, boolean>();
+  for (const r of saved) {
+    if (r?.id && typeof r.is_enabled === "boolean") {
+      enabledMap.set(String(r.id), r.is_enabled);
+    }
+  }
+  return DEFAULT_PERFORMANCE_RULES.map((rule) =>
+    enabledMap.has(rule.id) ? { ...rule, is_enabled: enabledMap.get(rule.id)! } : rule
+  );
+}
+
+export function PerformanceSettingsTab({
+  mode = "full",
+  initialSettings,
+}: PerformanceSettingsTabProps) {
+  const isPhysioOnly = mode === "physio_only";
+
+  const [thresholds, setThresholds] = useState<PerformanceThresholds>(() => ({
+    ...DEFAULT_PERFORMANCE_THRESHOLDS,
+    ...(initialSettings?.performance_thresholds || {}),
+  }));
+  const [rules, setRules] = useState<PerformanceRule[]>(() =>
+    mergeRules(initialSettings?.performance_rules)
+  );
+  const [gpsEnabled, setGpsEnabled] = useState<boolean>(() =>
+    initialSettings?.is_gps_enabled !== undefined ? Boolean(initialSettings.is_gps_enabled) : true
+  );
   const [gpsProvider, setGpsProvider] = useState<string>(() => {
+    if (initialSettings?.gps_provider) return String(initialSettings.gps_provider);
     if (typeof window !== "undefined") {
       return localStorage.getItem("cl_gps_provider") || "catapult";
     }
     return "catapult";
   });
   const [defaultPhysioSlotMin, setDefaultPhysioSlotMin] = useState<number>(() => {
+    if (initialSettings?.default_physio_slot_min != null) {
+      return Number(initialSettings.default_physio_slot_min);
+    }
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("cl_default_physio_slot_min");
       if (saved) return Number(saved);
@@ -50,14 +85,22 @@ export function PerformanceSettingsTab() {
     return 10;
   });
 
-  // Geometría del Campo (Esquinas GPS Opuestas P1 y P2)
-  const [pitchP1Lat, setPitchP1Lat] = useState<string>(() => (typeof window !== "undefined" ? localStorage.getItem("cl_pitch_p1_lat") || "40.453521" : "40.453521"));
-  const [pitchP1Lon, setPitchP1Lon] = useState<string>(() => (typeof window !== "undefined" ? localStorage.getItem("cl_pitch_p1_lon") || "-3.688972" : "-3.688972"));
-  const [pitchP2Lat, setPitchP2Lat] = useState<string>(() => (typeof window !== "undefined" ? localStorage.getItem("cl_pitch_p2_lat") || "40.452587" : "40.452587"));
-  const [pitchP2Lon, setPitchP2Lon] = useState<string>(() => (typeof window !== "undefined" ? localStorage.getItem("cl_pitch_p2_lon") || "-3.687717" : "-3.687717"));
+  // Stadium pitch GPS corners P1 and P2 (empty until club configures them)
+  const [pitchP1Lat, setPitchP1Lat] = useState<string>(
+    () => String(initialSettings?.pitch_corners?.p1_lat ?? "")
+  );
+  const [pitchP1Lon, setPitchP1Lon] = useState<string>(
+    () => String(initialSettings?.pitch_corners?.p1_lon ?? "")
+  );
+  const [pitchP2Lat, setPitchP2Lat] = useState<string>(
+    () => String(initialSettings?.pitch_corners?.p2_lat ?? "")
+  );
+  const [pitchP2Lon, setPitchP2Lon] = useState<string>(
+    () => String(initialSettings?.pitch_corners?.p2_lon ?? "")
+  );
 
   const parseCoordStr = (val: string | number) => {
-    if (val === null || val === undefined) return NaN;
+    if (val === null || val === undefined || String(val).trim() === "") return NaN;
     return parseFloat(String(val).trim().replace(",", "."));
   };
 
@@ -65,13 +108,13 @@ export function PerformanceSettingsTab() {
   const p1LonN = parseCoordStr(pitchP1Lon);
   const p2LatN = parseCoordStr(pitchP2Lat);
   const p2LonN = parseCoordStr(pitchP2Lon);
-  const hasValidCorners = !isNaN(p1LatN) && !isNaN(p1LonN) && !isNaN(p2LatN) && !isNaN(p2LonN);
+  const hasValidCorners =
+    !isNaN(p1LatN) && !isNaN(p1LonN) && !isNaN(p2LatN) && !isNaN(p2LonN);
 
   let computedLengthM = 0;
   let computedWidthM = 0;
   if (hasValidCorners) {
     const latC = (p1LatN + p2LatN) / 2;
-    const lonC = (p1LonN + p2LonN) / 2;
     const earthR = 6371000;
     const latCRad = (latC * Math.PI) / 180;
     const dLonM = (p2LonN - p1LonN) * (Math.PI / 180) * earthR * Math.cos(latCRad);
@@ -81,10 +124,10 @@ export function PerformanceSettingsTab() {
     computedLengthM = Math.round(Math.max(absLonM, absLatM) * 10) / 10;
     computedWidthM = Math.round(Math.min(absLonM, absLatM) * 10) / 10;
   }
-  
+
   // Physical Tests State
   const [physicalTests, setPhysicalTests] = useState<PhysicalTestItem[]>([]);
-  const [loadingTests, setLoadingTests] = useState(true);
+  const [loadingTests, setLoadingTests] = useState(!isPhysioOnly);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // New Test Modal State
@@ -98,19 +141,81 @@ export function PerformanceSettingsTab() {
 
   // Body Fat & ISAK Skinfolds Settings State
   const [activeSkinfolds, setActiveSkinfolds] = useState<string[]>([
-    "triceps", "subescapular", "biceps", "abdominal", "iliaco", "pierna"
+    "triceps", "subescapular", "biceps", "abdominal", "iliaco", "pierna",
   ]);
   const [targetFatMin, setTargetFatMin] = useState<number>(8.0);
   const [targetFatMax, setTargetFatMax] = useState<number>(12.0);
 
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    loadPhysicalTests();
-    loadGpsPreference();
-    loadBodyFatSettings();
-  }, []);
+    hydrateOrganizationSettings();
+    if (!isPhysioOnly) {
+      loadPhysicalTests();
+      loadBodyFatSettings();
+    }
+  }, [isPhysioOnly]);
+
+  async function hydrateOrganizationSettings() {
+    try {
+      const res = await fetch("/api/organization/settings");
+      const data = await res.json();
+      if (!res.ok || !data?.success) return;
+
+      const s = data.settings || {};
+
+      if (s.default_physio_slot_min != null) {
+        const slot = Number(s.default_physio_slot_min);
+        if (Number.isFinite(slot) && slot > 0) {
+          setDefaultPhysioSlotMin(slot);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("cl_default_physio_slot_min", String(slot));
+          }
+        }
+      }
+
+      if (!isPhysioOnly) {
+        if (data.is_gps_enabled !== undefined) {
+          const isGpsOn = Boolean(data.is_gps_enabled);
+          setGpsEnabled(isGpsOn);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("cl_is_gps_enabled", isGpsOn ? "true" : "false");
+            document.cookie = `cl_is_gps_enabled=${isGpsOn ? "true" : "false"}; path=/; max-age=31536000`;
+          }
+        }
+
+        const savedProvider = data.gps_provider || s.gps_provider;
+        if (savedProvider) {
+          setGpsProvider(String(savedProvider));
+          if (typeof window !== "undefined") {
+            localStorage.setItem("cl_gps_provider", String(savedProvider));
+          }
+        }
+
+        if (s.performance_thresholds && typeof s.performance_thresholds === "object") {
+          setThresholds({
+            ...DEFAULT_PERFORMANCE_THRESHOLDS,
+            ...s.performance_thresholds,
+          });
+        }
+
+        if (Array.isArray(s.performance_rules)) {
+          setRules(mergeRules(s.performance_rules));
+        }
+
+        if (s.pitch_corners && typeof s.pitch_corners === "object") {
+          setPitchP1Lat(String(s.pitch_corners.p1_lat ?? ""));
+          setPitchP1Lon(String(s.pitch_corners.p1_lon ?? ""));
+          setPitchP2Lat(String(s.pitch_corners.p2_lat ?? ""));
+          setPitchP2Lon(String(s.pitch_corners.p2_lon ?? ""));
+        }
+      }
+    } catch (err) {
+      console.error("Error hydrating organization settings:", err);
+    }
+  }
 
   async function loadBodyFatSettings() {
     try {
@@ -126,33 +231,6 @@ export function PerformanceSettingsTab() {
     }
   }
 
-  async function loadGpsPreference() {
-    try {
-      const res = await fetch("/api/organization/settings");
-      const data = await res.json();
-      console.log(`[GPS DEBUG UI] GET response in PerformanceSettingsTab = ${JSON.stringify(data)}`);
-      if (data?.success) {
-        if (data.is_gps_enabled !== undefined) {
-          const isGpsOn = Boolean(data.is_gps_enabled);
-          setGpsEnabled(isGpsOn);
-          if (typeof window !== "undefined") {
-            localStorage.setItem("cl_is_gps_enabled", isGpsOn ? "true" : "false");
-            document.cookie = `cl_is_gps_enabled=${isGpsOn ? "true" : "false"}; path=/; max-age=31536000`;
-          }
-        }
-        const savedProvider = data.gps_provider || data.settings?.gps_provider || (typeof window !== "undefined" ? localStorage.getItem("cl_gps_provider") : null);
-        if (savedProvider) {
-          setGpsProvider(savedProvider);
-          if (typeof window !== "undefined") {
-            localStorage.setItem("cl_gps_provider", savedProvider);
-          }
-        }
-      }
-    } catch (err) {
-      console.error("Error loading GPS preference in PerformanceSettingsTab:", err);
-    }
-  }
-
   async function persistGpsSetting(newValue: boolean, providerValue?: string) {
     const targetProvider = providerValue || gpsProvider;
     if (typeof window !== "undefined") {
@@ -161,7 +239,6 @@ export function PerformanceSettingsTab() {
       document.cookie = `cl_is_gps_enabled=${newValue ? "true" : "false"}; path=/; max-age=31536000`;
     }
     try {
-      console.log(`[GPS DEBUG UI] Sending PATCH /api/organization/settings with is_gps_enabled = ${newValue}, gps_provider = ${targetProvider}`);
       const res = await fetch("/api/organization/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -173,26 +250,24 @@ export function PerformanceSettingsTab() {
         }),
       });
       const data = await res.json();
-      console.log(`[GPS DEBUG UI] PATCH response in PerformanceSettingsTab = ${JSON.stringify(data)}`);
       if (data?.success) {
         if (data.is_gps_enabled !== undefined) setGpsEnabled(Boolean(data.is_gps_enabled));
         const respProvider = data.gps_provider || data.settings?.gps_provider;
-        if (respProvider) setGpsProvider(respProvider);
+        if (respProvider) setGpsProvider(String(respProvider));
       }
     } catch (err) {
-      console.error("Error saving GPS setting in PerformanceSettingsTab:", err);
+      console.error("Error saving GPS setting:", err);
+      setErrorMsg("No se pudo actualizar la configuración de GPS.");
     }
   }
 
   async function handleToggleGps() {
     const updated = !gpsEnabled;
-    console.log(`[GPS DEBUG UI] Toggling GPS in PerformanceSettingsTab from ${gpsEnabled} to ${updated}`);
     setGpsEnabled(updated);
     await persistGpsSetting(updated, gpsProvider);
   }
 
   async function handleGpsProviderChange(newProvider: string) {
-    console.log(`[GPS DEBUG UI] Changing GPS provider to ${newProvider}`);
     setGpsProvider(newProvider);
     await persistGpsSetting(gpsEnabled, newProvider);
   }
@@ -302,159 +377,230 @@ export function PerformanceSettingsTab() {
   };
 
   const handleSave = async () => {
-    await persistGpsSetting(gpsEnabled, gpsProvider);
+    setSaving(true);
+    setErrorMsg(null);
+    setSaved(false);
 
     try {
-      await fetch("/api/organization/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          settingsToUpdate: {
+      if (typeof window !== "undefined") {
+        localStorage.setItem("cl_default_physio_slot_min", String(defaultPhysioSlotMin));
+      }
+
+      const settingsPayload = isPhysioOnly
+        ? { default_physio_slot_min: Number(defaultPhysioSlotMin) }
+        : {
+            default_physio_slot_min: Number(defaultPhysioSlotMin),
+            is_gps_enabled: gpsEnabled,
             gps_provider: gpsProvider,
             performance_thresholds: thresholds,
-            performance_rules: rules,
+            performance_rules: rules.map((r) => ({ id: r.id, is_enabled: r.is_enabled })),
             pitch_corners: {
-              p1_lat: pitchP1Lat,
-              p1_lon: pitchP1Lon,
-              p2_lat: pitchP2Lat,
-              p2_lon: pitchP2Lon,
+              p1_lat: pitchP1Lat.trim(),
+              p1_lon: pitchP1Lon.trim(),
+              p2_lat: pitchP2Lat.trim(),
+              p2_lon: pitchP2Lon.trim(),
             },
-          },
-        }),
-      });
-    } catch (err) {
-      console.error("Error persisting performance settings:", err);
-    }
+          };
 
-    try {
-      await fetch("/api/performance/body-fat/settings", {
+      const res = await fetch("/api/organization/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          active_skinfolds: activeSkinfolds,
-          target_fat_min: targetFatMin,
-          target_fat_max: targetFatMax,
-        }),
+        body: JSON.stringify({ settingsToUpdate: settingsPayload }),
       });
-    } catch (err) {
-      console.error("Error saving body fat settings:", err);
-    }
 
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "No se pudieron guardar los ajustes.");
+      }
+
+      if (!isPhysioOnly) {
+        if (typeof window !== "undefined") {
+          localStorage.setItem("cl_is_gps_enabled", gpsEnabled ? "true" : "false");
+          localStorage.setItem("cl_gps_provider", gpsProvider);
+          document.cookie = `cl_is_gps_enabled=${gpsEnabled ? "true" : "false"}; path=/; max-age=31536000`;
+        }
+
+        const bfRes = await fetch("/api/performance/body-fat/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            active_skinfolds: activeSkinfolds,
+            target_fat_min: targetFatMin,
+            target_fat_max: targetFatMax,
+          }),
+        });
+        if (!bfRes.ok) {
+          throw new Error("Los ajustes principales se guardaron, pero falló la configuración antropométrica.");
+        }
+      }
+
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Error al guardar los ajustes.");
+    } finally {
+      setSaving(false);
+    }
   };
 
+  if (mode === "none") return null;
+
+  // Compact dedicated view for physio role — zero exposure to GPS, thresholds, or rule engine
+  if (isPhysioOnly) {
+    return (
+      <div className="space-y-5 max-w-2xl">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-4">
+          <div>
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <HeartPulse className="h-4 w-4 text-emerald-400" />
+              Fisioterapia y Consultas
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Configura los parámetros básicos de agenda para tus sesiones de consulta y camilla.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? "Guardando..." : saved ? "Guardado" : "Guardar"}
+          </button>
+        </div>
+
+        {saved && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            Duración estándar de consulta actualizada correctamente.
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="flex items-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {errorMsg}
+          </div>
+        )}
+
+        <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-3">
+          <div className="space-y-1">
+            <h3 className="text-sm font-medium text-white">Duración predeterminada por franja</h3>
+            <p className="text-xs text-slate-400">
+              Se aplicará automáticamente al abrir nuevos turnos de fisioterapia.
+            </p>
+          </div>
+
+          <select
+            value={defaultPhysioSlotMin}
+            onChange={(e) => setDefaultPhysioSlotMin(Number(e.target.value))}
+            className="w-full max-w-xs rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/40 cursor-pointer"
+          >
+            <option value={5}>5 minutos</option>
+            <option value={10}>10 minutos (recomendado)</option>
+            <option value={15}>15 minutos</option>
+            <option value={20}>20 minutos</option>
+            <option value={30}>30 minutos</option>
+          </select>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header & Save Button */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-4">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Activity className="h-5 w-5 text-emerald-400" />
-            Ajustes de Rendimiento, Tests & Reglas
+          <h2 className="text-base font-semibold text-white flex items-center gap-2">
+            <Activity className="h-4 w-4 text-emerald-400" />
+            Rendimiento Físico, Tests y Reglas
           </h2>
-          <p className="text-xs text-slate-400">
-            Añade o quita tests físicos de la batería activa y configura los umbrales del club.
+          <p className="text-xs text-slate-400 mt-0.5">
+            Configura tu batería de tests, integración GPS, geometría del campo y umbrales de carga.
           </p>
         </div>
 
         <button
           type="button"
+          disabled={saving}
           onClick={handleSave}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 shadow-md shadow-emerald-950/50 transition-all cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
         >
-          <Save className="h-4 w-4" />
-          {saved ? "¡Ajustes Guardados!" : "Guardar Ajustes"}
+          <Save className="h-3.5 w-3.5" />
+          {saving ? "Guardando..." : saved ? "Ajustes guardados" : "Guardar ajustes"}
         </button>
       </div>
 
       {saved && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
           Los parámetros de rendimiento, batería de tests y motor de reglas se han guardado con éxito.
         </div>
       )}
 
       {errorMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400">
-          <AlertCircle className="h-4 w-4 text-rose-400" />
+        <div className="flex items-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-300">
+          <AlertCircle className="h-4 w-4 shrink-0" />
           {errorMsg}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Physical Tests Management & Physio Settings (6 cols) */}
-        <div className="lg:col-span-6 space-y-6">
-          {/* Configuración de Servicios Médicos & Fisioterapia */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-3 shadow-lg">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <HeartPulse className="h-4 w-4 text-emerald-400" />
-                Ajustes de Fisioterapia & Consultas
-              </h3>
-            </div>
-
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        {/* Left Column (6 cols) */}
+        <div className="xl:col-span-6 space-y-5">
+          {/* Fisioterapia & Consultas */}
+          <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-3">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
+              <HeartPulse className="h-4 w-4 text-emerald-400" />
+              Fisioterapia y Consultas
+            </h3>
             <p className="text-xs text-slate-400">
-              Configura la duración estándar por franja horaria que se predefinirá al abrir convocatorias de consulta médica.
+              Duración estándar por franja horaria al abrir convocatorias de consulta médica.
             </p>
-
-            <div className="space-y-1.5 pt-1">
-              <label className="text-xs font-semibold text-slate-300 block">
-                Duración Estándar por Franja (minutos):
-              </label>
-              <select
-                value={defaultPhysioSlotMin}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setDefaultPhysioSlotMin(val);
-                  if (typeof window !== "undefined") {
-                    localStorage.setItem("cl_default_physio_slot_min", String(val));
-                  }
-                }}
-                className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value={10}>10 minutos (Estándar recomendado)</option>
-                <option value={5}>5 minutos</option>
-                <option value={15}>15 minutos</option>
-                <option value={20}>20 minutos</option>
-                <option value={30}>30 minutos</option>
-              </select>
-            </div>
+            <select
+              value={defaultPhysioSlotMin}
+              onChange={(e) => setDefaultPhysioSlotMin(Number(e.target.value))}
+              className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/40 cursor-pointer"
+            >
+              <option value={5}>5 minutos</option>
+              <option value={10}>10 minutos (recomendado)</option>
+              <option value={15}>15 minutos</option>
+              <option value={20}>20 minutos</option>
+              <option value={30}>30 minutos</option>
+            </select>
           </div>
 
-          {/* Configuración de Control de Grasa & Pliegues ISAK Medidos */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-4 shadow-lg">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          {/* Antropometría ISAK */}
+          <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
                 <Scale className="h-4 w-4 text-emerald-400" />
-                Pliegues Cutáneos Medidos (ISAK) & Objetivos
+                Pliegues cutáneos (ISAK)
               </h3>
-              <span className="text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+              <span className="text-xxs font-mono uppercase bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded">
                 Antropometría
               </span>
             </div>
 
-            <p className="text-xs text-slate-400">
-              Selecciona cuáles de los 6 pliegues cutáneos estándar mide tu cuerpo técnico en las evaluaciones antropométricas del club:
-            </p>
-
             <div className="grid grid-cols-2 gap-2 text-xs">
               {[
-                { key: "triceps", label: "TRICEPS (Tricipital)" },
-                { key: "subescapular", label: "SUBES. (Subescapular)" },
-                { key: "biceps", label: "BICEPS (Bicipital)" },
-                { key: "abdominal", label: "ABDO. (Abdominal)" },
-                { key: "iliaco", label: "ILIACO (Suprailíaco)" },
-                { key: "pierna", label: "PIER. (Pierna / Gemelo)" },
+                { key: "triceps", label: "Tricipital" },
+                { key: "subescapular", label: "Subescapular" },
+                { key: "biceps", label: "Bicipital" },
+                { key: "abdominal", label: "Abdominal" },
+                { key: "iliaco", label: "Suprailíaco" },
+                { key: "pierna", label: "Gemelo / Pierna" },
               ].map((item) => {
                 const isChecked = activeSkinfolds.includes(item.key);
                 return (
                   <label
                     key={item.key}
-                    className={`flex items-center gap-2 rounded-xl border p-2.5 transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 rounded-lg border p-2.5 transition-colors cursor-pointer ${
                       isChecked
-                        ? "border-emerald-500/40 bg-slate-950/80 text-white font-semibold"
-                        : "border-white/5 bg-slate-950/30 text-slate-400"
+                        ? "border-emerald-500/30 bg-slate-950 text-white"
+                        : "border-white/5 bg-slate-950/50 text-slate-400"
                     }`}
                   >
                     <input
@@ -467,7 +613,7 @@ export function PerformanceSettingsTab() {
                           setActiveSkinfolds(activeSkinfolds.filter((k) => k !== item.key));
                         }
                       }}
-                      className="rounded border-slate-700 bg-slate-900 text-emerald-500 h-4 w-4"
+                      className="rounded border-slate-700 bg-slate-900 text-emerald-500 h-3.5 w-3.5"
                     />
                     <span>{item.label}</span>
                   </label>
@@ -475,56 +621,52 @@ export function PerformanceSettingsTab() {
               })}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/10 text-xs">
+            <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/10 text-xs">
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                  % Grasa Mínimo Objetivo
+                <label className="block text-xxs font-mono text-slate-400 uppercase mb-1">
+                  % Grasa mínimo
                 </label>
                 <input
                   type="number"
                   step="0.5"
                   value={targetFatMin}
                   onChange={(e) => setTargetFatMin(Number(e.target.value))}
-                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-emerald-500/40"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                  % Grasa Máximo Objetivo
+                <label className="block text-xxs font-mono text-slate-400 uppercase mb-1">
+                  % Grasa máximo
                 </label>
                 <input
                   type="number"
                   step="0.5"
                   value={targetFatMax}
                   onChange={(e) => setTargetFatMax(Number(e.target.value))}
-                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-emerald-500/40"
                 />
               </div>
             </div>
           </div>
 
-          {/* Physical Tests Selection & Creation */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-4 shadow-lg">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          {/* Physical Tests */}
+          <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
                 <Zap className="h-4 w-4 text-emerald-400" />
-                Batería de Tests Físicos ({physicalTests.filter((t) => t.is_active).length}/{physicalTests.length} Activos)
+                Tests físicos ({physicalTests.filter((t) => t.is_active).length}/{physicalTests.length})
               </h3>
 
               <button
                 type="button"
                 onClick={() => setShowAddTestModal(true)}
-                className="flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 px-2.5 py-1 rounded-lg text-xs font-medium hover:bg-emerald-500/20 transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Añadir Test
+                Añadir test
               </button>
             </div>
-
-            <p className="text-xs text-slate-400">
-              Los tests seleccionados aquí son los que aparecerán automáticamente en la pantalla de testing del preparador físico.
-            </p>
 
             {loadingTests ? (
               <div className="flex items-center justify-center py-6">
@@ -532,41 +674,41 @@ export function PerformanceSettingsTab() {
               </div>
             ) : physicalTests.length === 0 ? (
               <div className="text-xs text-slate-500 italic py-4 text-center">
-                No hay tests físicos configurados. Haz clic en "Añadir Test" para crear uno.
+                No hay tests físicos configurados todavía.
               </div>
             ) : (
-              <div className="space-y-2 text-xs max-h-[380px] overflow-y-auto pr-1">
+              <div className="space-y-2 text-xs max-h-[360px] overflow-y-auto pr-1">
                 {physicalTests.map((test) => (
                   <div
                     key={test.id}
-                    className={`flex items-center justify-between rounded-xl border p-3 transition-all ${
+                    className={`flex items-center justify-between rounded-lg border p-3 transition-colors ${
                       test.is_active
-                        ? "border-emerald-500/30 bg-slate-950/80"
-                        : "border-white/5 bg-slate-950/30 opacity-60"
+                        ? "border-emerald-500/25 bg-slate-950"
+                        : "border-white/5 bg-slate-950/50 opacity-60"
                     }`}
                   >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{test.name}</span>
-                        <span className="text-[9px] font-bold uppercase bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center flex-wrap gap-1.5">
+                        <span className="font-medium text-white">{test.name}</span>
+                        <span className="text-xxs font-mono uppercase bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
                           {test.category || "General"}
                         </span>
-                        <span className="text-[9px] font-mono text-emerald-400 font-semibold">
-                          [{test.unit || "unidad"}]
+                        <span className="text-xxs font-mono text-emerald-400">
+                          {test.unit || "u."}
                         </span>
                       </div>
                       {test.description && (
-                        <p className="text-[10px] text-slate-400 line-clamp-1">{test.description}</p>
+                        <p className="text-xxs text-slate-400 line-clamp-1">{test.description}</p>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleToggleTest(test.id, test.is_active)}
                         disabled={togglingId === test.id}
                         className="text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer"
-                        title={test.is_active ? "Desactivar de la pantalla de tests" : "Activar en la pantalla de tests"}
+                        title={test.is_active ? "Desactivar test" : "Activar test"}
                       >
                         {test.is_active ? (
                           <ToggleRight className="h-6 w-6 text-emerald-400" />
@@ -589,19 +731,23 @@ export function PerformanceSettingsTab() {
               </div>
             )}
           </div>
+        </div>
 
+        {/* Right Column (6 cols) */}
+        <div className="xl:col-span-6 space-y-5">
           {/* GPS Tracking Config */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-4 shadow-lg">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Radio className="h-4 w-4 text-cyan-400" />
-                Integración de Dispositivos GPS & Carga Externa
+          <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                <Radio className="h-4 w-4 text-sky-400" />
+                Dispositivos GPS y carga externa
               </h3>
 
               <button
                 type="button"
                 onClick={handleToggleGps}
                 className="text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer"
+                title={gpsEnabled ? "Desactivar GPS" : "Activar GPS"}
               >
                 {gpsEnabled ? (
                   <ToggleRight className="h-6 w-6 text-emerald-400" />
@@ -614,14 +760,16 @@ export function PerformanceSettingsTab() {
             {gpsEnabled ? (
               <div className="space-y-3 text-xs">
                 <p className="text-slate-400">
-                  El sistema capturará automáticamente métricas GPS (Distancia Total, HSR &gt;21 km/h, Sprints &gt;25 km/h, Aceleraciones/Desaceleraciones).
+                  Métricas soportadas: distancia total, HSR &gt;21 km/h, sprints &gt;25 km/h y aceleraciones/desaceleraciones.
                 </p>
                 <div>
-                  <label className="block font-medium text-slate-300 mb-1">Proveedor de GPS del Club</label>
+                  <label className="block text-xxs font-mono uppercase text-slate-400 mb-1">
+                    Proveedor GPS del club
+                  </label>
                   <select
                     value={gpsProvider}
                     onChange={(e) => handleGpsProviderChange(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-200 focus:border-emerald-500 focus:outline-none cursor-pointer"
+                    className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-200 focus:border-emerald-500/40 focus:outline-none cursor-pointer"
                   >
                     <option value="catapult">Catapult Sports (OpenField)</option>
                     <option value="wimu">WIMU PRO / Hudl</option>
@@ -633,181 +781,192 @@ export function PerformanceSettingsTab() {
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                La recopilación de datos GPS está desactivada. La carga externa se calculará mediante minutos de juego y RPE.
+                La recopilación de datos GPS está desactivada. La carga externa se estimará con minutos de juego y RPE.
               </p>
             )}
           </div>
 
-          {/* Terreno de Juego del Club - Geometría & Esquinas GPS */}
-          <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-5 space-y-3 shadow-lg">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+          {/* Pitch Corners */}
+          <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-emerald-400" />
-                Estadio del Club (Coordenadas GPS de Esquinas P1 y P2)
+                Geometría del campo (esquinas GPS)
               </h3>
-              <span className="text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                Campo Principal
+              <span className="text-xxs font-mono uppercase bg-slate-950 text-slate-400 border border-white/10 px-2 py-0.5 rounded">
+                Opcional
               </span>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Configura las coordenadas GPS de dos esquinas opuestas del campo de tu club. Serán utilizadas por el Motor de Procesamiento Espacial para fijar el origen cartesiano (0,0), rotar el eje longitudinal por PCA y normalizar mapas de calor.
+            <p className="text-xs text-slate-400">
+              Coordenadas de dos esquinas opuestas del campo principal para calibrar ejes y mapas de calor GPS.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="rounded-xl border border-white/10 bg-slate-950 p-3 space-y-1.5">
-                <label className="block text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-                  📍 Esquina P1 (Latitud, Longitud)
+              <div className="rounded-lg border border-white/10 bg-slate-950 p-3 space-y-1.5">
+                <label className="block text-xxs text-emerald-400 font-mono uppercase tracking-wider">
+                  Esquina P1 (Lat, Lon)
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
                   <input
                     type="text"
                     value={pitchP1Lat}
                     onChange={(e) => setPitchP1Lat(e.target.value)}
-                    placeholder="40.453521"
-                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    placeholder="Ej. 41.4821"
+                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono tabular-nums focus:border-emerald-500/40 focus:outline-none"
                   />
                   <input
                     type="text"
                     value={pitchP1Lon}
                     onChange={(e) => setPitchP1Lon(e.target.value)}
-                    placeholder="-3.688972"
-                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    placeholder="Ej. -2.5310"
+                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono tabular-nums focus:border-emerald-500/40 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/10 bg-slate-950 p-3 space-y-1.5">
-                <label className="block text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-                  📍 Esquina P2 Opuesta (Latitud, Longitud)
+              <div className="rounded-lg border border-white/10 bg-slate-950 p-3 space-y-1.5">
+                <label className="block text-xxs text-emerald-400 font-mono uppercase tracking-wider">
+                  Esquina P2 (Lat, Lon)
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
                   <input
                     type="text"
                     value={pitchP2Lat}
                     onChange={(e) => setPitchP2Lat(e.target.value)}
-                    placeholder="40.452587"
-                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    placeholder="Ej. 41.4812"
+                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono tabular-nums focus:border-emerald-500/40 focus:outline-none"
                   />
                   <input
                     type="text"
                     value={pitchP2Lon}
                     onChange={(e) => setPitchP2Lon(e.target.value)}
-                    placeholder="-3.687717"
-                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                    placeholder="Ej. -2.5298"
+                    className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1.5 text-white text-xs font-mono tabular-nums focus:border-emerald-500/40 focus:outline-none"
                   />
                 </div>
               </div>
             </div>
 
             {hasValidCorners && (
-              <div className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-all ${
-                computedLengthM >= 80 && computedLengthM <= 125 && computedWidthM >= 45 && computedWidthM <= 90
-                  ? "bg-emerald-950/40 border-emerald-500/40 text-emerald-300"
-                  : "bg-amber-950/40 border-amber-500/40 text-amber-300"
-              }`}>
-                <div className="flex items-center gap-2">
-                  <Compass className="h-4 w-4 shrink-0" />
-                  <div>
-                    <span className="font-bold block">
-                      Dimensiones Calculadas del Campo: {computedLengthM} m (Longitud) × {computedWidthM} m (Anchura)
-                    </span>
-                    <span className="text-[10px] opacity-80">
-                      {computedLengthM >= 80 && computedLengthM <= 125 && computedWidthM >= 45 && computedWidthM <= 90
-                        ? "✓ Coordenadas correctas. Rango dentro de las dimensiones habituales de fútbol."
-                        : "⚠️ Revisa las coordenadas: las dimensiones calculadas resultan inusuales (esperado ~90-120m x 45-90m)."}
-                    </span>
-                  </div>
+              <div
+                className={`p-3 rounded-lg border flex items-center gap-2 text-xs ${
+                  computedLengthM >= 80 && computedLengthM <= 125 && computedWidthM >= 45 && computedWidthM <= 90
+                    ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
+                    : "bg-amber-500/10 border-amber-500/25 text-amber-300"
+                }`}
+              >
+                <Compass className="h-4 w-4 shrink-0" />
+                <div>
+                  <span className="font-mono font-medium block tabular-nums">
+                    {computedLengthM} m × {computedWidthM} m
+                  </span>
+                  <span className="text-xxs opacity-85">
+                    {computedLengthM >= 80 && computedLengthM <= 125 && computedWidthM >= 45 && computedWidthM <= 90
+                      ? "Dimensiones dentro del rango reglamentario habitual."
+                      : "Revisa las coordenadas: las dimensiones calculadas resultan inusuales (esperado ~90-120m × 45-90m)."}
+                  </span>
                 </div>
               </div>
             )}
           </div>
-        </div>
 
-        {/* Right Column: Thresholds & Rules Engine (6 cols) */}
-        <div className="lg:col-span-6 space-y-6">
           {/* Thresholds */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-4 shadow-lg">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-4">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
               <Sliders className="h-4 w-4 text-emerald-400" />
-              Umbrales de Carga & Wellness del Club
+              Umbrales de carga y wellness
             </h3>
 
-            <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <div>
-                <label className="block font-medium text-slate-300 mb-1">Wellness Alerta (0–25)</label>
+                <label className="block text-xxs font-mono uppercase text-slate-400 mb-1">
+                  Wellness alerta (0–25)
+                </label>
                 <input
                   type="number"
                   value={thresholds.wellness_warning_score}
                   onChange={(e) => setThresholds({ ...thresholds, wellness_warning_score: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono tabular-nums text-slate-200 focus:border-emerald-500/40 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-300 mb-1">Wellness Crítico (0–25)</label>
+                <label className="block text-xxs font-mono uppercase text-slate-400 mb-1">
+                  Wellness crítico (0–25)
+                </label>
                 <input
                   type="number"
                   value={thresholds.wellness_critical_score}
                   onChange={(e) => setThresholds({ ...thresholds, wellness_critical_score: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono tabular-nums text-slate-200 focus:border-emerald-500/40 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-300 mb-1">ACWR Ratio Alerta</label>
+                <label className="block text-xxs font-mono uppercase text-slate-400 mb-1">
+                  ACWR alerta
+                </label>
                 <input
                   type="number"
                   step="0.05"
                   value={thresholds.acwr_warning_ratio}
                   onChange={(e) => setThresholds({ ...thresholds, acwr_warning_ratio: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono tabular-nums text-slate-200 focus:border-emerald-500/40 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-300 mb-1">ACWR Ratio Crítico (Spike)</label>
+                <label className="block text-xxs font-mono uppercase text-slate-400 mb-1">
+                  ACWR crítico
+                </label>
                 <input
                   type="number"
                   step="0.05"
                   value={thresholds.acwr_critical_ratio}
                   onChange={(e) => setThresholds({ ...thresholds, acwr_critical_ratio: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono tabular-nums text-slate-200 focus:border-emerald-500/40 focus:outline-none"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-medium text-slate-300 mb-1">Límite Minutos Competitivos (7 Días)</label>
+                <label className="block text-xxs font-mono uppercase text-slate-400 mb-1">
+                  Límite minutos competitivos (7 días)
+                </label>
                 <input
                   type="number"
                   value={thresholds.max_minutes_7days}
                   onChange={(e) => setThresholds({ ...thresholds, max_minutes_7days: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 font-mono tabular-nums text-slate-200 focus:border-emerald-500/40 focus:outline-none"
                 />
               </div>
             </div>
           </div>
 
           {/* Rule Engine Manager */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-3 shadow-lg">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-3">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              Gestor de Reglas de Recomendación ({rules.filter((r) => r.is_enabled).length}/{rules.length} Activas)
+              Reglas de recomendación ({rules.filter((r) => r.is_enabled).length}/{rules.length})
             </h3>
 
             <div className="space-y-2 text-xs">
               {rules.map((r) => (
-                <div key={r.id} className="flex items-center justify-between rounded-xl bg-slate-950/60 border border-white/5 p-3">
-                  <div>
-                    <span className="font-bold text-white block">
-                      {r.code} — {r.name}
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-3 rounded-lg bg-slate-950 border border-white/5 p-3"
+                >
+                  <div className="min-w-0">
+                    <span className="font-medium text-white block">
+                      <span className="font-mono text-xxs text-slate-400 mr-1.5">{r.code}</span>
+                      {r.name}
                     </span>
-                    <span className="text-[10px] text-slate-400">{r.description}</span>
+                    <span className="text-xxs text-slate-400">{r.description}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleToggleRule(r.id)}
-                    className="text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer"
+                    className="text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer shrink-0"
                   >
                     {r.is_enabled ? (
                       <ToggleRight className="h-6 w-6 text-emerald-400" />
@@ -827,17 +986,17 @@ export function PerformanceSettingsTab() {
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateTest}
-            className="bg-slate-900 border border-white/10 shadow-2xl w-full max-w-md rounded-2xl p-6 space-y-4 animate-fade-in"
+            className="bg-slate-900 border border-white/10 w-full max-w-md rounded-xl p-5 space-y-4 animate-fade-in"
           >
             <div className="flex justify-between items-center border-b border-white/10 pb-3">
-              <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Plus className="h-4 w-4 text-emerald-400" />
-                Añadir Nuevo Test Físico
+                Añadir test físico
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddTestModal(false)}
-                className="text-slate-400 hover:text-white font-bold text-lg cursor-pointer"
+                className="text-slate-400 hover:text-white text-sm cursor-pointer px-1"
               >
                 ×
               </button>
@@ -845,28 +1004,28 @@ export function PerformanceSettingsTab() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                  Nombre del Test *
+                <label className="block text-xxs font-mono text-slate-400 uppercase mb-1">
+                  Nombre del test *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ej. Test VBT en Sentadilla, Salto Monopodal..."
+                  placeholder="Ej. CMJ, Sprint 30m, Yo-Yo IR1..."
                   value={newTestName}
                   onChange={(e) => setNewTestName(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500/40 focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                  <label className="block text-xxs font-mono text-slate-400 uppercase mb-1">
                     Categoría
                   </label>
                   <select
                     value={newTestCategory}
                     onChange={(e) => setNewTestCategory(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none cursor-pointer"
+                    className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:border-emerald-500/40 focus:outline-none cursor-pointer"
                   >
                     <option value="Fuerza">Fuerza / Potencia</option>
                     <option value="Velocidad">Velocidad / Aceleración</option>
@@ -878,51 +1037,49 @@ export function PerformanceSettingsTab() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                    Unidad de Medida
+                  <label className="block text-xxs font-mono text-slate-400 uppercase mb-1">
+                    Unidad
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Ej. cm, seg, kg, m/s, nivel"
+                    placeholder="cm, seg, kg, m/s"
                     value={newTestUnit}
                     onChange={(e) => setNewTestUnit(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500/40 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={newTestHigherIsBetter}
-                    onChange={(e) => setNewTestHigherIsBetter(e.target.checked)}
-                    className="rounded border-slate-700 bg-slate-900 text-emerald-500 h-4 w-4"
-                  />
-                  Un mayor valor indica mejor rendimiento (Higher is Better)
-                </label>
-              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={newTestHigherIsBetter}
+                  onChange={(e) => setNewTestHigherIsBetter(e.target.checked)}
+                  className="rounded border-slate-700 bg-slate-900 text-emerald-500 h-3.5 w-3.5"
+                />
+                Un mayor valor indica mejor rendimiento
+              </label>
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                  Descripción / Protocolo
+                <label className="block text-xxs font-mono text-slate-400 uppercase mb-1">
+                  Protocolo (opcional)
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Detallar protocolo de medición..."
+                  placeholder="Describe brevemente el protocolo..."
                   value={newTestDescription}
                   onChange={(e) => setNewTestDescription(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500/40 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+            <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => setShowAddTestModal(false)}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium cursor-pointer"
               >
                 Cancelar
               </button>
@@ -930,9 +1087,9 @@ export function PerformanceSettingsTab() {
               <button
                 type="submit"
                 disabled={submittingTest}
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs disabled:opacity-50 cursor-pointer"
               >
-                {submittingTest ? "Guardando..." : "Crear y Activar Test"}
+                {submittingTest ? "Guardando..." : "Crear y activar"}
               </button>
             </div>
           </form>

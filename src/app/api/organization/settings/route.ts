@@ -1,32 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { STAFF_ROLES } from "@/lib/auth/playerContext";
 import { invalidateOrgData, invalidateUserContext } from "@/features/analysis/cache/layer";
-
-const ALLOWED_SETTING_KEYS = new Set([
-  "club_name",
-  "club_logo_url",
-  "club_primary_color",
-  "club_secondary_color",
-  "is_gps_enabled",
-  "gps_enabled",
-  "scouting",
-  "performance_thresholds",
-  "performance_rules",
-  "default_physio_slot_min",
-  "pitch_corners",
-  "performance_routines",
-  "video_settings",
-  "video_tags",
-  "video_descriptors",
-  "alerts_settings",
-  "whatsapp_settings",
-  "onboarding_completed",
-  "methodology_settings",
-  "training_settings",
-  "testing_settings",
-]);
+import {
+  filterOrganizationSettingsForRole,
+  getReadableSettingKeysForRole,
+  getWritableSettingKeysForRole,
+} from "@/lib/settings/access";
 
 /**
  * Helper to resolve the active organization ID for the authenticated user.
@@ -84,6 +64,7 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const requestedOrgId = searchParams.get("org_id") || undefined;
+    const scope = searchParams.get("scope") || undefined;
 
     const resolved = await resolveActiveOrganization(supabase, user.id, requestedOrgId);
 
@@ -92,13 +73,36 @@ export async function GET(req: Request) {
     }
 
     const dbSettings = (resolved.orgData as any)?.settings || {};
-    const isGpsEnabled = dbSettings.is_gps_enabled !== undefined ? Boolean(dbSettings.is_gps_enabled) : true;
+
+    // Players never receive club settings (except explicit routines scope for /performance/routines)
+    if (resolved.role === "player") {
+      const playerSettings =
+        scope === "routines" && dbSettings.performance_routines !== undefined
+          ? { performance_routines: dbSettings.performance_routines }
+          : {};
+      return NextResponse.json({
+        success: true,
+        organization_id: resolved.organizationId,
+        is_gps_enabled: false,
+        settings: playerSettings,
+      });
+    }
+
+    const readableKeys = getReadableSettingKeysForRole(resolved.role);
+    const filteredSettings = filterOrganizationSettingsForRole(resolved.role, dbSettings);
+    const isGpsEnabled =
+      readableKeys.has("is_gps_enabled") && dbSettings.is_gps_enabled !== undefined
+        ? Boolean(dbSettings.is_gps_enabled)
+        : readableKeys.has("is_gps_enabled");
 
     return NextResponse.json({
       success: true,
       organization_id: resolved.organizationId,
       is_gps_enabled: isGpsEnabled,
-      settings: dbSettings,
+      ...(readableKeys.has("gps_provider") && dbSettings.gps_provider
+        ? { gps_provider: dbSettings.gps_provider }
+        : {}),
+      settings: filteredSettings,
     });
   } catch (err: any) {
     console.error("GET /api/organization/settings error:", err);
@@ -118,7 +122,7 @@ export async function PATCH(req: Request) {
     const body = await req.json();
     const { settingsToUpdate, organization_id: requestedOrgId } = body;
 
-    if (!settingsToUpdate || typeof settingsToUpdate !== "object") {
+    if (!settingsToUpdate || typeof settingsToUpdate !== "object" || Array.isArray(settingsToUpdate)) {
       return NextResponse.json({ error: "Payload inválido" }, { status: 400 });
     }
 
@@ -128,16 +132,25 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Organización activa no encontrada" }, { status: 404 });
     }
 
-    if (!STAFF_ROLES.has(resolved.role)) {
+    const writableKeys = getWritableSettingKeysForRole(resolved.role);
+    if (writableKeys.size === 0) {
       return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
     const targetOrgId = resolved.organizationId;
+    const requestedKeys = Object.keys(settingsToUpdate);
     const filteredUpdate: Record<string, any> = {};
-    for (const [k, v] of Object.entries(settingsToUpdate)) {
-      if (ALLOWED_SETTING_KEYS.has(k) || k.startsWith("club_")) {
-        filteredUpdate[k] = v;
+    for (const key of requestedKeys) {
+      if (writableKeys.has(key)) {
+        filteredUpdate[key] = settingsToUpdate[key];
       }
+    }
+
+    if (requestedKeys.length > 0 && Object.keys(filteredUpdate).length === 0) {
+      return NextResponse.json(
+        { error: "No tienes permisos para modificar estos ajustes." },
+        { status: 403 }
+      );
     }
 
     const currentSettings = (resolved.orgData as any)?.settings || {};
@@ -162,13 +175,21 @@ export async function PATCH(req: Request) {
     invalidateUserContext(user.id);
 
     const updatedSettings = updatedOrg.settings || {};
-    const finalGpsState = updatedSettings.is_gps_enabled !== undefined ? Boolean(updatedSettings.is_gps_enabled) : true;
+    const readableKeys = getReadableSettingKeysForRole(resolved.role);
+    const filteredResponse = filterOrganizationSettingsForRole(resolved.role, updatedSettings);
+    const finalGpsState =
+      readableKeys.has("is_gps_enabled") && updatedSettings.is_gps_enabled !== undefined
+        ? Boolean(updatedSettings.is_gps_enabled)
+        : readableKeys.has("is_gps_enabled");
 
     return NextResponse.json({
       success: true,
       organization_id: targetOrgId,
       is_gps_enabled: finalGpsState,
-      settings: updatedSettings,
+      ...(readableKeys.has("gps_provider") && updatedSettings.gps_provider
+        ? { gps_provider: updatedSettings.gps_provider }
+        : {}),
+      settings: filteredResponse,
     });
   } catch (err: any) {
     console.error("PATCH /api/organization/settings error:", err);
