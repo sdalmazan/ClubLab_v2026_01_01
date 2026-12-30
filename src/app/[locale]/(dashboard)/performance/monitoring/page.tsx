@@ -574,10 +574,16 @@ export default function PerformanceMonitoringPage() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => alert(`Recordatorio enviado a ${p.name} por WhatsApp/Correo`)}
-                        className="w-full py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 font-bold text-[11px] rounded-xl border border-amber-500/30 transition-all cursor-pointer flex items-center justify-center gap-1"
+                        onClick={() => {
+                          const msg = `Hola ${p.name}, recuerda completar tu check-in de bienestar de hoy en ClubLab antes del entrenamiento.`;
+                          if (navigator?.clipboard?.writeText) {
+                            navigator.clipboard.writeText(msg).catch(() => {});
+                          }
+                        }}
+                        className="w-full py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-mono text-[10px] uppercase tracking-wider rounded-md border border-amber-500/30 transition-colors cursor-pointer flex items-center justify-center gap-1"
+                        title="Copiar mensaje de recordatorio para WhatsApp"
                       >
-                        <Clock className="size-3" /> Recordar por WhatsApp
+                        <Clock className="size-3" /> Copiar recordatorio WhatsApp
                       </button>
                     </div>
                   )}

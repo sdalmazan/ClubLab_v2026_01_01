@@ -126,8 +126,18 @@ export function SquadWorkspace({
 
       let matchesPos = true;
       if (positionFilter !== "all") {
-        const positions = p.membership?.positions ?? [];
-        matchesPos = positions.includes(positionFilter);
+        const positions: string[] = p.membership?.positions ?? [];
+        const posGroupAliases: Record<string, string[]> = {
+          goalkeeper: ["goalkeeper", "gk", "portero"],
+          center_back: ["center_back", "left_center_back", "right_center_back", "cb"],
+          full_back: ["full_back", "left_back", "right_back", "wing_back", "left_wing_back", "right_wing_back", "lb", "rb"],
+          defender: ["defender", "center_back", "left_center_back", "right_center_back", "full_back", "left_back", "right_back", "cb", "lb", "rb"],
+          midfielder: ["midfielder", "defensive_midfielder", "central_midfielder", "attacking_midfielder", "left_midfielder", "right_midfielder", "dm", "cm", "am"],
+          winger: ["winger", "left_winger", "right_winger", "lw", "rw"],
+          striker: ["striker", "forward", "center_forward", "second_striker", "st", "cf"],
+        };
+        const aliases = posGroupAliases[positionFilter] || [positionFilter];
+        matchesPos = positions.some((pos) => aliases.includes(String(pos).toLowerCase()));
       }
 
       return matchesSearch && matchesMode && matchesPos;

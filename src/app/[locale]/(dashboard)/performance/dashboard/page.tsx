@@ -82,8 +82,17 @@ export default function PerformanceDashboardPage() {
           }
         }
 
-        const res = await fetch("/api/players");
-        const json = await res.json();
+        const [res, suggRes] = await Promise.all([
+          fetch("/api/players"),
+          fetch("/api/physio/suggestions"),
+        ]);
+        const [json, suggJson] = await Promise.all([
+          res.json(),
+          suggRes.ok ? suggRes.json() : Promise.resolve({ suggestions: [] }),
+        ]);
+        if (Array.isArray(suggJson?.suggestions)) {
+          setPhysioInbox(suggJson.suggestions);
+        }
         if (json.players && Array.isArray(json.players)) {
           const mapped: ReadinessPlayer[] = json.players.map((p: any) => {
             const rawName = p.sporting_name || `${p.first_name || ""} ${p.last_name || ""}`.trim() || "Futbolista";
@@ -100,12 +109,13 @@ export default function PerformanceDashboardPage() {
               : (p.physical_status === "red" ? "unavailable" : p.physical_status === "yellow" ? "adapted" : "ready");
 
             const latestW = p.latest_wellness;
-            const sleep = latestW?.sleep_quality ?? 4;
-            const fatigue = latestW?.fatigue ?? 2;
-            const mood = latestW?.mood ?? 4;
-            const muscle = latestW?.muscle_soreness ?? 1;
-            const stress = latestW?.stress ?? 2;
-            const wellnessScore = (sleep + (6 - fatigue) + mood + (6 - muscle) + (6 - stress));
+            const wellnessScore = latestW
+              ? (latestW.sleep_quality ?? 3) +
+                (6 - (latestW.fatigue ?? 3)) +
+                (latestW.mood ?? 3) +
+                (6 - (latestW.muscle_soreness ?? 3)) +
+                (6 - (latestW.stress ?? 3))
+              : 0;
 
             return {
               id: p.id,
@@ -140,17 +150,35 @@ export default function PerformanceDashboardPage() {
     );
   };
 
-  // Handlers for Physio Suggestions Inbox
-  const handleApplySuggestion = (suggId: string) => {
+  // Handlers for Physio Suggestions Inbox (persisted to alerts table)
+  const handleApplySuggestion = async (suggId: string) => {
     setPhysioInbox(prev =>
       prev.map(s => (s.id === suggId ? { ...s, status: "applied" } : s))
     );
+    try {
+      await fetch("/api/physio/suggestions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: suggId, status: "applied" }),
+      });
+    } catch (err) {
+      console.error("Failed to acknowledge physio suggestion:", err);
+    }
   };
 
-  const handleDismissSuggestion = (suggId: string) => {
+  const handleDismissSuggestion = async (suggId: string) => {
     setPhysioInbox(prev =>
       prev.map(s => (s.id === suggId ? { ...s, status: "dismissed" } : s))
     );
+    try {
+      await fetch("/api/physio/suggestions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: suggId, status: "dismissed" }),
+      });
+    } catch (err) {
+      console.error("Failed to dismiss physio suggestion:", err);
+    }
   };
 
   return (

@@ -74,7 +74,18 @@ export function CoachMobileView({
 }: CoachMobileViewProps) {
   const [activeTab, setActiveTab] = useState<"today" | "checkin" | "squad" | "medical">("today");
   const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
-  const [attendanceState, setAttendanceState] = useState<Record<string, "present" | "absent" | "injured" | "late">>({});
+  const [attendanceState, setAttendanceState] = useState<Record<string, "present" | "absent" | "injured" | "late">>(() => {
+    const map: Record<string, "present" | "absent" | "injured" | "late"> = {};
+    const existing = todaySession?.session_attendance || [];
+    for (const row of existing) {
+      if (row?.player_id && row?.status) {
+        map[row.player_id] = row.status;
+      }
+    }
+    return map;
+  });
+  const [savingAttendance, setSavingAttendance] = useState(false);
+  const [attendanceFeedback, setAttendanceFeedback] = useState<string | null>(null);
   const [selectedDetailPlayer, setSelectedDetailPlayer] = useState<any | null>(null);
   const [isTeamHistoryOpen, setIsTeamHistoryOpen] = useState(false);
 
@@ -799,12 +810,48 @@ export function CoachMobileView({
               })}
             </div>
 
+            {attendanceFeedback && (
+              <div className="text-[11px] font-mono text-primary bg-primary/10 border border-primary/25 rounded-md px-3 py-1.5">
+                {attendanceFeedback}
+              </div>
+            )}
+
             <div className="pt-2 border-t border-border flex items-center gap-2">
               <button
-                onClick={() => setAttendanceModalOpen(false)}
-                className="w-full bg-primary text-primary-foreground py-2 rounded-md font-medium text-xs hover:opacity-90 transition-opacity cursor-pointer"
+                type="button"
+                disabled={savingAttendance || !todaySession?.id}
+                onClick={async () => {
+                  if (!todaySession?.id) return;
+                  setSavingAttendance(true);
+                  setAttendanceFeedback(null);
+                  try {
+                    const attendancePayload = players.map((p: any) => ({
+                      player_id: p.id,
+                      status: attendanceState[p.id] || "present",
+                    }));
+                    const res = await fetch(`/api/training/sessions/${todaySession.id}`, {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ attendance: attendancePayload }),
+                    });
+                    if (res.ok) {
+                      setAttendanceFeedback("Asistencia guardada");
+                      setTimeout(() => {
+                        setAttendanceFeedback(null);
+                        setAttendanceModalOpen(false);
+                      }, 700);
+                    } else {
+                      setAttendanceFeedback("No se pudo guardar la asistencia");
+                    }
+                  } catch {
+                    setAttendanceFeedback("Error de red al guardar asistencia");
+                  } finally {
+                    setSavingAttendance(false);
+                  }
+                }}
+                className="w-full bg-primary text-primary-foreground py-2 rounded-md font-medium text-xs hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
               >
-                Guardar Registro de Asistencia
+                {savingAttendance ? "Guardando..." : "Guardar Registro de Asistencia"}
               </button>
             </div>
           </div>

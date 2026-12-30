@@ -52,17 +52,18 @@ export default function AcademyResultsPage() {
         const teamIds = teams.map((t: any) => t.id);
         const { data: matches } = await supabase
           .from("matches")
-          .select("team_id, opponent, match_date, goals_for, goals_against, is_home")
+          .select("team_id, opponent, date, home_score, away_score, is_home")
           .in("team_id", teamIds)
-          .order("match_date", { ascending: false });
+          .order("date", { ascending: false });
 
         const built: TeamResultRow[] = teams.map((team: any) => {
-          const teamMatches = (matches || []).filter(
-            (m: any) =>
-              m.team_id === team.id &&
-              m.goals_for !== null &&
-              m.goals_against !== null
-          );
+          const teamMatches = (matches || [])
+            .filter((m: any) => m.team_id === team.id && m.home_score !== null && m.away_score !== null)
+            .map((m: any) => {
+              const goalsFor = m.is_home ? Number(m.home_score) : Number(m.away_score);
+              const goalsAgainst = m.is_home ? Number(m.away_score) : Number(m.home_score);
+              return { ...m, goals_for: goalsFor, goals_against: goalsAgainst };
+            });
           let wins = 0;
           let draws = 0;
           let losses = 0;

@@ -533,14 +533,15 @@ export function PhysioWorkspace({
     setTreatmentNotes("");
   };
 
-  // Confirm Treatment Outcome
-  const handleConfirmTreatment = (e: React.FormEvent) => {
+  // Confirm Treatment Outcome (persists both appointment & formal injury in DB)
+  const handleConfirmTreatment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!treatingAppointment) return;
 
+    const appSnapshot = treatingAppointment;
     setAppointments(prev =>
       prev.map(app =>
-        app.id === treatingAppointment.id
+        app.id === appSnapshot.id
           ? {
               ...app,
               status: "treated",
@@ -554,50 +555,113 @@ export function PhysioWorkspace({
     );
 
     try {
-      fetch("/api/physio/slots", {
+      await fetch("/api/physio/slots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "update_appointment",
-          appointmentId: treatingAppointment.id,
+          appointmentId: appSnapshot.id,
           status: "treated",
           fitness_result: fitnessOutcome,
           notes: treatmentNotes,
-          scheduled_time: treatmentStartTime || treatingAppointment.scheduled_time,
-          end_time: treatmentEndTime || treatingAppointment.end_time,
+          scheduled_time: treatmentStartTime || appSnapshot.scheduled_time,
+          end_time: treatmentEndTime || appSnapshot.end_time,
         }),
       });
-    } catch (e) {}
+    } catch (err) {
+      console.error("Error updating appointment:", err);
+    }
 
-    if (fitnessOutcome === "apto") {
-      setInjuries(prev => prev.filter(i => i.player_id !== treatingAppointment.player_id));
-    } else if (fitnessOutcome === "adaptado" && wantsFormalInjury === false) {
-      setInjuries(prev => prev.filter(i => i.player_id !== treatingAppointment.player_id));
+    const existingInj = injuries.find(i => i.player_id === appSnapshot.player_id);
+
+    if (fitnessOutcome === "apto" || (fitnessOutcome === "adaptado" && wantsFormalInjury === false)) {
+      setInjuries(prev => prev.filter(i => i.player_id !== appSnapshot.player_id));
+      if (existingInj && !String(existingInj.id).startsWith("inj-")) {
+        try {
+          await fetch("/api/injuries", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              injuryId: existingInj.id,
+              playerId: appSnapshot.player_id,
+              status: "resolved",
+              recoveryPhase: 4,
+            }),
+          });
+        } catch (err) {
+          console.error("Error resolving injury:", err);
+        }
+      }
     } else {
+      const nextStatus = fitnessOutcome === "adaptado" ? "readaptation" : "active";
+      const nextBodyPart = injuryBodyPart || appSnapshot.reason || "Molestia muscular";
+      const nextSeverity = selectedPhase === 1 ? "high" : "medium";
+      const optimisticId = existingInj ? existingInj.id : `inj-${Date.now()}`;
+
       setInjuries(prev => {
-        const existingIdx = prev.findIndex(i => i.player_id === treatingAppointment.player_id);
-        const newRecord: ActiveInjuryRecord = {
-          id: existingIdx >= 0 ? prev[existingIdx].id : `inj-${Date.now()}`,
-          player_id: treatingAppointment.player_id,
-          player_name: treatingAppointment.player_name,
-          body_part: injuryBodyPart || treatingAppointment.reason,
+        const idx = prev.findIndex(i => i.player_id === appSnapshot.player_id);
+        const rec: ActiveInjuryRecord = {
+          id: optimisticId,
+          player_id: appSnapshot.player_id,
+          player_name: appSnapshot.player_name,
+          body_part: nextBodyPart,
           severity: selectedPhase === 1 ? "severe" : "medium",
-          status: fitnessOutcome === "adaptado" ? "readaptation" : "active",
+          status: nextStatus,
           recovery_phase: selectedPhase,
           expected_return_date: returnDate,
-          description: treatmentNotes || treatingAppointment.reason,
+          description: treatmentNotes || appSnapshot.reason,
           updated_at: new Date().toISOString().split("T")[0],
-          reports: existingIdx >= 0 ? prev[existingIdx].reports : []
+          reports: idx >= 0 ? prev[idx].reports : [],
         };
-
-        if (existingIdx >= 0) {
+        if (idx >= 0) {
           const updated = [...prev];
-          updated[existingIdx] = newRecord;
+          updated[idx] = rec;
           return updated;
-        } else {
-          return [...prev, newRecord];
         }
+        return [...prev, rec];
       });
+
+      try {
+        if (existingInj && !String(existingInj.id).startsWith("inj-")) {
+          await fetch("/api/injuries", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              injuryId: existingInj.id,
+              playerId: appSnapshot.player_id,
+              status: nextStatus,
+              recoveryPhase: selectedPhase,
+              expectedReturnDate: returnDate || null,
+              notes: treatmentNotes || undefined,
+            }),
+          });
+        } else {
+          const res = await fetch("/api/injuries", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              playerId: appSnapshot.player_id,
+              bodyPart: nextBodyPart,
+              severity: nextSeverity,
+              status: nextStatus,
+              injuryType: "Valoración fisio",
+              expectedReturnDate: returnDate || null,
+              notes: treatmentNotes || appSnapshot.reason,
+            }),
+          });
+          if (res.ok) {
+            const created = await res.json().catch(() => null);
+            const realId = created?.injury?.id || created?.id;
+            if (realId) {
+              setInjuries(prev =>
+                prev.map(i => (i.id === optimisticId ? { ...i, id: realId } : i))
+              );
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Error persisting injury from treatment:", err);
+      }
     }
 
     setTreatingAppointment(null);
@@ -643,50 +707,84 @@ export function PhysioWorkspace({
     }
   };
 
-  // Add Medical Report to specific injury
-  const handleAddMedicalReport = (e: React.FormEvent) => {
+  // Add Medical Report to specific injury (persists to DB medical_notes)
+  const handleAddMedicalReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportingInjury || !reportText) return;
 
+    const targetInjury = reportingInjury;
+    const todayIso = new Date().toISOString().split("T")[0];
     const newReport: MedicalReport = {
       id: `rep-${Date.now()}`,
-      injury_id: reportingInjury.id,
-      created_at: new Date().toISOString().split("T")[0],
+      injury_id: targetInjury.id,
+      created_at: todayIso,
       text_summary: reportText,
       file_name: reportFileName || undefined,
-      author_name: "Fisioterapeuta"
+      author_name: "Fisioterapeuta",
     };
 
+    const updatedReports = [newReport, ...targetInjury.reports];
     setInjuries(prev =>
       prev.map(inj =>
-        inj.id === reportingInjury.id
-          ? { ...inj, reports: [newReport, ...inj.reports] }
+        inj.id === targetInjury.id
+          ? { ...inj, reports: updatedReports }
           : inj
       )
     );
+
+    if (!String(targetInjury.id).startsWith("inj-")) {
+      try {
+        const serializedNotes = updatedReports
+          .map((r) => `[${r.created_at}] ${r.file_name ? `(${r.file_name}) ` : ""}${r.text_summary}`)
+          .join("\n");
+        await fetch("/api/injuries", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            injuryId: targetInjury.id,
+            playerId: targetInjury.player_id,
+            medicalNotes: serializedNotes,
+          }),
+        });
+      } catch (err) {
+        console.error("Error saving medical report:", err);
+      }
+    }
 
     setReportingInjury(null);
     setReportText("");
     setReportFileName("");
   };
 
-  // Send Exercise Suggestion to Technical Staff
-  const handleSendSuggestion = (e: React.FormEvent) => {
+  // Send Exercise Suggestion to Technical Staff (persisted in alerts table -> Performance Dashboard inbox)
+  const handleSendSuggestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!historyPlayer || !suggestionText) return;
+    if (!historyPlayer || !suggestionText.trim()) return;
 
-    const newSugg: PhysioSuggestion = {
-      id: `sugg-${Date.now()}`,
-      player_id: historyPlayer.id,
-      player_name: historyPlayer.name,
-      suggestion_text: suggestionText,
-      target_role: targetStaffRole,
-      created_at: new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
-    };
-
-    setSuggestions(prev => [newSugg, ...prev]);
-    setSuggestionText("");
-    alert(`Sugerencia enviada correctamente al ${targetStaffRole === "fitness_coach" ? "Preparador Físico" : "Entrenador"}.`);
+    const text = suggestionText.trim();
+    try {
+      const res = await fetch("/api/physio/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          playerId: historyPlayer.id,
+          message: `[${targetStaffRole === "fitness_coach" ? "Prep. Físico" : "Entrenador"}] ${text}`,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      const newSugg: PhysioSuggestion = {
+        id: json?.suggestion?.id || `sugg-${Date.now()}`,
+        player_id: historyPlayer.id,
+        player_name: historyPlayer.name,
+        suggestion_text: text,
+        target_role: targetStaffRole,
+        created_at: new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }),
+      };
+      setSuggestions(prev => [newSugg, ...prev]);
+      setSuggestionText("");
+    } catch (err) {
+      console.error("Error sending physio suggestion:", err);
+    }
   };
 
   // Time Slots helper

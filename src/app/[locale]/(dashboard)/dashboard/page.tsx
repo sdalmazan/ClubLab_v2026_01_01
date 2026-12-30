@@ -210,11 +210,14 @@ export default async function DashboardPage({
           .order("date", { ascending: false })
           .limit(20)
       : Promise.resolve({ data: [] }),
-    supabase
-      .from("alerts")
-      .select("*")
-      .eq("status", "active")
-      .order("created_at", { ascending: false }),
+    orgRole?.organization_id
+      ? supabase
+          .from("alerts")
+          .select("*")
+          .eq("organization_id", orgRole.organization_id)
+          .eq("status", "active")
+          .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
   ]);
 
   const data = (sessionsRes as any)?.data || [];
@@ -533,7 +536,7 @@ export default async function DashboardPage({
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <Link href={`/training/${todaySession.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Ver Detalle</Link>
-              <Link href={`/training/${todaySession.id}`} className={buttonVariants({ size: "sm" })}>Pasar Lista</Link>
+              <Link href={`/training/${todaySession.id}?tab=attendance`} className={buttonVariants({ size: "sm" })}>Pasar Lista</Link>
             </div>
           </div>
         ) : (
@@ -566,15 +569,29 @@ export default async function DashboardPage({
                   <span>Sin alertas sanitarias o de fatiga pendientes de revisión.</span>
                 </div>
               ) : (
-                alertsList.map((alert) => (
-                  <div key={alert.id} className="p-3.5 flex items-center justify-between gap-4 hover:bg-muted/30 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <AlertTriangle className={`size-4 ${alert.severity === "high" ? "text-destructive" : "text-amber-400"}`} />
-                      <span className="text-xs font-medium text-foreground">{alert.message}</span>
+                alertsList.map((alert) => {
+                  const typeStr = String((alert as any).alert_type || alert.type || "").toLowerCase();
+                  const msgStr = String(alert.message || "").toLowerCase();
+                  const isFatigueOrLoad =
+                    typeStr.includes("fatigue") ||
+                    typeStr.includes("load") ||
+                    typeStr.includes("wellness") ||
+                    typeStr.includes("physio_suggestion") ||
+                    msgStr.includes("fatiga") ||
+                    msgStr.includes("carga") ||
+                    msgStr.includes("sueño");
+                  const href = isFatigueOrLoad ? "/performance/monitoring" : "/injuries";
+                  const label = isFatigueOrLoad ? "Ver Rendimiento Físico" : "Ver Enfermería";
+                  return (
+                    <div key={alert.id} className="p-3.5 flex items-center justify-between gap-4 hover:bg-muted/30 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <AlertTriangle className={`size-4 ${alert.severity === "high" ? "text-destructive" : "text-amber-400"}`} />
+                        <span className="text-xs font-medium text-foreground">{alert.message}</span>
+                      </div>
+                      <Link href={href} className={buttonVariants({ variant: "ghost", size: "xs" })}>{label}</Link>
                     </div>
-                    <Link href="/injuries" className={buttonVariants({ variant: "ghost", size: "xs" })}>Ver Enfermería</Link>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

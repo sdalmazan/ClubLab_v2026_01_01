@@ -194,114 +194,11 @@ function newId(): string {
 // Default demo sessions (relative to today, mid-July 2026)
 // ─────────────────────────────────────────────
 
-const TODAY = new Date(2026, 6, 1); // 1 Jul 2026
-const DEFAULT_START = toDateStr(new Date(2026, 6, 7)); // 7 Jul
-const DEFAULT_END = toDateStr(new Date(2026, 7, 17)); // 17 Aug
+const TODAY = new Date();
+const DEFAULT_START = toDateStr(new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() + 1));
+const DEFAULT_END = toDateStr(new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, TODAY.getDate() + 10));
 
-function makeDemoSession(
-  date: string,
-  type: SessionType,
-  extra: Partial<PreseasonSession> = {}
-): PreseasonSession {
-  return { id: newId(), date, type, ...extra };
-}
-
-const DEMO_SESSIONS: PreseasonSession[] = [
-  makeDemoSession("2026-07-07", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-08", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-09", "rest"),
-  makeDemoSession("2026-07-10", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-11", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-12", "rest"),
-  makeDemoSession("2026-07-13", "rest"),
-  makeDemoSession("2026-07-14", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-15", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-16", "rest"),
-  makeDemoSession("2026-07-17", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-18", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-19", "friendly", {
-    startTime: "18:00",
-    opponent: "C.D. Soria",
-    location: "Campo Municipal",
-    fieldType: "Hierba Artificial",
-    fieldDimensions: "100/60",
-  }),
-  makeDemoSession("2026-07-20", "rest"),
-  makeDemoSession("2026-07-21", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-22", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-23", "rest"),
-  makeDemoSession("2026-07-24", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-25", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-26", "friendly", {
-    startTime: "17:00",
-    opponent: "Numancia B",
-    location: "Ciudad Deportiva",
-    fieldType: "Hierba Natural",
-    fieldDimensions: "105/68",
-  }),
-  makeDemoSession("2026-07-27", "rest"),
-  makeDemoSession("2026-07-28", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-29", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-07-30", "rest"),
-  makeDemoSession("2026-07-31", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-08-01", "training", {
-    startTime: "19:30",
-    location: "Campo Municipal",
-  }),
-  makeDemoSession("2026-08-02", "league", {
-    startTime: "18:00",
-    opponent: "Rival por definir",
-    location: "Campo Virgen del Espino",
-    fieldType: "Hierba Artificial",
-    fieldDimensions: "100/65",
-  }),
-  makeDemoSession("2026-08-03", "rest"),
-];
+const DEMO_SESSIONS: PreseasonSession[] = [];
 
 // ─────────────────────────────────────────────
 // Modal form state type
@@ -364,14 +261,14 @@ function AddSessionModal({
       />
 
       {/* Panel */}
-      <div className="relative z-10 bg-white border border-slate-200 shadow-2xl rounded-2xl w-full max-w-lg animate-fade-in text-slate-850 overflow-hidden">
+      <div className="relative z-10 bg-slate-900 border border-white/15 rounded-xl w-full max-w-lg animate-fade-in text-slate-100 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">
+            <h2 className="text-base font-bold text-white">
               {modal.editId ? "Editar sesión" : "Añadir sesión"}
             </h2>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">
+            <p className="text-xs text-slate-400 font-mono mt-0.5">
               {DAY_NAMES[(dateObj.getDay() + 6) % 7]},{" "}
               {dateObj.getDate()} de{" "}
               {MONTH_NAMES_FULL[dateObj.getMonth()]} {dateObj.getFullYear()}
@@ -380,7 +277,7 @@ function AddSessionModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-slate-50 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+            className="p-2 rounded-lg hover:bg-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -390,7 +287,7 @@ function AddSessionModal({
         <div className="px-6 py-5 space-y-4">
           {/* Type selector */}
           <div>
-            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 block">
+            <label className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider mb-2 block">
               Tipo de sesión
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -401,15 +298,15 @@ function AddSessionModal({
                     type="button"
                     onClick={() => onChange({ type: t })}
                     className={cn(
-                      "flex items-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer",
+                      "flex items-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer",
                       modal.type === t
                         ? cn({
-                            "border-amber-500 bg-amber-50 text-amber-700": t === "training",
-                            "border-emerald-500 bg-emerald-50 text-emerald-700": t === "friendly",
-                            "border-blue-500 bg-blue-50 text-blue-700": t === "league",
-                            "border-slate-400 bg-slate-100 text-slate-800": t === "rest",
+                            "border-amber-500/50 bg-amber-500/15 text-amber-300": t === "training",
+                            "border-emerald-500/50 bg-emerald-500/15 text-emerald-300": t === "friendly",
+                            "border-sky-500/50 bg-sky-500/15 text-sky-300": t === "league",
+                            "border-white/30 bg-white/10 text-white": t === "rest",
                           })
-                        : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                        : "border-white/10 bg-slate-950 text-slate-400 hover:bg-white/5 hover:text-white"
                     )}
                   >
                     <span
@@ -417,12 +314,12 @@ function AddSessionModal({
                         "h-2 w-2 rounded-full flex-shrink-0",
                         modal.type === t
                           ? cn({
-                              "bg-amber-500": t === "training",
-                              "bg-emerald-500": t === "friendly",
-                              "bg-blue-500": t === "league",
+                              "bg-amber-400": t === "training",
+                              "bg-emerald-400": t === "friendly",
+                              "bg-sky-400": t === "league",
                               "bg-slate-400": t === "rest",
                             })
-                          : "bg-slate-300"
+                          : "bg-slate-600"
                       )}
                     />
                     {TYPE_LABELS[t]}
@@ -437,8 +334,8 @@ function AddSessionModal({
               {/* Time & Location */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block flex items-center gap-1">
-                    <Clock className="h-3 w-3 text-slate-400" /> Hora
+                  <label className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                    <Clock className="h-3 w-3 text-slate-500" /> Hora
                   </label>
                   <input
                     type="time"

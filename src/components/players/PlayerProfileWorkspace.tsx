@@ -376,7 +376,7 @@ export function PlayerProfileWorkspace({
                 </Link>
                 <Link href={`/training?playerId=${player.id}`} className="flex items-center justify-between p-2.5 rounded-md hover:bg-muted transition-colors text-foreground">
                   <span className="flex items-center gap-2">
-                    <Dumbbell className="size-4 text-indigo-400" />
+                    <Dumbbell className="size-4 text-primary" />
                     <span>Participación en Entrenamientos</span>
                   </span>
                   <ChevronRight className="size-3.5 text-muted-foreground" />
@@ -387,105 +387,64 @@ export function PlayerProfileWorkspace({
         </div>
       )}
 
-      {/* TAB GPS: ACUMULADO Y COMPARATIVA DE PLANTILLA */}
+      {/* TAB GPS: ACUMULADO REAL Y COMPARATIVA DE PLANTILLA */}
       {activeTab === "gps" && (
-        <div className="space-y-6">
-          <div className="bg-card rounded-lg border border-border p-6 space-y-6">
-            <div className="flex items-center justify-between border-b border-border pb-4">
+        <div className="space-y-4">
+          <div className="bg-card rounded-lg border border-border p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div>
                 <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                  <Activity className="size-4 text-emerald-400" />
-                  <span>Estadísticas GPS Acumuladas de la Temporada</span>
+                  <Activity className="size-4 text-primary" />
+                  <span>Telemetría GPS y Carga Competitiva</span>
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Promedios, récords individuales y ranking de percentiles en comparación con la plantilla
+                  Solo se muestran métricas registradas realmente desde sesiones WIMU/GPS vinculadas a este jugador.
                 </p>
               </div>
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                12 Partidos Analizados
-              </span>
+              <Link
+                href={`/performance/monitoring/player/${player.id}`}
+                className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 hover:bg-primary/20 px-3 py-1.5 text-[11px] font-mono font-bold uppercase text-primary transition-colors"
+              >
+                Abrir monitorización GPS →
+              </Link>
             </div>
 
-            {/* Promedios y Máximos */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-1">
-                <span className="text-[11px] text-muted-foreground font-semibold uppercase block">Distancia Media</span>
-                <span className="text-xl font-bold text-foreground font-mono">9.82 <span className="text-xs font-sans text-muted-foreground">km/partido</span></span>
-                <span className="text-[10px] text-emerald-400 block font-medium">Máx: 11.40 km</span>
-              </div>
-
-              <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-1">
-                <span className="text-[11px] text-muted-foreground font-semibold uppercase block">Velocidad Máxima</span>
-                <span className="text-xl font-bold text-amber-400 font-mono">32.40 <span className="text-xs font-sans text-muted-foreground">km/h</span></span>
-                <span className="text-[10px] text-amber-400 block font-medium">Pico récord temporada</span>
-              </div>
-
-              <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-1">
-                <span className="text-[11px] text-muted-foreground font-semibold uppercase block">Volumen HSR Medio</span>
-                <span className="text-xl font-bold text-sky-400 font-mono">685 <span className="text-xs font-sans text-muted-foreground">m/partido</span></span>
-                <span className="text-[10px] text-sky-400 block font-medium">Máx: 890 m</span>
-              </div>
-
-              <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-1">
-                <span className="text-[11px] text-muted-foreground font-semibold uppercase block">PlayerLoad / min</span>
-                <span className="text-xl font-bold text-purple-400 font-mono">1.28 <span className="text-xs font-sans text-muted-foreground">PL/m</span></span>
-                <span className="text-[10px] text-purple-400 block font-medium">Carga inercial estable</span>
-              </div>
-            </div>
-
-            {/* Ranking de Percentiles vs Plantilla */}
-            <div className="bg-muted/30 p-5 rounded-lg border border-border space-y-4">
-              <h3 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-2">
-                <TrendingUp className="size-4 text-emerald-400" />
-                <span>Percentiles de Rendimiento vs Resto del Equipo (1 - 100)</span>
-              </h3>
-
-              <div className="space-y-4 font-mono text-xs">
-                {/* Metric 1: Distancia */}
-                <div className="space-y-1">
-                  <div className="flex justify-between font-sans">
-                    <span className="font-medium text-foreground">Kilometraje Total (Distancia km)</span>
-                    <span className="font-bold text-emerald-400 font-mono">P95 (Top 5% del equipo)</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden border border-border/50">
-                    <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: "95%" }} />
-                  </div>
+            {player.acwr_ratio ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-1">
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase block">Ratio ACWR</span>
+                  <span className="text-xl font-mono font-bold text-foreground tabular-nums">
+                    {Number(player.acwr_ratio).toFixed(2)}
+                  </span>
                 </div>
-
-                {/* Metric 2: Velocidad */}
-                <div className="space-y-1">
-                  <div className="flex justify-between font-sans">
-                    <span className="font-medium text-foreground">Velocidad Máxima (Pico km/h)</span>
-                    <span className="font-bold text-amber-400 font-mono">P98 (Top 2% del equipo)</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden border border-border/50">
-                    <div className="bg-amber-400 h-full rounded-full transition-all" style={{ width: "98%" }} />
-                  </div>
+                <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-1">
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase block">Estado físico</span>
+                  <span className="text-sm font-semibold text-foreground capitalize">
+                    {player.physical_status === "red"
+                      ? "Vigilar"
+                      : player.physical_status === "yellow"
+                        ? "Control"
+                        : "Óptimo"}
+                  </span>
                 </div>
-
-                {/* Metric 3: HSR */}
-                <div className="space-y-1">
-                  <div className="flex justify-between font-sans">
-                    <span className="font-medium text-foreground">Volumen de Alta Intensidad HSR (&gt;19.8 km/h)</span>
-                    <span className="font-bold text-sky-400 font-mono">P90 (Top 10% del equipo)</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden border border-border/50">
-                    <div className="bg-sky-400 h-full rounded-full transition-all" style={{ width: "90%" }} />
-                  </div>
-                </div>
-
-                {/* Metric 4: Arrancadas */}
-                <div className="space-y-1">
-                  <div className="flex justify-between font-sans">
-                    <span className="font-medium text-foreground">Arrancadas Explosivas (+3 m/s²)</span>
-                    <span className="font-bold text-purple-400 font-mono">P92 (Top 8% del equipo)</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden border border-border/50">
-                    <div className="bg-purple-400 h-full rounded-full transition-all" style={{ width: "92%" }} />
-                  </div>
+                <div className="p-4 rounded-lg bg-muted/40 border border-border space-y-1">
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase block">Sesiones GPS</span>
+                  <span className="text-xs text-muted-foreground">
+                    Consulta el detalle por partido y percentiles en Monitorización GPS.
+                  </span>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-border p-8 text-center space-y-2">
+                <Activity className="size-6 text-muted-foreground mx-auto" />
+                <p className="text-xs font-medium text-foreground">
+                  Sin registros GPS cargados para este jugador
+                </p>
+                <p className="text-[11px] text-muted-foreground max-w-md mx-auto">
+                  Cuando importes sesiones GPS reales desde Rendimiento Físico, aquí aparecerán sus promedios y percentiles respecto al resto de la plantilla.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

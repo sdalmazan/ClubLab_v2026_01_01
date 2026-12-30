@@ -167,6 +167,27 @@ export function TrainingCalendarView({ sessions = [] }: TrainingCalendarViewProp
 
     setCloningId(session.id);
     try {
+      let clonedExercises: any[] = [];
+      try {
+        const detailRes = await fetch(`/api/training/sessions/${session.id}`);
+        if (detailRes.ok) {
+          const detail = await detailRes.json();
+          const sourceExercises = detail?.session_exercises || detail?.exercises || [];
+          if (Array.isArray(sourceExercises)) {
+            clonedExercises = sourceExercises.map((ex: any, idx: number) => ({
+              exercise_id: ex.exercise_id,
+              block: ex.block || "main",
+              order_index: ex.order_index ?? idx,
+              duration_min: ex.duration_min ?? null,
+              notes: ex.notes ?? null,
+              whiteboard_data: ex.whiteboard_data ?? null,
+            }));
+          }
+        }
+      } catch {
+        // Proceed cloning session metadata even if exercise lookup fails
+      }
+
       const res = await fetch("/api/training/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -178,6 +199,7 @@ export function TrainingCalendarView({ sessions = [] }: TrainingCalendarViewProp
           notes: session.notes,
           microcycle_day: session.microcycle_day,
           planned_load: session.planned_load,
+          exercises: clonedExercises,
         }),
       });
 

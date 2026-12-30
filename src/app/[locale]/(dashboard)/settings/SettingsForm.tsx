@@ -1812,56 +1812,29 @@ export function SettingsForm({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Windows card */}
-              <div className="bg-card p-5 rounded-lg border border-border flex flex-col justify-between space-y-4 hover:border-border/50 transition-all">
-                <div className="space-y-2">
+              <div className="bg-card p-5 rounded-lg border border-border flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Sistema Operativo</span>
-                    <span className="bg-blue-500/20 text-blue-400 border border-blue-500/30 text-[8px] font-black uppercase px-2 py-0.5 rounded-full">Windows 10/11</span>
+                    <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">Web App Integrada</span>
+                    <span className="bg-primary/10 text-primary border border-primary/25 text-[9px] font-mono uppercase px-2 py-0.5 rounded">Disponible</span>
                   </div>
-                  <h4 className="text-xs font-extrabold text-white">ClubLab Video Editor para Windows</h4>
+                  <h4 className="text-xs font-semibold text-white">Editor de vídeo local en navegador</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Instalador nativo para Windows de 64 bits. Incluye motor de renderizado acelerado por hardware y códecs integrados de decodificación H.264/HEVC.
+                    El análisis de vídeo, recorte de partes y exportación de clips MP4 funciona directamente desde la pestaña Partidos sin instalar software adicional.
                   </p>
-                </div>
-                <div className="pt-2">
-                  <a
-                    href="#download-win"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      alert("Iniciando la descarga del paquete ClubLab_Video_Analysis_x64.msi (124 MB)...");
-                    }}
-                    className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer text-center"
-                  >
-                    Descargar para Windows (.msi)
-                  </a>
-                  <span className="text-[9px] text-slate-500 text-center block mt-1.5 font-medium">Requisitos: DirectX 12 • 4GB RAM</span>
                 </div>
               </div>
 
-              {/* iOS card */}
-              <div className="glass p-5 rounded-2xl border border-white/5 flex flex-col justify-between space-y-4 hover:border-white/10 transition-all bg-white/2">
-                <div className="space-y-2">
+              <div className="bg-card p-5 rounded-lg border border-border flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Dispositivo Móvil</span>
-                    <span className="bg-rose-500/20 text-rose-455 border border-rose-500/30 text-[8px] font-black uppercase px-2 py-0.5 rounded-full">iOS / iPadOS</span>
+                    <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">Apps nativas</span>
+                    <span className="bg-white/5 text-slate-400 border border-white/10 text-[9px] font-mono uppercase px-2 py-0.5 rounded">En planificación</span>
                   </div>
-                  <h4 className="text-xs font-extrabold text-white">ClubLab Video Companion para iOS</h4>
+                  <h4 className="text-xs font-semibold text-white">Clientes de escritorio y tablet</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Aplicación de videoanálisis táctico optimizada para iPads. Diseñada para trabajar a pie de campo grabando cortes y anotando jugadas directamente sobre la pantalla táctil.
+                    Los instaladores nativos para Windows (.msi) e iPad (.ipa) se publicarán en esta sección cuando estén disponibles.
                   </p>
-                </div>
-                <div className="pt-2">
-                  <a
-                    href="#download-ios"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      alert("Iniciando la descarga del paquete ClubLab_Video_Companion.ipa (48 MB) para su instalación corporativa via MDM o TestFlight...");
-                    }}
-                    className="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs uppercase px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer text-center"
-                  >
-                    Descargar para iOS (.ipa)
-                  </a>
-                  <span className="text-[9px] text-slate-500 text-center block mt-1.5 font-medium">Requisitos: iOS 15.0+ • Optimizado para iPad</span>
                 </div>
               </div>
             </div>

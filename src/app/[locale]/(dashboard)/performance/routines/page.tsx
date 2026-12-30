@@ -131,7 +131,19 @@ export default function RoutinesPerformancePage() {
   useEffect(() => {
     async function loadData() {
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const [{ data: { user } }, settingsRes] = await Promise.all([
+          supabase.auth.getUser(),
+          fetch("/api/organization/settings"),
+        ]);
+
+        if (settingsRes.ok) {
+          const sJson = await settingsRes.json();
+          const savedRoutines = sJson?.settings?.performance_routines;
+          if (Array.isArray(savedRoutines) && savedRoutines.length > 0) {
+            setRoutines(savedRoutines);
+          }
+        }
+
         if (user) {
           const { data: roleData } = await supabase
             .from("user_organization_roles")
@@ -213,7 +225,7 @@ export default function RoutinesPerformancePage() {
     setTimeout(() => setAssignedSuccess(null), 4000);
   };
 
-  const handleCreateRoutine = (e: React.FormEvent) => {
+  const handleCreateRoutine = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
 
@@ -230,9 +242,24 @@ export default function RoutinesPerformancePage() {
       scope: newScope,
     };
 
-    setRoutines([newRoutine, ...routines]);
+    const nextRoutines = [newRoutine, ...routines];
+    setRoutines(nextRoutines);
     setIsCreateModalOpen(false);
     setNewTitle("");
+
+    try {
+      await fetch("/api/organization/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          settingsToUpdate: {
+            performance_routines: nextRoutines,
+          },
+        }),
+      });
+    } catch (err) {
+      console.error("Error persisting routine:", err);
+    }
   };
 
   return (

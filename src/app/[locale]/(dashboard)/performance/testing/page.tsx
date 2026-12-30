@@ -42,15 +42,63 @@ export default function TestingPerformancePage() {
   const [expandedTest, setExpandedTest] = useState<{ test: ActiveTest; results: PlayerTestResult[] } | null>(null);
   const [searchPlayer, setSearchPlayer] = useState("");
   const [fatResults, setFatResults] = useState<PlayerTestResult[]>([]);
+  const [resultsByTestId, setResultsByTestId] = useState<Record<string, PlayerTestResult[]>>({});
 
   useEffect(() => {
     async function loadActiveTests() {
       try {
         setLoading(true);
-        const [res, fatRes] = await Promise.all([
+        const { createClient } = await import("@/lib/supabase/client");
+        const supabase = createClient();
+
+        const [res, fatRes, rawResultsRes] = await Promise.all([
           fetch("/api/performance/tests?activeOnly=true"),
-          fetch("/api/performance/body-fat?limit=500")
+          fetch("/api/performance/body-fat?limit=500"),
+          supabase
+            .from("physical_test_results")
+            .select("id, player_id, test_id, date, value, players(first_name, last_name, sporting_name)")
+            .order("date", { ascending: false })
+            .limit(1000),
         ]);
+
+        if (rawResultsRes?.data) {
+          const grouped = new Map<string, Map<string, PlayerTestResult>>();
+          for (const row of rawResultsRes.data as any[]) {
+            if (!row.test_id || !row.player_id) continue;
+            if (!grouped.has(row.test_id)) grouped.set(row.test_id, new Map());
+            const pMap = grouped.get(row.test_id)!;
+            const pObj = Array.isArray(row.players) ? row.players[0] : row.players;
+            const pName =
+              pObj?.sporting_name ||
+              `${pObj?.first_name || ""} ${pObj?.last_name || ""}`.trim() ||
+              "Jugador";
+            if (!pMap.has(row.player_id)) {
+              pMap.set(row.player_id, {
+                id: row.id,
+                playerId: row.player_id,
+                playerName: pName,
+                position: "JUG",
+                value: Number(row.value ?? 0),
+                date: row.date,
+                historical: [],
+              });
+            }
+            pMap.get(row.player_id)!.historical.push({
+              date: row.date,
+              value: Number(row.value ?? 0),
+            });
+          }
+          const byTest: Record<string, PlayerTestResult[]> = {};
+          grouped.forEach((pMap, tid) => {
+            byTest[tid] = Array.from(pMap.values()).map((r) => ({
+              ...r,
+              historical: [...r.historical].sort(
+                (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+              ),
+            }));
+          });
+          setResultsByTestId(byTest);
+        }
 
         if (fatRes.ok) {
           const fatData = await fatRes.json();
@@ -114,12 +162,15 @@ export default function TestingPerformancePage() {
     loadActiveTests();
   }, []);
 
-  // Results dataset per test type
+  // Results dataset per test type (skinfolds + real physical_test_results)
   const getResultsForTest = (test: ActiveTest): PlayerTestResult[] => {
     if (test.id === "t-skinfolds" || test.name?.toLowerCase().includes("pliegues") || test.name?.toLowerCase().includes("antropometría")) {
       return fatResults;
     }
-    return [];
+    const rows = resultsByTestId[test.id] || [];
+    return [...rows].sort((a, b) =>
+      test.higher_is_better ? b.value - a.value : a.value - b.value
+    );
   };
 
   const getValueStyle = (testId: string, value: number) => {

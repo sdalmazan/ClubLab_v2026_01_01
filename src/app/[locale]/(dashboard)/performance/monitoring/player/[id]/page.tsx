@@ -33,33 +33,39 @@ export default async function PlayerMonitoringPage({ params }: { params: Promise
   ]);
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-8">
+    <div className="max-w-6xl mx-auto space-y-6 pb-12 text-slate-100">
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-slate-100 pb-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">{player.first_name} {player.last_name}</h1>
-          <p className="text-slate-500">{player.membership?.teams?.name || 'No Team'}</p>
+          <h1 className="text-xl font-bold text-white tracking-tight">
+            {player.first_name} {player.last_name}
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            {player.membership?.teams?.name || "Sin equipo"}
+          </p>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-500 bg-slate-100 px-3 py-1 rounded-full font-medium">
-            {player.availability_status}
+        <div className="flex items-center gap-2.5">
+          <span className="text-[11px] font-mono uppercase text-slate-300 bg-slate-900 border border-white/10 px-2.5 py-1 rounded-md">
+            {player.availability_status || "Disponible"}
           </span>
-          <PlayerGPSCoverageBadge 
-            status={coverage?.coverage_status || 'UNKNOWN'} 
-            percent={coverage?.coverage_percent} 
+          <PlayerGPSCoverageBadge
+            status={coverage?.coverage_status || "UNKNOWN"}
+            percent={coverage?.coverage_percent}
           />
         </div>
       </header>
 
       {/* Latest Session */}
-      <section>
-        <h2 className="text-lg font-semibold text-slate-800 mb-4">Latest GPS Session</h2>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <section className="space-y-3">
+        <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-300">
+          Última Sesión GPS
+        </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2">
             <PlayerGPSCard session={lastSession} />
           </div>
           <div>
-            <GPSDataQualityPanel 
+            <GPSDataQualityPanel
               flags={lastSession?.data_quality_flags || []}
               sampleCount={lastSession?.sample_count ?? null}
               gapCount={lastSession?.gap_count ?? null}
@@ -72,18 +78,20 @@ export default async function PlayerMonitoringPage({ params }: { params: Promise
       </section>
 
       {/* Benchmarks */}
-      <section>
-        <h2 className="text-lg font-semibold text-slate-800 mb-4">Team Comparison (Match)</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <PlayerBenchmarkChart title="Distance (m)" benchmark={benchDist} />
-          <PlayerBenchmarkChart title="HSD (m)" benchmark={benchHsd} />
-          <PlayerBenchmarkChart title="Max Speed (km/h)" benchmark={benchMaxSpd} />
-          <PlayerBenchmarkChart title="HMLD" benchmark={benchHmld} />
+      <section className="space-y-3">
+        <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-300">
+          Comparativa vs Equipo (Partido)
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          <PlayerBenchmarkChart title="Distancia (m)" benchmark={benchDist} />
+          <PlayerBenchmarkChart title="HSR (m)" benchmark={benchHsd} />
+          <PlayerBenchmarkChart title="Velocidad Máx. (km/h)" benchmark={benchMaxSpd} />
+          <PlayerBenchmarkChart title="HMLD (m)" benchmark={benchHmld} />
         </div>
       </section>
 
       {/* History */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section>
           <PlayerMatchHistory sessions={matchHistory} totalMatches={10} />
         </section>

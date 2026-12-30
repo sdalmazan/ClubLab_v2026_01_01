@@ -48,7 +48,7 @@ export function TacticalProgressMatrix() {
 
         const { data: sessions } = await supabase
           .from("training_sessions")
-          .select("team_id, total_duration_min")
+          .select("team_id, duration_min")
           .in(
             "team_id",
             teams.map((t: any) => t.id)
@@ -58,7 +58,7 @@ export function TacticalProgressMatrix() {
         const built: TeamRow[] = teams.map((t: any) => {
           const teamSessions = (sessions || []).filter((s: any) => s.team_id === t.id);
           const totalMinutes = teamSessions.reduce(
-            (sum: number, s: any) => sum + (Number(s.total_duration_min) || 0),
+            (sum: number, s: any) => sum + (Number(s.duration_min) || 0),
             0
           );
           return {

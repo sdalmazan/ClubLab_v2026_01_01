@@ -90,8 +90,11 @@ export default async function AdminPortalPage() {
   let currentOnlineCount = 0;
   let tablesExist = true;
 
-  // Exclude test / superadmin accounts from telemetry metrics
-  const excludedEmails = ["diecilo7@gmail.com", "diego.ciria.lopez@gmail.com"];
+  // Exclude test / superadmin accounts from telemetry metrics via env var
+  const excludedEmails = (process.env.ADMIN_EXCLUDED_EMAILS || "")
+    .split(",")
+    .map((e) => e.toLowerCase().trim())
+    .filter(Boolean);
   const excludedUserIds = new Set(
     authUsers
       .filter((au: any) => au.email && excludedEmails.includes(au.email.toLowerCase().trim()))

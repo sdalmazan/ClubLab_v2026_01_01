@@ -303,12 +303,27 @@ export function PerformanceSettingsTab() {
 
   const handleSave = async () => {
     await persistGpsSetting(gpsEnabled, gpsProvider);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("cl_gps_provider", gpsProvider);
-      localStorage.setItem("cl_pitch_p1_lat", pitchP1Lat);
-      localStorage.setItem("cl_pitch_p1_lon", pitchP1Lon);
-      localStorage.setItem("cl_pitch_p2_lat", pitchP2Lat);
-      localStorage.setItem("cl_pitch_p2_lon", pitchP2Lon);
+
+    try {
+      await fetch("/api/organization/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          settingsToUpdate: {
+            gps_provider: gpsProvider,
+            performance_thresholds: thresholds,
+            performance_rules: rules,
+            pitch_corners: {
+              p1_lat: pitchP1Lat,
+              p1_lon: pitchP1Lon,
+              p2_lat: pitchP2Lat,
+              p2_lon: pitchP2Lon,
+            },
+          },
+        }),
+      });
+    } catch (err) {
+      console.error("Error persisting performance settings:", err);
     }
 
     try {
