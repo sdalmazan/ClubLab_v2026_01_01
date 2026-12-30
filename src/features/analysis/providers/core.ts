@@ -244,65 +244,28 @@ export class AnalysisDataProvider {
   static async getFederatedLineups(matchIds: string[]) {
     if (matchIds.length === 0) return [];
     const sortedIds = [...matchIds].sort();
-    const cacheKey = ["fed-lineups-v1", sortedIds.join(",")];
+    const cacheKey = ["fed-lineups-v2", sortedIds.join(",")];
 
     return withFederatedCache(cacheKey, [CACHE_TAGS.federatedStats], async () => {
-      const chunkSize = 100;
-      const promises = [];
-
-      for (let i = 0; i < sortedIds.length; i += chunkSize) {
-        const chunk = sortedIds.slice(i, i + chunkSize);
-        promises.push(
-          statsAdmin
-            .from("stat_lineups")
-            .select("*")
-            .in("match_id", chunk)
-        );
-      }
-
-      const responses = await Promise.all(promises);
-      const allLineups: any[] = [];
-      for (const res of responses) {
-        if (res.error) throw res.error;
-        if (res.data) allLineups.push(...res.data);
-      }
-
-      return allLineups;
+      const { fetchByMatchIds } = await import("@/lib/scouting/teamUtils");
+      return fetchByMatchIds(statsAdmin, "stat_lineups", "*", sortedIds);
     });
   }
 
   /**
    * Fetch match events (goals, cards, substitutions) from the federated Statistics_DB.
-   * Chunks requests to prevent PostgREST URL length limits. Runs queries concurrently.
+   * Paginates safely past PostgREST's 1,000-row cap via fetchByMatchIds.
    */
   static async getFederatedEvents(matchIds: string[]) {
     if (matchIds.length === 0) return [];
     const sortedIds = [...matchIds].sort();
-    const cacheKey = ["fed-events-v1", sortedIds.join(",")];
+    const cacheKey = ["fed-events-v2", sortedIds.join(",")];
 
     return withFederatedCache(cacheKey, [CACHE_TAGS.federatedStats], async () => {
-      const chunkSize = 100;
-      const promises = [];
-
-      for (let i = 0; i < sortedIds.length; i += chunkSize) {
-        const chunk = sortedIds.slice(i, i + chunkSize);
-        promises.push(
-          statsAdmin
-            .from("stat_events")
-            .select("*")
-            .in("match_id", chunk)
-            .order("minute", { ascending: true })
-        );
-      }
-
-      const responses = await Promise.all(promises);
-      const allEvents: any[] = [];
-      for (const res of responses) {
-        if (res.error) throw res.error;
-        if (res.data) allEvents.push(...res.data);
-      }
-
-      return allEvents;
+      const { fetchByMatchIds } = await import("@/lib/scouting/teamUtils");
+      return fetchByMatchIds(statsAdmin, "stat_events", "*", sortedIds, (q) =>
+        q.order("minute", { ascending: true })
+      );
     });
   }
 

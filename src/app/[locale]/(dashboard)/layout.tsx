@@ -16,6 +16,97 @@ import { CACHE_TAGS } from "@/features/analysis/cache/layer";
 import { isSuperAdminUser, ROLE_MODE_OPTIONS } from "@/lib/permissions/roleOverride";
 
 /**
+ * Module-scope cached layout context loader — avoids recreating unstable_cache on every render.
+ * Only called once a verified org role exists; includes organization_id in the cache key.
+ */
+const getLayoutContext = unstable_cache(
+  async (userId: string, organizationId: string) => {
+    const sb = createAdminClient();
+
+    const [{ data: orgRole }, { data: clubs }] = await Promise.all([
+      sb
+        .from("user_organization_roles")
+        .select(`
+          role,
+          team_id,
+          organization_id,
+          organizations (
+            name,
+            slug,
+            type,
+            settings,
+            subscriptions (
+              plans ( slug )
+            )
+          )
+        `)
+        .eq("user_id", userId)
+        .eq("organization_id", organizationId)
+        .limit(1)
+        .maybeSingle(),
+      sb
+        .from("clubs")
+        .select("id")
+        .eq("organization_id", organizationId),
+    ]);
+
+    if (!orgRole) {
+      return { orgRole: null, teams: [], seasons: [] };
+    }
+
+    const clubIds = clubs?.map((c: any) => c.id) || [];
+
+    let teamsQuery = sb
+      .from("teams")
+      .select("id, name, category, season_id")
+      .order("created_at", { ascending: true });
+
+    if (clubIds.length > 0) {
+      teamsQuery = teamsQuery.or(`organization_id.eq.${organizationId},club_id.in.(${clubIds.join(",")})`);
+    } else {
+      teamsQuery = teamsQuery.eq("organization_id", organizationId);
+    }
+
+    let seasonsQuery = sb
+      .from("seasons")
+      .select("id, name, is_active")
+      .order("name", { ascending: false });
+
+    if (clubIds.length > 0) {
+      seasonsQuery = seasonsQuery.or(`organization_id.eq.${organizationId},club_id.in.(${clubIds.join(",")})`);
+    } else {
+      seasonsQuery = seasonsQuery.eq("organization_id", organizationId);
+    }
+
+    const [{ data: teamsData }, { data: seasonsData }] = await Promise.all([
+      teamsQuery,
+      seasonsQuery,
+    ]);
+
+    const rawTeams = teamsData ?? [];
+    const seenTeamNames = new Set<string>();
+    const teams = rawTeams
+      .map((t: any) => ({
+        ...t,
+        name: t.name === "Senior A" ? "Primera Plantilla" : t.name,
+      }))
+      .filter((t: any) => {
+        const cleanName = (t.name || "").trim().toLowerCase();
+        if (seenTeamNames.has(cleanName)) return false;
+        seenTeamNames.add(cleanName);
+        return true;
+      });
+
+    const seasons = seasonsData ?? [];
+    return { orgRole, teams, seasons };
+  },
+  ["dashboard-layout-context-v2"],
+  {
+    revalidate: 60,
+  }
+);
+
+/**
  * Dashboard layout.
  * - Verifies Supabase auth session
  * - Loads user's organization and role
@@ -49,99 +140,6 @@ export default async function DashboardLayout({
   if (!initialOrgRole?.organization_id) {
     redirect("/onboarding");
   }
-
-  /**
-   * Cached context loader — only called once a verified org role exists.
-   * Includes organization_id in the cache key so role/org transitions never trap the user.
-   * Zero DB writes occur during rendering.
-   */
-  const getLayoutContext = unstable_cache(
-    async (userId: string, organizationId: string) => {
-      const sb = createAdminClient();
-
-      const [{ data: orgRole }, { data: clubs }] = await Promise.all([
-        sb
-          .from("user_organization_roles")
-          .select(`
-            role,
-            team_id,
-            organization_id,
-            organizations (
-              name,
-              slug,
-              type,
-              settings,
-              subscriptions (
-                plans ( slug )
-              )
-            )
-          `)
-          .eq("user_id", userId)
-          .eq("organization_id", organizationId)
-          .limit(1)
-          .maybeSingle(),
-        sb
-          .from("clubs")
-          .select("id")
-          .eq("organization_id", organizationId),
-      ]);
-
-      if (!orgRole) {
-        return { orgRole: null, teams: [], seasons: [] };
-      }
-
-      const clubIds = clubs?.map((c: any) => c.id) || [];
-
-      let teamsQuery = sb
-        .from("teams")
-        .select("id, name, category, season_id")
-        .order("created_at", { ascending: true });
-
-      if (clubIds.length > 0) {
-        teamsQuery = teamsQuery.or(`organization_id.eq.${organizationId},club_id.in.(${clubIds.join(",")})`);
-      } else {
-        teamsQuery = teamsQuery.eq("organization_id", organizationId);
-      }
-
-      let seasonsQuery = sb
-        .from("seasons")
-        .select("id, name, is_active")
-        .order("name", { ascending: false });
-
-      if (clubIds.length > 0) {
-        seasonsQuery = seasonsQuery.or(`organization_id.eq.${organizationId},club_id.in.(${clubIds.join(",")})`);
-      } else {
-        seasonsQuery = seasonsQuery.eq("organization_id", organizationId);
-      }
-
-      const [{ data: teamsData }, { data: seasonsData }] = await Promise.all([
-        teamsQuery,
-        seasonsQuery,
-      ]);
-
-      const rawTeams = teamsData ?? [];
-      const seenTeamNames = new Set<string>();
-      const teams = rawTeams
-        .map((t: any) => ({
-          ...t,
-          name: t.name === "Senior A" ? "Primera Plantilla" : t.name,
-        }))
-        .filter((t: any) => {
-          const cleanName = (t.name || "").trim().toLowerCase();
-          if (seenTeamNames.has(cleanName)) return false;
-          seenTeamNames.add(cleanName);
-          return true;
-        });
-
-      const seasons = seasonsData ?? [];
-      return { orgRole, teams, seasons };
-    },
-    ["dashboard-layout-context", user.id, initialOrgRole.organization_id],
-    {
-      tags: [CACHE_TAGS.userContext(user.id)],
-      revalidate: 60,
-    }
-  );
 
   const { orgRole, teams: teamList, seasons: seasonList } = await getLayoutContext(
     user.id,

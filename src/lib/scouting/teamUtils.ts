@@ -158,46 +158,52 @@ export async function fetchByMatchIds<T = any>(
 ): Promise<T[]> {
   if (!matchIds || matchIds.length === 0) return [];
 
-  const chunkSize = 20;
+  const chunkSize = 60;
   const pageSize = 1000;
+  const concurrency = 4;
   const chunks: string[][] = [];
   for (let i = 0; i < matchIds.length; i += chunkSize) {
     chunks.push(matchIds.slice(i, i + chunkSize));
   }
 
-  const chunkResults = await Promise.all(
-    chunks.map(async (chunk) => {
-      const collected: T[] = [];
-      let from = 0;
-      let hasMore = true;
+  const allResults: T[] = [];
+  for (let b = 0; b < chunks.length; b += concurrency) {
+    const batch = chunks.slice(b, b + concurrency);
+    const batchResults = await Promise.all(
+      batch.map(async (chunk) => {
+        const collected: T[] = [];
+        let from = 0;
+        let hasMore = true;
 
-      while (hasMore) {
-        let q = client
-          .from(table)
-          .select(selectCols)
-          .in("match_id", chunk)
-          .range(from, from + pageSize - 1);
+        while (hasMore) {
+          let q = client
+            .from(table)
+            .select(selectCols)
+            .in("match_id", chunk)
+            .range(from, from + pageSize - 1);
 
-        if (extraFilter) {
-          q = extraFilter(q);
-        }
+          if (extraFilter) {
+            q = extraFilter(q);
+          }
 
-        const { data, error } = await q;
-        if (error) {
-          throw new Error(`Error leyendo ${table}: ${error.message}`);
+          const { data, error } = await q;
+          if (error) {
+            throw new Error(`Error leyendo ${table}: ${error.message}`);
+          }
+          if (data && data.length > 0) {
+            collected.push(...data);
+          }
+          if (!data || data.length < pageSize) {
+            hasMore = false;
+          } else {
+            from += pageSize;
+          }
         }
-        if (data && data.length > 0) {
-          collected.push(...data);
-        }
-        if (!data || data.length < pageSize) {
-          hasMore = false;
-        } else {
-          from += pageSize;
-        }
-      }
-      return collected;
-    })
-  );
+        return collected;
+      })
+    );
+    for (const r of batchResults) allResults.push(...r);
+  }
 
-  return chunkResults.flat();
+  return allResults;
 }

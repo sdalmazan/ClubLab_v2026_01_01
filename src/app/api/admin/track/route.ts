@@ -9,32 +9,31 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { path, feature, type } = body;
 
-    // Get current user if logged in
+    // Get current user — skip anonymous writes to protect DB against spam
     const supabase = await createServerClient();
     const { data: { user } } = await supabase.auth.getUser();
 
-    let userId = null;
-    let userEmail = null;
+    if (!user) {
+      return NextResponse.json({ success: true, bypassed: "unauthenticated" });
+    }
+
+    const userId = user.id;
+    const userEmail = user.email;
     let organizationId = null;
 
-    if (user) {
-      userId = user.id;
-      userEmail = user.email;
+    // Fetch user's role to exclude super_admin tracking
+    const { data: orgRole } = await supabase
+      .from("user_organization_roles")
+      .select("organization_id, role")
+      .eq("user_id", user.id)
+      .limit(1)
+      .single();
 
-      // Fetch user's role to exclude super_admin tracking
-      const { data: orgRole } = await supabase
-        .from("user_organization_roles")
-        .select("organization_id, role")
-        .eq("user_id", user.id)
-        .limit(1)
-        .single();
-
-      if (orgRole) {
-        organizationId = orgRole.organization_id;
-        if (isSuperAdminUser(orgRole.role as any, userEmail)) {
-          // Bypassed for super_admin account as requested: only track real users
-          return NextResponse.json({ success: true, bypassed: "super_admin" });
-        }
+    if (orgRole) {
+      organizationId = orgRole.organization_id;
+      if (isSuperAdminUser(orgRole.role as any, userEmail)) {
+        // Bypassed for super_admin account as requested: only track real users
+        return NextResponse.json({ success: true, bypassed: "super_admin" });
       }
     }
 

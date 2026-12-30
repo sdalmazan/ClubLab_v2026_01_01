@@ -30,7 +30,6 @@ export async function GET(request: Request) {
     const rivalName = searchParams.get("rivalName")?.trim() || "";
     const season = searchParams.get("season")?.trim() || "";
     const competition = searchParams.get("competition")?.trim() || "";
-    const isOwnParam = searchParams.get("isOwn") === "1";
 
     if (!rivalName) {
       return NextResponse.json(
@@ -51,7 +50,7 @@ export async function GET(request: Request) {
       ? (orgRole as any).organizations[0]
       : (orgRole as any)?.organizations;
     const orgName = String(orgRel?.name || "").trim();
-    const isOwnTeam = isOwnParam || (Boolean(orgName) && isSameClubName(rivalName, orgName));
+    const isOwnTeam = Boolean(orgName) && isSameClubName(rivalName, orgName);
 
     const coreName = normalizeClubCoreName(rivalName) || rivalName;
     const pattern = toAccentTolerantPattern(coreName);
@@ -161,7 +160,11 @@ export async function GET(request: Request) {
       { isOwnTeam }
     );
 
-    return NextResponse.json(analysisResult);
+    return NextResponse.json(analysisResult, {
+      headers: {
+        "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+      },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

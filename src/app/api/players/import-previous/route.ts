@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { STAFF_ROLES } from "@/lib/auth/playerContext";
 
 const toTitleCase = (str: string) => {
   if (!str) return "";
@@ -47,6 +48,18 @@ export async function POST(request: Request) {
 
     if (!orgId) {
       return NextResponse.json({ error: "ID de Organización no disponible" }, { status: 400 });
+    }
+
+    const { data: callerRole } = await supabase
+      .from("user_organization_roles")
+      .select("role, organization_id")
+      .eq("user_id", user.id)
+      .eq("organization_id", orgId)
+      .limit(1)
+      .maybeSingle();
+
+    if (!callerRole || !STAFF_ROLES.has(callerRole.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
     let importCount = 0;

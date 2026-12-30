@@ -19,48 +19,43 @@ export async function GET(
 
     const { id } = await params;
 
-    // 1. Fetch match metadata
-    const { data: match, error: matchErr } = await statsAdmin
-      .from("stat_matches")
-      .select("*")
-      .eq("id", id)
-      .single();
+    // Fetch match, lineups, events and orgRole in parallel (4 -> 1 roundtrip)
+    const [
+      { data: match, error: matchErr },
+      { data: lineups, error: lineupsErr },
+      { data: events, error: eventsErr },
+      { data: orgRole },
+    ] = await Promise.all([
+      statsAdmin.from("stat_matches").select("*").eq("id", id).single(),
+      statsAdmin
+        .from("stat_lineups")
+        .select("*")
+        .eq("match_id", id)
+        .order("is_starter", { ascending: false })
+        .order("shirt_number", { ascending: true }),
+      statsAdmin
+        .from("stat_events")
+        .select("*")
+        .eq("match_id", id)
+        .order("minute", { ascending: true })
+        .order("extra_time", { ascending: true }),
+      supabase
+        .from("user_organization_roles")
+        .select("organization_id")
+        .eq("user_id", user.id)
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     if (matchErr) {
       return NextResponse.json({ error: matchErr.message }, { status: 404 });
     }
-
-    // 2. Fetch lineups
-    const { data: lineups, error: lineupsErr } = await statsAdmin
-      .from("stat_lineups")
-      .select("*")
-      .eq("match_id", id)
-      .order("is_starter", { ascending: false })
-      .order("shirt_number", { ascending: true });
-
     if (lineupsErr) {
       return NextResponse.json({ error: lineupsErr.message }, { status: 500 });
     }
-
-    // 3. Fetch events
-    const { data: events, error: eventsErr } = await statsAdmin
-      .from("stat_events")
-      .select("*")
-      .eq("match_id", id)
-      .order("minute", { ascending: true })
-      .order("extra_time", { ascending: true });
-
     if (eventsErr) {
       return NextResponse.json({ error: eventsErr.message }, { status: 500 });
     }
-
-    // 4. Fetch private organization overrides from org_scouting_match_overrides
-    const { data: orgRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
 
     let orgOverrides: any = {
       overrides: {},

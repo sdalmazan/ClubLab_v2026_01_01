@@ -101,28 +101,45 @@ function safeNum(val: any, fallback = 0, minVal?: number, maxVal?: number): numb
     let metricsCount = 0;
 
     if (metrics.length > 0) {
-      const metricsToInsert = metrics
-        .filter((m) => !!m.player_id)
-        .map((m) => ({
-          session_id:       sessionId,
-          player_id:        m.player_id,
-          distance_km:      safeNum(m.distance_km, 0, 0, 999),
-          hsr_m:            safeNum(m.hsr_m, 0, 0, 99999),
-          sprints_count:    Math.round(safeNum(m.sprints_count, 0, 0, 999)),
-          max_speed_kmh:    safeNum(m.max_speed_kmh, 0, 0, 99),
-          player_load:      safeNum(m.player_load, 0, 0, 9999),
-          player_load_min:  safeNum(m.player_load_min, 0, 0, 999),
-          accelerations:    Math.round(safeNum(m.accelerations, 0, 0, 9999)),
-          decelerations:    Math.round(safeNum(m.decelerations, 0, 0, 9999)),
-          heatmap_data:     m.heatmap_data ?? [],
-        }));
+      const incomingIds = Array.from(
+        new Set(metrics.map((m) => String(m.player_id || "").trim()).filter(Boolean))
+      );
 
-      const { error: mErr } = await supabase
-        .from("wimu_player_session_metrics")
-        .insert(metricsToInsert);
+      if (incomingIds.length > 0) {
+        // Strictly validate that every player_id belongs to the authenticated organization
+        const { data: ownedPlayers } = await supabase
+          .from("players")
+          .select("id")
+          .eq("organization_id", organizationId)
+          .in("id", incomingIds);
 
-      if (mErr) throw mErr;
-      metricsCount = metricsToInsert.length;
+        const ownedIdSet = new Set((ownedPlayers || []).map((p: any) => p.id));
+
+        const metricsToInsert = metrics
+          .filter((m) => m.player_id && ownedIdSet.has(String(m.player_id)))
+          .map((m) => ({
+            session_id:       sessionId,
+            player_id:        m.player_id,
+            distance_km:      safeNum(m.distance_km, 0, 0, 999),
+            hsr_m:            safeNum(m.hsr_m, 0, 0, 99999),
+            sprints_count:    Math.round(safeNum(m.sprints_count, 0, 0, 999)),
+            max_speed_kmh:    safeNum(m.max_speed_kmh, 0, 0, 99),
+            player_load:      safeNum(m.player_load, 0, 0, 9999),
+            player_load_min:  safeNum(m.player_load_min, 0, 0, 999),
+            accelerations:    Math.round(safeNum(m.accelerations, 0, 0, 9999)),
+            decelerations:    Math.round(safeNum(m.decelerations, 0, 0, 9999)),
+            heatmap_data:     m.heatmap_data ?? [],
+          }));
+
+        if (metricsToInsert.length > 0) {
+          const { error: mErr } = await supabase
+            .from("wimu_player_session_metrics")
+            .insert(metricsToInsert);
+
+          if (mErr) throw mErr;
+          metricsCount = metricsToInsert.length;
+        }
+      }
     }
 
     return NextResponse.json({

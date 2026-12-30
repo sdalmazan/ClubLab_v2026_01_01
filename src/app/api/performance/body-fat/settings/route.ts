@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { STAFF_ROLES } from "@/lib/auth/playerContext";
 
 export async function GET(request: Request) {
   try {
@@ -12,13 +13,17 @@ export async function GET(request: Request) {
 
     const { data: userRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id, team_id")
+      .select("organization_id, team_id, role")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
 
     if (!userRole) {
       return NextResponse.json({ error: "Sin organización asignada" }, { status: 403 });
+    }
+
+    if (!STAFF_ROLES.has(userRole.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
     const { data: settings } = await supabase
@@ -52,13 +57,17 @@ export async function PATCH(request: Request) {
 
     const { data: userRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id, team_id")
+      .select("organization_id, team_id, role")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
 
     if (!userRole) {
       return NextResponse.json({ error: "Sin organización asignada" }, { status: 403 });
+    }
+
+    if (!STAFF_ROLES.has(userRole.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
     const body = await request.json();

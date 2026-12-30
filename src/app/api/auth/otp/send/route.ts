@@ -4,9 +4,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOtpEmail } from "@/lib/email/mailer";
 import { normalizePhoneNumber } from "@/lib/whatsapp/service";
 
+const ALLOWED_OTP_PURPOSES = new Set([
+  "onboarding",
+  "password_reset",
+  "phone_verify",
+  "email_change",
+  "register",
+]);
+
 export async function POST(request: Request) {
   try {
     const { identifier, channel = "email", purpose = "onboarding", recipientName = "Usuario" } = await request.json();
+
+    if (!ALLOWED_OTP_PURPOSES.has(purpose)) {
+      return NextResponse.json({ error: "Propósito OTP no válido." }, { status: 400 });
+    }
 
     if (!identifier || typeof identifier !== "string") {
       return NextResponse.json({ error: "Identificador obligatorio (email o teléfono)." }, { status: 400 });

@@ -42,11 +42,17 @@ export async function GET() {
     const orgSessionIds = (orgSessions || []).map((s: any) => s.id);
 
     if (orgSessionIds.length > 0) {
-      const { data: squadData } = await supabaseAdmin
-        .from("wimu_player_session_metrics")
-        .select("player_id, distance_km, hsr_m, sprints_count, max_speed_kmh, player_load_min, players(id, player_team_memberships(positions, status))")
-        .in("session_id", orgSessionIds);
-      allSquadMetrics = squadData || [];
+      const pageSize = 1000;
+      for (let from = 0; ; from += pageSize) {
+        const { data: squadPage, error: sqErr } = await supabaseAdmin
+          .from("wimu_player_session_metrics")
+          .select("player_id, distance_km, hsr_m, sprints_count, max_speed_kmh, player_load_min, players(id, player_team_memberships(positions, status))")
+          .in("session_id", orgSessionIds)
+          .range(from, from + pageSize - 1);
+        if (sqErr || !squadPage || squadPage.length === 0) break;
+        allSquadMetrics.push(...squadPage);
+        if (squadPage.length < pageSize) break;
+      }
     }
 
     // Compute player personal averages & records

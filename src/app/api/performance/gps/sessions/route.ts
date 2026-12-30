@@ -73,17 +73,32 @@ export async function GET(req: Request) {
       let linkedTitle = session.notes || null;
 
       if (session.session_date) {
-        const { data: tMatch } = await supabase
-          .from("training_sessions")
-          .select("title, session_type, is_friendly")
-          .eq("session_date", session.session_date)
-          .maybeSingle();
-
-        const { data: mMatch } = await supabase
-          .from("matches")
-          .select("opponent, is_friendly, match_type")
-          .eq("date", session.session_date)
-          .maybeSingle();
+        const [{ data: tMatch }, { data: mMatch }, { data: periods }, { data: rawMetrics }] =
+          await Promise.all([
+            supabase
+              .from("training_sessions")
+              .select("title, session_type")
+              .eq("organization_id", effectiveOrgId)
+              .eq("date", session.session_date)
+              .limit(1)
+              .maybeSingle(),
+            supabase
+              .from("matches")
+              .select("opponent, competition_type")
+              .eq("organization_id", effectiveOrgId)
+              .eq("date", session.session_date)
+              .limit(1)
+              .maybeSingle(),
+            supabase
+              .from("session_trimmed_periods")
+              .select("*")
+              .eq("session_id", sessionId)
+              .order("start_min", { ascending: true }),
+            supabase
+              .from("wimu_player_session_metrics")
+              .select("*, players(id, first_name, last_name, sporting_name, jersey_number)")
+              .eq("session_id", sessionId),
+          ]);
 
         if (tMatch?.title) linkedTitle = tMatch.title;
         else if (mMatch?.opponent) linkedTitle = `vs ${mMatch.opponent}`;
@@ -91,14 +106,47 @@ export async function GET(req: Request) {
         const normText = ((session.notes || "") + " " + (linkedTitle || "")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
         isFriendly = Boolean(
-          tMatch?.is_friendly ||
-          mMatch?.is_friendly ||
-          mMatch?.match_type === "FRIENDLY" ||
+          String(mMatch?.competition_type || "").toLowerCase() === "friendly" ||
           normText.includes("amistoso") ||
           normText.includes("siguenza") ||
           normText.includes("pretemporada") ||
           normText.includes("ensayo")
         );
+
+        const sessionWithFriendly = {
+          ...session,
+          linked_title: linkedTitle,
+          is_friendly: isFriendly,
+        };
+
+        let metrics: any[] = rawMetrics || [];
+
+        if (metrics.length > 0) {
+          const { data: playersList } = await supabase
+            .from("players")
+            .select("id, first_name, last_name, sporting_name, jersey_number, player_team_memberships(jersey_number)")
+            .eq("organization_id", effectiveOrgId);
+
+          const pMap = new Map((playersList || []).map((p: any) => {
+            const resolvedJersey = p.jersey_number ?? p.player_team_memberships?.[0]?.jersey_number ?? null;
+            return [p.id, { ...p, jersey_number: resolvedJersey }];
+          }));
+
+          metrics = metrics.map((m: any) => {
+            const matchedPlayer = m.players || pMap.get(m.player_id) || null;
+            return {
+              ...m,
+              players: matchedPlayer,
+            };
+          });
+        }
+
+        return NextResponse.json({
+          success: true,
+          session: sessionWithFriendly,
+          periods: periods || [],
+          metrics,
+        });
       }
 
       const sessionWithFriendly = {
@@ -107,16 +155,17 @@ export async function GET(req: Request) {
         is_friendly: isFriendly,
       };
 
-      const { data: periods } = await supabase
-        .from("session_trimmed_periods")
-        .select("*")
-        .eq("session_id", sessionId)
-        .order("start_min", { ascending: true });
-
-      const { data: rawMetrics } = await supabase
-        .from("wimu_player_session_metrics")
-        .select("*, players(id, first_name, last_name, sporting_name, jersey_number)")
-        .eq("session_id", sessionId);
+      const [{ data: periods }, { data: rawMetrics }] = await Promise.all([
+        supabase
+          .from("session_trimmed_periods")
+          .select("*")
+          .eq("session_id", sessionId)
+          .order("start_min", { ascending: true }),
+        supabase
+          .from("wimu_player_session_metrics")
+          .select("*, players(id, first_name, last_name, sporting_name, jersey_number)")
+          .eq("session_id", sessionId),
+      ]);
 
       let metrics: any[] = rawMetrics || [];
 
@@ -160,19 +209,20 @@ export async function GET(req: Request) {
     // Cross-reference with training_sessions & matches strictly within orgId
     const dates = sessions.map((s: any) => s.session_date).filter(Boolean);
     if (dates.length > 0) {
-      const { data: tSessions } = await supabase
-        .from("training_sessions")
-        .select("session_date, title, session_type, is_friendly")
-        .eq("organization_id", orgId)
-        .in("session_date", dates);
+      const [{ data: tSessions }, { data: mMatches }] = await Promise.all([
+        supabase
+          .from("training_sessions")
+          .select("date, title, session_type")
+          .eq("organization_id", orgId)
+          .in("date", dates),
+        supabase
+          .from("matches")
+          .select("date, opponent, competition_type")
+          .eq("organization_id", orgId)
+          .in("date", dates),
+      ]);
 
-      const { data: mMatches } = await supabase
-        .from("matches")
-        .select("date, opponent, is_friendly, match_type")
-        .eq("organization_id", orgId)
-        .in("date", dates);
-
-      const tMap = new Map((tSessions || []).map((t: any) => [t.session_date, t]));
+      const tMap = new Map((tSessions || []).map((t: any) => [t.date, t]));
       const mMap = new Map((mMatches || []).map((m: any) => [m.date, m]));
 
       sessions = sessions.map((s: any) => {
@@ -181,9 +231,7 @@ export async function GET(req: Request) {
 
         const linkedTitle = tMatch?.title || (mMatch?.opponent ? `vs ${mMatch.opponent}` : null);
         const isFriendly = Boolean(
-          tMatch?.is_friendly ||
-          mMatch?.is_friendly ||
-          mMatch?.match_type === "FRIENDLY" ||
+          String(mMatch?.competition_type || "").toLowerCase() === "friendly" ||
           (tMatch?.title && (tMatch.title.toLowerCase().includes("amistoso") || tMatch.title.toLowerCase().includes("sigüenza") || tMatch.title.toLowerCase().includes("siguenza"))) ||
           (s.notes && (s.notes.toLowerCase().includes("amistoso") || s.notes.toLowerCase().includes("sigüenza") || s.notes.toLowerCase().includes("siguenza")))
         );
@@ -196,21 +244,28 @@ export async function GET(req: Request) {
       });
     }
 
-    // ── Season averages (org-scoped only) ──────────────────────
-    // Get all session IDs for this org first, then filter metrics
+    // ── Season averages (org-scoped, paginated past 1,000 rows) ──
     const sessionIds = (sessions || []).map((s: any) => s.id);
 
     let playerSeasonStats: Record<string, any> = {};
 
     if (sessionIds.length > 0) {
-      const { data: allMetrics } = await supabase
-        .from("wimu_player_session_metrics")
-        .select("session_id, player_id, distance_km, hsr_m, sprints_count, max_speed_kmh, player_load_min, accelerations, hmld_m, metabolic_power_wkg, acwr_ratio, explosive_distance_m")
-        .in("session_id", sessionIds);
+      const allMetrics: any[] = [];
+      const pageSize = 1000;
+      for (let from = 0; ; from += pageSize) {
+        const { data: page, error: mErr } = await supabase
+          .from("wimu_player_session_metrics")
+          .select("session_id, player_id, distance_km, hsr_m, sprints_count, max_speed_kmh, player_load_min, accelerations, hmld_m, metabolic_power_wkg, acwr_ratio, explosive_distance_m")
+          .in("session_id", sessionIds)
+          .range(from, from + pageSize - 1);
+        if (mErr || !page || page.length === 0) break;
+        allMetrics.push(...page);
+        if (page.length < pageSize) break;
+      }
 
       const sessionMetricsCount: Record<string, number> = {};
 
-      if (allMetrics && Array.isArray(allMetrics)) {
+      if (allMetrics.length > 0) {
         const acc: Record<string, {
           count: number; dist: number; hsr: number; sprints: number;
           maxSpeed: number; plMin: number; accel: number;
@@ -321,11 +376,16 @@ export async function POST(req: Request) {
       .eq("session_date", targetDate);
 
     if (existingSessions && existingSessions.length > 0) {
-      for (const es of existingSessions) {
-        await supabase.from("wimu_player_session_metrics").delete().eq("session_id", es.id);
-        await supabase.from("session_trimmed_periods").delete().eq("session_id", es.id);
-        await supabase.from("wimu_sessions").delete().eq("id", es.id).eq("organization_id", orgId);
-      }
+      const existingIds = existingSessions.map((es: any) => es.id);
+      await Promise.all([
+        supabase.from("wimu_player_session_metrics").delete().in("session_id", existingIds),
+        supabase.from("session_trimmed_periods").delete().in("session_id", existingIds),
+      ]);
+      await supabase
+        .from("wimu_sessions")
+        .delete()
+        .in("id", existingIds)
+        .eq("organization_id", orgId);
     }
 
     const effectiveInsertOrgId = orgId;

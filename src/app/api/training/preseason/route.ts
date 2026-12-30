@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { recalculateAndSaveSessionMetrics } from "@/services/sessions";
+import { STAFF_ROLES } from "@/lib/auth/playerContext";
 
 /**
  * GET /api/training/preseason
@@ -70,13 +71,13 @@ export async function POST(request: Request) {
   try {
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, role")
       .eq("user_id", user.id)
       .limit(1)
-      .single();
+      .maybeSingle();
 
-    if (!orgRole) {
-      return NextResponse.json({ error: "No organization assigned" }, { status: 403 });
+    if (!orgRole?.organization_id || !STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
     const body = await request.json();
@@ -86,6 +87,18 @@ export async function POST(request: Request) {
 
     if (!teamId) {
       return NextResponse.json({ error: "Missing teamId in body" }, { status: 400 });
+    }
+
+    const { data: teamCheck } = await supabase
+      .from("teams")
+      .select("id, organization_id, clubs(organization_id)")
+      .eq("id", teamId)
+      .maybeSingle();
+
+    const teamOrgId =
+      (teamCheck as any)?.organization_id || (teamCheck as any)?.clubs?.organization_id;
+    if (!teamCheck || teamOrgId !== orgRole.organization_id) {
+      return NextResponse.json({ error: "Equipo no pertenece a la organización" }, { status: 403 });
     }
 
     const currentIds = (sessions || []).map((s: any) => s.id);

@@ -59,8 +59,14 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
-    // Compare hash
-    if (record.otp_hash !== inputHash) {
+    // Compare hash (timing-safe)
+    const expectedBuf = Buffer.from(String(record.otp_hash || ""), "hex");
+    const inputBuf = Buffer.from(String(inputHash || ""), "hex");
+    const hashesMatch =
+      expectedBuf.length === inputBuf.length &&
+      expectedBuf.length > 0 &&
+      crypto.timingSafeEqual(expectedBuf, inputBuf);
+    if (!hashesMatch) {
       await adminSupabase
         .from("auth_otp_codes")
         .update({ attempts_count: (record.attempts_count || 0) + 1 })

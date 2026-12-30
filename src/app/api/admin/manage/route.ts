@@ -670,12 +670,34 @@ export async function POST(req: NextRequest) {
 // Daily Aggregator Helper logic
 async function runDailyAggregation() {
   const supabaseAdmin = createAdminClient();
-  // Get all raw page views
-  const { data: pageViews } = await supabaseAdmin
-    .from("platform_page_views")
-    .select("viewed_at, path, user_id");
+  // Get list of already aggregated dates so we only query new rows
+  const { data: aggregated } = await supabaseAdmin
+    .from("platform_daily_usage_stats")
+    .select("date")
+    .order("date", { ascending: false });
 
-  if (!pageViews || pageViews.length === 0) return;
+  const aggregatedDates = new Set(aggregated?.map((d) => d.date) || []);
+  const latestAggregated = aggregated?.[0]?.date;
+
+  // Paginate past PostgREST's 1,000-row cap
+  const pageViews: any[] = [];
+  const pageSize = 1000;
+  for (let from = 0; from < 20000; from += pageSize) {
+    let q = supabaseAdmin
+      .from("platform_page_views")
+      .select("viewed_at, path, user_id")
+      .order("viewed_at", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (latestAggregated) {
+      q = q.gt("viewed_at", `${latestAggregated}T23:59:59.999Z`);
+    }
+    const { data: page, error } = await q;
+    if (error || !page || page.length === 0) break;
+    pageViews.push(...page);
+    if (page.length < pageSize) break;
+  }
+
+  if (pageViews.length === 0) return;
 
   // Group page views by YYYY-MM-DD date string
   const viewsByDate: Record<string, any[]> = {};
@@ -685,12 +707,6 @@ async function runDailyAggregation() {
     viewsByDate[dateStr].push(view);
   });
 
-  // Get list of already aggregated dates to avoid double aggregation
-  const { data: aggregated } = await supabaseAdmin
-    .from("platform_daily_usage_stats")
-    .select("date");
-
-  const aggregatedDates = new Set(aggregated?.map((d) => d.date) || []);
   const todayStr = new Date().toISOString().split("T")[0];
 
   for (const dateStr of Object.keys(viewsByDate)) {

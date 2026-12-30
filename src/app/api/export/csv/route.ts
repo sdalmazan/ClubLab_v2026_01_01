@@ -13,6 +13,28 @@ const STAFF_ROLES = new Set([
   "academy_coordinator",
 ]);
 
+function safeCsvCell(val: unknown): string {
+  const s = String(val ?? "");
+  const escaped = s.replace(/"/g, '""');
+  const prefixed = /^[=+\-@\t\r]/.test(escaped) ? `'${escaped}` : escaped;
+  return `"${prefixed}"`;
+}
+
+async function fetchPaginatedRows(
+  buildQuery: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>,
+  maxRows = 10000
+): Promise<any[]> {
+  const pageSize = 1000;
+  const collected: any[] = [];
+  for (let from = 0; from < maxRows; from += pageSize) {
+    const { data, error } = await buildQuery(from, from + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    collected.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return collected;
+}
+
 export async function GET(request: Request) {
   const supabase = await createClient();
   const {
@@ -99,14 +121,16 @@ export async function GET(request: Request) {
       csvHeader =
         "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Calidad Sueño (1-5);Fatiga (1-5);Ánimo (1-5);Dolor Muscular (1-5);Estrés (1-5);Peso (kg);Molestia Anatomica;Comentarios";
       if (orgPlayerIds.length > 0) {
-        const { data: wellness } = await supabase
-          .from("player_wellness_checkins")
-          .select("*")
-          .in("player_id", orgPlayerIds)
-          .order("date", { ascending: false })
-          .limit(5000);
+        const wellness = await fetchPaginatedRows((from, to) =>
+          supabase
+            .from("player_wellness_checkins")
+            .select("*")
+            .in("player_id", orgPlayerIds)
+            .order("date", { ascending: false })
+            .range(from, to)
+        );
 
-        csvRows = (wellness || []).map((w) => {
+        csvRows = wellness.map((w) => {
           const p = playersMap.get(w.player_id);
           const pName =
             p?.sporting_name ||
@@ -116,16 +140,16 @@ export async function GET(request: Request) {
           return [
             w.date,
             jerseyMap.get(w.player_id) ?? "",
-            `"${pName}"`,
-            `"${fullName}"`,
+            safeCsvCell(pName),
+            safeCsvCell(fullName),
             w.sleep_quality ?? "",
             w.fatigue ?? "",
             w.mood ?? "",
             w.muscle_soreness ?? w.soreness ?? "",
             w.stress ?? "",
             w.weight_kg ?? "",
-            `"${w.discomfort_body_part || ""}"`,
-            `"${(w.comments || "").replace(/"/g, '""')}"`,
+            safeCsvCell(w.discomfort_body_part || ""),
+            safeCsvCell(w.comments || ""),
           ].join(";");
         });
       }
@@ -133,14 +157,16 @@ export async function GET(request: Request) {
       csvHeader =
         "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Sesion;Esfuerzo RPE (1-10);Sensacion Post;Notas";
       if (orgPlayerIds.length > 0) {
-        const { data: rpeData } = await supabase
-          .from("rpe_entries")
-          .select("*, training_sessions(title)")
-          .in("player_id", orgPlayerIds)
-          .order("date", { ascending: false })
-          .limit(5000);
+        const rpeData = await fetchPaginatedRows((from, to) =>
+          supabase
+            .from("rpe_entries")
+            .select("*, training_sessions(title)")
+            .in("player_id", orgPlayerIds)
+            .order("date", { ascending: false })
+            .range(from, to)
+        );
 
-        csvRows = (rpeData || []).map((r) => {
+        csvRows = rpeData.map((r) => {
           const p = playersMap.get(r.player_id);
           const pName =
             p?.sporting_name ||
@@ -151,12 +177,12 @@ export async function GET(request: Request) {
           return [
             r.date,
             jerseyMap.get(r.player_id) ?? "",
-            `"${pName}"`,
-            `"${fullName}"`,
-            `"${sTitle}"`,
+            safeCsvCell(pName),
+            safeCsvCell(fullName),
+            safeCsvCell(sTitle),
             r.rpe ?? "",
-            `"${r.post_feeling || ""}"`,
-            `"${(r.notes || "").replace(/"/g, '""')}"`,
+            safeCsvCell(r.post_feeling || ""),
+            safeCsvCell(r.notes || ""),
           ].join(";");
         });
       }
@@ -164,14 +190,16 @@ export async function GET(request: Request) {
       csvHeader =
         "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Test;Valor;Unidad;Notas";
       if (orgPlayerIds.length > 0) {
-        const { data: testsData } = await supabase
-          .from("physical_test_results")
-          .select("*, physical_tests(name, unit)")
-          .in("player_id", orgPlayerIds)
-          .order("date", { ascending: false })
-          .limit(5000);
+        const testsData = await fetchPaginatedRows((from, to) =>
+          supabase
+            .from("physical_test_results")
+            .select("*, physical_tests(name, unit)")
+            .in("player_id", orgPlayerIds)
+            .order("date", { ascending: false })
+            .range(from, to)
+        );
 
-        csvRows = (testsData || []).map((t) => {
+        csvRows = testsData.map((t) => {
           const p = playersMap.get(t.player_id);
           const pName =
             p?.sporting_name ||
@@ -183,12 +211,12 @@ export async function GET(request: Request) {
           return [
             t.date,
             jerseyMap.get(t.player_id) ?? "",
-            `"${pName}"`,
-            `"${fullName}"`,
-            `"${testName}"`,
+            safeCsvCell(pName),
+            safeCsvCell(fullName),
+            safeCsvCell(testName),
             t.value ?? "",
-            `"${unit}"`,
-            `"${(t.notes || "").replace(/"/g, '""')}"`,
+            safeCsvCell(unit),
+            safeCsvCell(t.notes || ""),
           ].join(";");
         });
       }
@@ -196,14 +224,16 @@ export async function GET(request: Request) {
       csvHeader =
         "ID Jugador;Dorsal;Nombre Deportivo;Nombre Completo;Tipo Lesion;Zona Anatomica;Gravedad;Fecha Lesion;Fecha Alta Estimada;Estado Actual";
       if (orgPlayerIds.length > 0) {
-        const { data: injuries } = await supabase
-          .from("injuries")
-          .select("*")
-          .in("player_id", orgPlayerIds)
-          .order("created_at", { ascending: false })
-          .limit(5000);
+        const injuries = await fetchPaginatedRows((from, to) =>
+          supabase
+            .from("injuries")
+            .select("*")
+            .in("player_id", orgPlayerIds)
+            .order("created_at", { ascending: false })
+            .range(from, to)
+        );
 
-        csvRows = (injuries || []).map((inj) => {
+        csvRows = injuries.map((inj) => {
           const p = playersMap.get(inj.player_id);
           const pName =
             p?.sporting_name ||
@@ -213,14 +243,14 @@ export async function GET(request: Request) {
           return [
             inj.player_id,
             jerseyMap.get(inj.player_id) ?? "",
-            `"${pName}"`,
-            `"${fullName}"`,
-            `"${inj.injury_type || ""}"`,
-            `"${inj.body_part || ""}"`,
-            `"${inj.severity || ""}"`,
-            inj.injury_date || "",
+            safeCsvCell(pName),
+            safeCsvCell(fullName),
+            safeCsvCell(inj.injury_type || ""),
+            safeCsvCell(inj.body_part || ""),
+            safeCsvCell(inj.severity || ""),
+            inj.injury_date || inj.occurred_date || "",
             inj.expected_return_date || "",
-            `"${inj.status || ""}"`,
+            safeCsvCell(inj.status || ""),
           ].join(";");
         });
       }
@@ -229,24 +259,17 @@ export async function GET(request: Request) {
       csvHeader =
         "Fecha;Dorsal;Nombre Deportivo;Nombre Completo;Posicion;Sueño (1-5);Fatiga (1-5);Dolor Muscular (1-5);Peso (kg);RPE Post-Entreno (1-10);Resumen Tests Físicos";
       if (orgPlayerIds.length > 0) {
-        const [{ data: wellness }, { data: rpeData }, { data: testsData }] =
-          await Promise.all([
-            supabase
-              .from("player_wellness_checkins")
-              .select("*")
-              .in("player_id", orgPlayerIds)
-              .limit(5000),
-            supabase
-              .from("rpe_entries")
-              .select("*")
-              .in("player_id", orgPlayerIds)
-              .limit(5000),
-            supabase
-              .from("physical_test_results")
-              .select("*, physical_tests(name, unit)")
-              .in("player_id", orgPlayerIds)
-              .limit(5000),
-          ]);
+        const [wellness, rpeData, testsData] = await Promise.all([
+          fetchPaginatedRows((from, to) =>
+            supabase.from("player_wellness_checkins").select("*").in("player_id", orgPlayerIds).range(from, to)
+          ),
+          fetchPaginatedRows((from, to) =>
+            supabase.from("rpe_entries").select("*").in("player_id", orgPlayerIds).range(from, to)
+          ),
+          fetchPaginatedRows((from, to) =>
+            supabase.from("physical_test_results").select("*, physical_tests(name, unit)").in("player_id", orgPlayerIds).range(from, to)
+          ),
+        ]);
 
         const dateMap = new Map<string, any>();
         (wellness || []).forEach((w) => {

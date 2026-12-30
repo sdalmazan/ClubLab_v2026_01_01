@@ -27,6 +27,17 @@
 import { AnalysisService } from './index';
 import type { ExplorerQuery, ExplorerResult, SavedView, UserDataConsent, ReportConfig, EntityType } from './types';
 import { statsAdmin } from "@/lib/supabase/stats-admin";
+import { STAFF_ROLES } from "@/lib/auth/playerContext";
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
+import { expandClubNameVariants, isYouthCompetition, pickPrimarySeniorCompetition } from "@/lib/scouting/teamUtils";
+
+async function requireAuthenticatedUser() {
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+  return { supabase, user };
+}
 
 // ============================================================
 // EXPLORER
@@ -37,6 +48,7 @@ import { statsAdmin } from "@/lib/supabase/stats-admin";
  * Replaces the direct AnalysisService.explore() call in UniversalExplorer.
  */
 export async function exploreAction(query: ExplorerQuery): Promise<ExplorerResult> {
+  await requireAuthenticatedUser();
   return AnalysisService.explore(query);
 }
 
@@ -76,6 +88,7 @@ export async function deleteSavedViewAction(
  * Fetches detailed player analysis (metrics + insights) for a specific player/season.
  */
 export async function getPlayerAnalysisAction(playerName: string, season: string) {
+  await requireAuthenticatedUser();
   return AnalysisService.getPlayerAnalysis(playerName, season);
 }
 
@@ -83,6 +96,7 @@ export async function getPlayerAnalysisAction(playerName: string, season: string
  * Fetches detailed team analysis (metrics + insights) for a specific team/season.
  */
 export async function getTeamAnalysisAction(teamName: string, season: string) {
+  await requireAuthenticatedUser();
   return AnalysisService.getTeamAnalysis(teamName, season);
 }
 
@@ -111,6 +125,7 @@ export async function saveUserConsentAction(consent: UserDataConsent): Promise<a
  * ReportBuilder uses ExplorerEngine and AnalysisDataProvider, which are server-only.
  */
 export async function buildReportAction(config: ReportConfig): Promise<any> {
+  await requireAuthenticatedUser();
   return AnalysisService.buildReport(config);
 }
 
@@ -126,6 +141,7 @@ export async function getSuggestionsAction(
   entityType: EntityType,
   query: string
 ): Promise<string[]> {
+  await requireAuthenticatedUser();
   if (!query || query.trim().length < 2) return [];
   const cleanQuery = query.trim();
 
@@ -298,6 +314,24 @@ export async function savePlayerPositionOverrideAction(
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error("Unauthorized");
 
+    const { data: roleRow } = await supabase
+      .from("user_organization_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+
+    if (!roleRow?.role) throw new Error("Forbidden");
+
+    const canApprove =
+      isSuperAdminUser(roleRow.role, user.email) ||
+      STAFF_ROLES.has(roleRow.role);
+
+    const effectiveStatus =
+      (status === "approved" || status === "rejected") && !canApprove
+        ? "pending"
+        : status;
+
     const { data: org } = await supabase
       .from("organizations")
       .select("settings")
@@ -310,9 +344,9 @@ export async function savePlayerPositionOverrideAction(
 
     const key = playerName.toUpperCase().trim().toLowerCase();
 
-    if (status === "rejected") {
+    if (effectiveStatus === "rejected") {
       delete settings.scouting.player_positions[key];
-    } else if (status === "approved") {
+    } else if (effectiveStatus === "approved") {
       const existing = settings.scouting.player_positions[key] || {};
       settings.scouting.player_positions[key] = {
         ...existing,
@@ -322,7 +356,7 @@ export async function savePlayerPositionOverrideAction(
       };
       delete settings.scouting.player_positions[key].suggestedPosition;
       delete settings.scouting.player_positions[key].proposedByUserId;
-    } else if (status === "pending") {
+    } else if (effectiveStatus === "pending") {
       const existing = settings.scouting.player_positions[key] || {};
       settings.scouting.player_positions[key] = {
         ...existing,
@@ -351,48 +385,39 @@ export async function savePlayerPositionOverrideAction(
  */
 export async function getScoutingOpportunitiesAction(organizationId: string, season: string) {
   try {
-    const { createClient } = await import("@/lib/supabase/server");
-    const supabase = await createClient();
-    
-    // Resolve organization setting to find their matches/coach
+    const { supabase } = await requireAuthenticatedUser();
+
+    // Resolve organization setting to find their club name
     const { data: org } = await supabase
       .from("organizations")
-      .select("name")
+      .select("name, settings")
       .eq("id", organizationId)
       .single();
 
-    const orgName = org?.name || "";
-    
-    // Find which competition this club plays in in this season
-    const statsUrl = process.env.NEXT_PUBLIC_FEDERATION_SUPABASE_URL;
-    const statsServiceRoleKey = process.env.FEDERATION_SUPABASE_SERVICE_ROLE_KEY;
-    const { createClient: createStatsClient } = await import("@supabase/supabase-js");
-    const statsAdmin = createStatsClient(statsUrl!, statsServiceRoleKey!, {
-      auth: { autoRefreshToken: false, persistSession: false }
-    });
+    const orgName = (org?.settings as any)?.club_name || org?.name || "";
+    const variants = expandClubNameVariants(orgName).filter(Boolean);
 
-    const cleanOrg = orgName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/s\.?d\.?|c\.?d\.?|c\.?f\.?/gi, "").trim();
-    
     let league = "Tercera Federación - Grupo 8"; // default fallback
-    
-    // Scan match rows in stats DB for this season to identify our primary senior league
-    if (cleanOrg) {
-      const { isYouthCompetition, pickPrimarySeniorCompetition } = await import("@/lib/scouting/teamUtils");
+
+    if (variants.length > 0) {
+      const orClause = variants
+        .slice(0, 6)
+        .map((v) => {
+          const safe = v.replace(/[%,()]/g, "").trim();
+          return `home_team.ilike.%${safe}%,away_team.ilike.%${safe}%`;
+        })
+        .join(",");
+
       const { data: matchedRows } = await statsAdmin
         .from("stat_matches")
         .select("competition, home_team, away_team")
         .eq("season", season)
-        .limit(500);
+        .or(orClause)
+        .limit(200);
 
-      const orgMatches = (matchedRows || []).filter((m: any) => {
-        if (isYouthCompetition(m.competition)) return false;
-        const hClean = String(m.home_team || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        const aClean = String(m.away_team || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        return hClean.includes(cleanOrg) || aClean.includes(cleanOrg);
-      });
-
-      if (orgMatches.length > 0) {
-        league = pickPrimarySeniorCompetition(orgMatches, league);
+      const seniorMatches = (matchedRows || []).filter((m: any) => !isYouthCompetition(m.competition));
+      if (seniorMatches.length > 0) {
+        league = pickPrimarySeniorCompetition(seniorMatches, league);
       }
     }
 
@@ -420,7 +445,7 @@ export async function getScoutingOpportunitiesAction(organizationId: string, sea
       },
       metrics: allMetrics,
       page: 1,
-      pageSize: 400, // Load all players in the league
+      pageSize: 1000, // Load all players in the league
       organizationId,
     });
 
@@ -440,6 +465,7 @@ export async function getTeamLeaguePositionAction(
   season: string,
   competition: string
 ): Promise<number | null> {
+  await requireAuthenticatedUser();
   try {
     const { data: matches, error } = await statsAdmin
       .from("stat_matches")

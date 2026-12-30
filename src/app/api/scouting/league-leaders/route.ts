@@ -162,18 +162,25 @@ export async function GET(request: Request) {
       )
       .slice(0, 12);
 
-    return NextResponse.json({
-      season,
-      competition,
-      matchesPlayed: matchesList.length,
-      totalPlayers: allPlayers.length,
-      minMinutes,
-      topScorers,
-      topGoalsPer90,
-      topMinutes,
-      topImpact,
-      topCards,
-    });
+    return NextResponse.json(
+      {
+        season,
+        competition,
+        matchesPlayed: matchesList.length,
+        totalPlayers: allPlayers.length,
+        minMinutes,
+        topScorers,
+        topGoalsPer90,
+        topMinutes,
+        topImpact,
+        topCards,
+      },
+      {
+        headers: {
+          "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "Error interno" }, { status: 500 });
   }

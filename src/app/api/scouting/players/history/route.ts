@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { statsAdmin } from "@/lib/supabase/stats-admin";
+import { didPlayerPlay } from "@/lib/scouting/teamUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -15,25 +16,36 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const name = searchParams.get("name") || "";
+    const rawName = (searchParams.get("name") || "").trim();
 
-    if (!name) {
+    if (!rawName) {
       return NextResponse.json({ error: "El nombre es obligatorio" }, { status: 400 });
     }
 
-    // Query Statistics_DB for match records
-    const { data: stats, error } = await statsAdmin
-      .from("stat_player_match_influence")
-      .select("match_id, player_name, team_name, season, minutes_on, goals_for_while_on, goals_against_while_on, goals_scored, penalties_scored, is_starter, yellow_cards, red_cards, match_date")
-      .ilike("player_name", name)
-      .order("match_date", { ascending: false });
+    // Escape LIKE wildcards to prevent wildcard dump queries
+    const safeName = rawName.replace(/[%_\\]/g, "\\$&");
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    // Query Statistics_DB with pagination past 1,000 rows
+    const stats: any[] = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data: page, error } = await statsAdmin
+        .from("stat_player_match_influence")
+        .select("match_id, player_name, team_name, season, minutes_on, goals_for_while_on, goals_against_while_on, goals_scored, penalties_scored, is_starter, yellow_cards, red_cards, match_date")
+        .ilike("player_name", safeName)
+        .order("match_date", { ascending: false })
+        .range(from, from + pageSize - 1);
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      if (!page || page.length === 0) break;
+      stats.push(...page);
+      if (page.length < pageSize) break;
     }
 
     // Look up competition for each match so senior & youth seasons stay separate
-    const matchIds = Array.from(new Set((stats || []).map((r: any) => r.match_id).filter(Boolean)));
+    const matchIds = Array.from(new Set(stats.map((r: any) => r.match_id).filter(Boolean)));
     const compByMatchId = new Map<string, string>();
     for (let i = 0; i < matchIds.length; i += 100) {
       const chunk = matchIds.slice(i, i + 100);
@@ -46,10 +58,11 @@ export async function GET(request: Request) {
       }
     }
 
-    // Group by season + team + competition
+    // Group by season + team + competition (excluding unused subs via didPlayerPlay)
     const historyMap: Record<string, any> = {};
 
-    for (const row of stats || []) {
+    for (const row of stats) {
+      if (!didPlayerPlay(row)) continue;
       const comp = compByMatchId.get(row.match_id) || "Liga";
       const key = `${row.season}|${row.team_name}|${comp}`;
       if (!historyMap[key]) {

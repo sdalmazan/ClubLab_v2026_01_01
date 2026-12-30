@@ -1,6 +1,32 @@
 import { createClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { STAFF_ROLES } from "@/lib/auth/playerContext";
+import { invalidateOrgData, invalidateUserContext } from "@/features/analysis/cache/layer";
+
+const ALLOWED_SETTING_KEYS = new Set([
+  "club_name",
+  "club_logo_url",
+  "club_primary_color",
+  "club_secondary_color",
+  "is_gps_enabled",
+  "gps_enabled",
+  "scouting",
+  "performance_thresholds",
+  "performance_rules",
+  "default_physio_slot_min",
+  "pitch_corners",
+  "performance_routines",
+  "video_settings",
+  "video_tags",
+  "video_descriptors",
+  "alerts_settings",
+  "whatsapp_settings",
+  "onboarding_completed",
+  "methodology_settings",
+  "training_settings",
+  "testing_settings",
+]);
 
 /**
  * Helper to resolve the active organization ID for the authenticated user.
@@ -53,7 +79,6 @@ export async function GET(req: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      console.log("[GPS DEBUG GET] Auth error or no user");
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
@@ -63,22 +88,11 @@ export async function GET(req: Request) {
     const resolved = await resolveActiveOrganization(supabase, user.id, requestedOrgId);
 
     if (!resolved) {
-      console.log("[GPS DEBUG GET] No resolved organization");
       return NextResponse.json({ error: "No se encontró organización activa" }, { status: 404 });
     }
 
-    // Direct DB query for fresh read
-    const { data: directOrg } = await supabase
-      .from("organizations")
-      .select("id, settings")
-      .eq("id", resolved.organizationId)
-      .single();
-
-    const dbSettings = directOrg?.settings || (resolved.orgData as any)?.settings || {};
+    const dbSettings = (resolved.orgData as any)?.settings || {};
     const isGpsEnabled = dbSettings.is_gps_enabled !== undefined ? Boolean(dbSettings.is_gps_enabled) : true;
-
-    console.log(`[GPS DEBUG GET] organization_id = ${resolved.organizationId}`);
-    console.log(`[GPS DEBUG GET] API settings.is_gps_enabled = ${isGpsEnabled}`);
 
     return NextResponse.json({
       success: true,
@@ -98,43 +112,40 @@ export async function PATCH(req: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      console.log("[GPS DEBUG PATCH] Auth error or no user");
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
     const body = await req.json();
     const { settingsToUpdate, organization_id: requestedOrgId } = body;
 
+    if (!settingsToUpdate || typeof settingsToUpdate !== "object") {
+      return NextResponse.json({ error: "Payload inválido" }, { status: 400 });
+    }
+
     const resolved = await resolveActiveOrganization(supabase, user.id, requestedOrgId);
 
     if (!resolved) {
-      console.log("[GPS DEBUG PATCH] Active organization not found");
       return NextResponse.json({ error: "Organización activa no encontrada" }, { status: 404 });
     }
 
-    const targetOrgId = resolved.organizationId;
-    console.log(`[GPS DEBUG PATCH] organization_id = ${targetOrgId}`);
-    console.log(`[GPS DEBUG PATCH] payload = ${JSON.stringify(settingsToUpdate)}`);
-
-    // Fetch latest current settings directly from organizations table
-    const { data: currentOrg, error: fetchErr } = await supabase
-      .from("organizations")
-      .select("settings")
-      .eq("id", targetOrgId)
-      .single();
-
-    if (fetchErr) {
-      console.error("Error fetching current org settings for PATCH:", fetchErr);
-      return NextResponse.json({ error: fetchErr.message }, { status: 500 });
+    if (!STAFF_ROLES.has(resolved.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
-    const currentSettings = (currentOrg as any)?.settings || {};
+    const targetOrgId = resolved.organizationId;
+    const filteredUpdate: Record<string, any> = {};
+    for (const [k, v] of Object.entries(settingsToUpdate)) {
+      if (ALLOWED_SETTING_KEYS.has(k) || k.startsWith("club_")) {
+        filteredUpdate[k] = v;
+      }
+    }
+
+    const currentSettings = (resolved.orgData as any)?.settings || {};
     const mergedSettings = {
       ...currentSettings,
-      ...settingsToUpdate,
+      ...filteredUpdate,
     };
 
-    // Execute UPDATE and verify row modification
     const { data: updatedOrg, error: updateErr } = await supabase
       .from("organizations")
       .update({ settings: mergedSettings })
@@ -147,22 +158,11 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: updateErr?.message || "Error al actualizar fila" }, { status: 500 });
     }
 
+    invalidateOrgData(targetOrgId);
+    invalidateUserContext(user.id);
+
     const updatedSettings = updatedOrg.settings || {};
     const finalGpsState = updatedSettings.is_gps_enabled !== undefined ? Boolean(updatedSettings.is_gps_enabled) : true;
-
-    console.log(`[GPS DEBUG PATCH RESPONSE] organization_id = ${targetOrgId}`);
-    console.log(`[GPS DEBUG PATCH RESPONSE] settings.is_gps_enabled = ${finalGpsState}`);
-
-    // Direct verification query
-    const { data: verifyOrg } = await supabase
-      .from("organizations")
-      .select("id, settings")
-      .eq("id", targetOrgId)
-      .single();
-
-    const dbReadValue = verifyOrg?.settings?.is_gps_enabled;
-    console.log(`[GPS DEBUG DB READ] organization_id = ${targetOrgId}`);
-    console.log(`[GPS DEBUG DB READ] database settings.is_gps_enabled = ${dbReadValue}`);
 
     return NextResponse.json({
       success: true,

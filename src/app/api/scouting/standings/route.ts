@@ -215,15 +215,22 @@ export async function GET(request: Request) {
     // Get fixtures for the selected matchday
     const matchdayFixtures = allMatches.filter((m: any) => m.matchday === targetMatchday);
 
-    return NextResponse.json({
-      season,
-      competition,
-      selectedMatchday: targetMatchday,
-      lastPlayedMatchday,
-      totalMatchdays,
-      matches: matchdayFixtures,
-      standings,
-    });
+    return NextResponse.json(
+      {
+        season,
+        competition,
+        selectedMatchday: targetMatchday,
+        lastPlayedMatchday,
+        totalMatchdays,
+        matches: matchdayFixtures,
+        standings,
+      },
+      {
+        headers: {
+          "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

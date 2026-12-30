@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ export interface UserRoleContext {
  * Resolves the authenticated user's role and organization context reliably using the admin client.
  * Falls back to the `players` table to prevent players from defaulting to staff roles.
  */
-export async function getServerUserRole(): Promise<UserRoleContext> {
+export const getServerUserRole = cache(async (): Promise<UserRoleContext> => {
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
 
@@ -37,19 +38,27 @@ export async function getServerUserRole(): Promise<UserRoleContext> {
     .limit(1)
     .maybeSingle();
 
-  // 2. If not found, check players table
+  // 2. If not found, check players table (join player_team_memberships instead of non-existent players.team_id)
   if (!orgRole && userEmail) {
     const { data: playerRow } = await adminSb
       .from("players")
-      .select("id, organization_id, team_id")
+      .select("id, organization_id, player_team_memberships(team_id, status)")
       .or(`user_id.eq.${user.id},email.ilike.${userEmail}`)
       .limit(1)
       .maybeSingle();
 
     if (playerRow && playerRow.organization_id) {
+      const memberships = Array.isArray((playerRow as any).player_team_memberships)
+        ? (playerRow as any).player_team_memberships
+        : [];
+      const activeTeamId =
+        memberships.find((m: any) => m.status === "active")?.team_id ||
+        memberships[0]?.team_id ||
+        null;
+
       orgRole = {
         role: "player",
-        team_id: playerRow.team_id || null,
+        team_id: activeTeamId,
         organization_id: playerRow.organization_id,
       };
 
@@ -61,30 +70,21 @@ export async function getServerUserRole(): Promise<UserRoleContext> {
     }
   }
 
-  // 3. If still not found, check user metadata or invitations
-  if (!orgRole) {
-    if (user.user_metadata?.organization_id) {
-      const userMetaRole = user.user_metadata.role || "player";
-      orgRole = {
-        role: userMetaRole,
-        team_id: user.user_metadata.team_id || null,
-        organization_id: user.user_metadata.organization_id,
-      };
-    } else if (userEmail) {
-      const { data: inv } = await adminSb
-        .from("player_invitations")
-        .select("organization_id, role")
-        .ilike("email", userEmail)
-        .limit(1)
-        .maybeSingle();
+  // 3. If still not found, check invitations (never trust client-writable user_metadata)
+  if (!orgRole && userEmail) {
+    const { data: inv } = await adminSb
+      .from("player_invitations")
+      .select("organization_id, role")
+      .ilike("email", userEmail)
+      .limit(1)
+      .maybeSingle();
 
-      if (inv && inv.organization_id) {
-        orgRole = {
-          role: inv.role || "player",
-          team_id: null,
-          organization_id: inv.organization_id,
-        };
-      }
+    if (inv && inv.organization_id) {
+      orgRole = {
+        role: inv.role || "player",
+        team_id: null,
+        organization_id: inv.organization_id,
+      };
     }
   }
 
@@ -103,7 +103,7 @@ export async function getServerUserRole(): Promise<UserRoleContext> {
     teamId: orgRole?.team_id || null,
     isSuperAdmin,
   };
-}
+});
 
 /**
  * Route guard: ensures the current user is NOT a player.

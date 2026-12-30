@@ -34,6 +34,26 @@ export async function proxy(request: NextRequest) {
     pathnameWithoutLocale = pathnameWithoutLocale.slice(0, -1);
   }
 
+  const isProtected = PROTECTED_PATHS.some((p) =>
+    pathnameWithoutLocale.startsWith(p)
+  );
+
+  const isAuthRoute = AUTH_PATHS.some((p) =>
+    pathnameWithoutLocale.startsWith(p)
+  );
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+
+  // Skip remote auth roundtrip on public routes with no Supabase auth cookie
+  if (!isProtected && !isAuthRoute && !hasAuthCookie) {
+    if (pathname.startsWith("/api")) {
+      return NextResponse.next({ request });
+    }
+    return intlMiddleware(request);
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -60,14 +80,6 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  const isProtected = PROTECTED_PATHS.some((p) =>
-    pathnameWithoutLocale.startsWith(p)
-  );
-
-  const isAuthRoute = AUTH_PATHS.some((p) =>
-    pathnameWithoutLocale.startsWith(p)
-  );
 
   if (isProtected && !user) {
     const loginUrl = request.nextUrl.clone();

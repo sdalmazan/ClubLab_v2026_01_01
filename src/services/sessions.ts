@@ -229,7 +229,9 @@ export async function getSessions(teamId?: string): Promise<TrainingSession[]> {
   const supabase = await createClient();
   let query = supabase
     .from("training_sessions")
-    .select("*")
+    .select(
+      "id, organization_id, team_id, season_id, created_by, title, date, duration_min, session_type, microcycle_day, planned_load, planned_intensity, objectives, notes, template_id, status, match_opponent, match_is_home, match_competition, match_score, match_result, created_at, updated_at, start_time, mesocycle, session_week_seq, session_total_seq, facility_ids, tactical_concepts, muscle_groups, federation_match_id"
+    )
     .order("date", { ascending: false });
 
   if (teamId) {

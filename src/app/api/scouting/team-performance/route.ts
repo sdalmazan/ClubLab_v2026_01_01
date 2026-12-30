@@ -355,6 +355,10 @@ export async function GET(request: Request) {
       },
       topPerformers: { scorers, minutes, impact, cards },
       latestSeasonWithData,
+    }, {
+      headers: {
+        "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+      },
     });
   } catch (err: any) {
     console.error("[GET /api/scouting/team-performance] Error:", err);

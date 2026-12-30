@@ -55,7 +55,11 @@ export async function GET(request: Request) {
       away_team: m.away_team ? resolveTeam(m.away_team) : m.away_team,
     }));
 
-    return NextResponse.json(normalized);
+    return NextResponse.json(normalized, {
+      headers: {
+        "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+      },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

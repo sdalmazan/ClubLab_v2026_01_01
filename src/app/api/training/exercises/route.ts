@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { STAFF_ROLES } from "@/lib/auth/playerContext";
+import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
 
 function normalizeDifficulty(diff?: string): "beginner" | "intermediate" | "advanced" {
   if (!diff) return "intermediate";
@@ -32,12 +34,17 @@ export async function POST(request: Request) {
     // Load user role & organization
     const { data: orgRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id")
+      .select("organization_id, role")
       .eq("user_id", user.id)
-      .single();
+      .limit(1)
+      .maybeSingle();
 
     if (!orgRole?.organization_id) {
       return NextResponse.json({ error: "Usuario sin organización activa" }, { status: 403 });
+    }
+
+    if (!STAFF_ROLES.has(orgRole.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
     const body = await request.json();
@@ -65,6 +72,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "El título es obligatorio" }, { status: 400 });
     }
 
+    const requestedScope = normalizeScope(library_scope);
+    if (requestedScope === "global" && !isSuperAdminUser(orgRole.role, user.email)) {
+      return NextResponse.json({ error: "Solo super_admin puede crear ejercicios globales" }, { status: 403 });
+    }
+
     const { data: exercise, error } = await supabase
       .from("exercises")
       .insert({
@@ -76,7 +88,7 @@ export async function POST(request: Request) {
         difficulty: normalizeDifficulty(difficulty),
         is_shared: !!is_shared,
         tags: tags || [],
-        library_scope: normalizeScope(library_scope),
+        library_scope: requestedScope,
         tactical_concepts: tactical_concepts || [],
         muscle_groups: muscle_groups || [],
         space_dimensions: space_dimensions || null,
@@ -141,10 +153,21 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "El título es obligatorio" }, { status: 400 });
     }
 
-    // Fetch the existing exercise to check its current scope
+    const { data: roleData } = await supabase
+      .from("user_organization_roles")
+      .select("organization_id, role")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (!roleData?.organization_id || !STAFF_ROLES.has(roleData.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
+    }
+
+    // Fetch the existing exercise to check its current scope and owner org
     const { data: existing, error: fetchErr } = await supabase
       .from("exercises")
-      .select("library_scope")
+      .select("library_scope, organization_id")
       .eq("id", id)
       .single();
 
@@ -152,29 +175,31 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Ejercicio no encontrado" }, { status: 404 });
     }
 
-    if (existing.library_scope === "global" || existing.library_scope === "academy") {
-      // Check user role
-      const { data: roleData } = await supabase
-        .from("user_organization_roles")
-        .select("role")
-        .eq("user_id", user.id)
-        .single();
-      
-      const role = roleData?.role;
-      
-      if (existing.library_scope === "global" && role !== "super_admin") {
-        return NextResponse.json({ error: "No tienes permisos para modificar la biblioteca ClubLab" }, { status: 403 });
-      }
-      
-      if (existing.library_scope === "academy") {
-        const isAcademiaAdmin = role === "super_admin" || role === "admin" || role === "owner" || role === "head_coach";
-        if (!isAcademiaAdmin) {
-          return NextResponse.json({ error: "No tienes permisos para modificar la biblioteca de la Academia" }, { status: 403 });
-        }
+    const role = roleData.role;
+    const isSuper = isSuperAdminUser(role, user.email);
+    const nextScope = normalizeScope(library_scope);
+
+    if ((existing.library_scope === "global" || nextScope === "global") && !isSuper) {
+      return NextResponse.json({ error: "No tienes permisos para modificar la biblioteca ClubLab" }, { status: 403 });
+    }
+
+    if (existing.library_scope !== "global" && existing.organization_id !== roleData.organization_id) {
+      return NextResponse.json({ error: "Ejercicio fuera de tu organización" }, { status: 403 });
+    }
+
+    if (existing.library_scope === "academy") {
+      const isAcademiaAdmin =
+        isSuper ||
+        role === "club_admin" ||
+        role === "academy_director" ||
+        role === "academy_coordinator" ||
+        role === "head_coach";
+      if (!isAcademiaAdmin) {
+        return NextResponse.json({ error: "No tienes permisos para modificar la biblioteca de la Academia" }, { status: 403 });
       }
     }
 
-    const { data: exercise, error } = await supabase
+    let updateQuery = supabase
       .from("exercises")
       .update({
         title: title.trim(),
@@ -183,7 +208,7 @@ export async function PUT(request: Request) {
         difficulty: normalizeDifficulty(difficulty),
         is_shared: !!is_shared,
         tags: tags || [],
-        library_scope: normalizeScope(library_scope),
+        library_scope: nextScope,
         tactical_concepts: tactical_concepts || [],
         muscle_groups: muscle_groups || [],
         space_dimensions: space_dimensions || null,
@@ -195,9 +220,13 @@ export async function PUT(request: Request) {
         whiteboard_data: whiteboard_data || null,
         whiteboard_zone: whiteboard_zone || null,
       })
-      .eq("id", id)
-      .select()
-      .single();
+      .eq("id", id);
+
+    if (!isSuper) {
+      updateQuery = updateQuery.eq("organization_id", roleData.organization_id);
+    }
+
+    const { data: exercise, error } = await updateQuery.select().single();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedPlayerContext, STAFF_ROLES } from "@/lib/auth/playerContext";
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const playerId = searchParams.get("playerId");
+    const requestedPlayerId = searchParams.get("playerId");
     const teamId = searchParams.get("teamId");
-    const limit = searchParams.get("limit") ? parseInt(searchParams.get("limit")!, 10) : 50;
+    const limit = searchParams.get("limit") ? Math.min(200, Math.max(1, parseInt(searchParams.get("limit")!, 10))) : 50;
 
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -15,22 +16,27 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    // Get user's org
-    const { data: userRole } = await supabase
-      .from("user_organization_roles")
-      .select("organization_id, team_id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
-
-    if (!userRole) {
+    const ctx = await getAuthenticatedPlayerContext(supabase, user);
+    if (!ctx?.organizationId) {
       return NextResponse.json({ error: "Sin organización asignada" }, { status: 403 });
+    }
+
+    // Players may only read their own body-fat records
+    let playerId = requestedPlayerId;
+    if (!ctx.isStaff) {
+      if (!ctx.player?.id) {
+        return NextResponse.json({ entries: [], squadPercentileInfo: null });
+      }
+      if (requestedPlayerId && requestedPlayerId !== ctx.player.id) {
+        return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
+      }
+      playerId = ctx.player.id;
     }
 
     let query = supabase
       .from("player_body_fat_entries")
       .select("*, players(id, first_name, last_name, avatar_url, weight_kg)")
-      .eq("organization_id", userRole.organization_id)
+      .eq("organization_id", ctx.organizationId)
       .order("date", { ascending: false })
       .limit(limit);
 
@@ -56,7 +62,7 @@ export async function GET(request: Request) {
       const { data: allPlayersLatest } = await supabase
         .from("player_body_fat_entries")
         .select("player_id, fat_percentage_6, date")
-        .eq("organization_id", userRole.organization_id)
+        .eq("organization_id", ctx.organizationId)
         .order("date", { ascending: false });
 
       if (allPlayersLatest && allPlayersLatest.length > 0) {
@@ -114,13 +120,17 @@ export async function POST(request: Request) {
 
     const { data: userRole } = await supabase
       .from("user_organization_roles")
-      .select("organization_id, team_id")
+      .select("organization_id, team_id, role")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
 
     if (!userRole) {
       return NextResponse.json({ error: "Sin organización asignada" }, { status: 403 });
+    }
+
+    if (!STAFF_ROLES.has(userRole.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
     }
 
     const body = await request.json();
@@ -140,6 +150,17 @@ export async function POST(request: Request) {
 
     if (!playerId) {
       return NextResponse.json({ error: "Falta el ID del jugador" }, { status: 400 });
+    }
+
+    const { data: ownedPlayer } = await supabase
+      .from("players")
+      .select("id")
+      .eq("id", playerId)
+      .eq("organization_id", userRole.organization_id)
+      .maybeSingle();
+
+    if (!ownedPlayer) {
+      return NextResponse.json({ error: "Jugador no encontrado en la organización" }, { status: 404 });
     }
 
     // Convert values to NUMERIC
@@ -191,12 +212,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    // Update player's weight_kg if weight is provided
+    // Update player's weight_kg if weight is provided (org-scoped)
     if (weight && weight > 0) {
       await supabase
         .from("players")
         .update({ weight_kg: weight, updated_at: new Date().toISOString() })
-        .eq("id", playerId);
+        .eq("id", playerId)
+        .eq("organization_id", userRole.organization_id);
     }
 
     return NextResponse.json(newEntry);
@@ -222,10 +244,22 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    const { data: userRole } = await supabase
+      .from("user_organization_roles")
+      .select("organization_id, role")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (!userRole || !STAFF_ROLES.has(userRole.role)) {
+      return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
+    }
+
     const { error } = await supabase
       .from("player_body_fat_entries")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .eq("organization_id", userRole.organization_id);
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

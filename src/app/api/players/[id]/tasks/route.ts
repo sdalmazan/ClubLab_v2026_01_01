@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { assignTaskToPlayer } from "@/services/tasks";
+import { getAuthenticatedPlayerContext } from "@/lib/auth/playerContext";
 
 export async function POST(
   request: Request,
@@ -9,6 +10,11 @@ export async function POST(
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const ctx = await getAuthenticatedPlayerContext(supabase, user);
+  if (!ctx?.isStaff || !ctx.organizationId) {
+    return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
+  }
 
   const playerId = (await params).id;
 
@@ -19,11 +25,12 @@ export async function POST(
       return NextResponse.json({ error: "Faltan campos obligatorios (exerciseId)" }, { status: 400 });
     }
 
-    // Obtener la organización del jugador
+    // Obtener la organización del jugador y verificar pertenencia
     const { data: player, error: playerError } = await supabase
       .from("players")
       .select("organization_id")
       .eq("id", playerId)
+      .eq("organization_id", ctx.organizationId)
       .single();
 
     if (playerError || !player) {

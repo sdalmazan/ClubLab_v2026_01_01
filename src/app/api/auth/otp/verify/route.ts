@@ -71,8 +71,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "El código OTP ha expirado (válido 10 minutos). Solicita un nuevo código." }, { status: 400 });
     }
 
-    // Compare Hash
-    if (recordFound.otp_hash !== inputHash) {
+    // Compare Hash (timing-safe)
+    const expectedBuf = Buffer.from(String(recordFound.otp_hash || ""), "hex");
+    const inputBuf = Buffer.from(String(inputHash || ""), "hex");
+    const hashesMatch =
+      expectedBuf.length === inputBuf.length &&
+      expectedBuf.length > 0 &&
+      crypto.timingSafeEqual(expectedBuf, inputBuf);
+    if (!hashesMatch) {
       if (isFromDb) {
         const adminSupabase = createAdminClient();
         await adminSupabase
