@@ -28,9 +28,9 @@ export function LanguageSelector() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent transition-all focus:outline-none cursor-pointer">
-        <Globe className="h-3.5 w-3.5 opacity-70" />
-        <span className="mr-1">{currentLanguage.flag}</span>
+      <DropdownMenuTrigger className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors focus:outline-none cursor-pointer shrink-0">
+        <Globe className="hidden sm:block h-3.5 w-3.5 opacity-70" />
+        <span>{currentLanguage.flag}</span>
         <span className="hidden sm:inline">{currentLanguage.name}</span>
         <ChevronDown className="h-3 w-3 opacity-50" />
       </DropdownMenuTrigger>

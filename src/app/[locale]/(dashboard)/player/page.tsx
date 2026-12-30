@@ -133,7 +133,8 @@ export default function PlayerTodayPage() {
             "physical_coach",
             "club_admin",
             "super_admin",
-            "physio",
+            "medical_director",
+      "physio",
             "sporting_director",
           ].includes(me.role || "player");
 

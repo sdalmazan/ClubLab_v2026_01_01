@@ -445,9 +445,19 @@ export function SettingsForm({
       icon: BookOpen,
     },
     performance: {
-      label: perfMode === "physio_only" ? "Fisioterapia" : "Rendimiento Físico",
-      subtitle: perfMode === "physio_only" ? "Turnos de consulta" : "Tests, GPS y umbrales",
-      icon: perfMode === "physio_only" ? HeartPulse : Activity,
+      label:
+        perfMode === "medical_director"
+          ? "Área Médica"
+          : perfMode === "physio_only"
+          ? "Fisioterapia"
+          : "Rendimiento Físico",
+      subtitle:
+        perfMode === "medical_director"
+          ? "Turnos y permisos médicos"
+          : perfMode === "physio_only"
+          ? "Turnos de consulta"
+          : "Tests, GPS y umbrales",
+      icon: perfMode === "physio_only" || perfMode === "medical_director" ? HeartPulse : Activity,
     },
     video: {
       label: "Videoanálisis",
@@ -954,6 +964,23 @@ export function SettingsForm({
           </Link>
         </div>
       )}
+
+      {/* Guided tutorial replay card */}
+      <div className="bg-slate-900 border border-white/10 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-white">Tutorial guiado de inicio</p>
+          <p className="text-xxs text-slate-400 mt-0.5">
+            Repite el recorrido rápido por las secciones disponibles para tu perfil.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("clublab:open-tour"))}
+          className="px-3.5 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-medium transition-colors cursor-pointer shrink-0"
+        >
+          Ver tutorial guiado
+        </button>
+      </div>
     </div>
   );
 
@@ -1844,10 +1871,11 @@ export function SettingsForm({
             </div>
           )}
 
-          {/* Performance / Physio */}
+          {/* Performance / Medical / Physio */}
           {activeTab === "performance" && canSeePerformance && (
             <PerformanceSettingsTab
               mode={perfMode}
+              userRole={role}
               initialSettings={organizationSettings}
             />
           )}

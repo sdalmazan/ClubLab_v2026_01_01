@@ -11,12 +11,12 @@ import {
   UserCheck,
   Users,
   Dumbbell,
+  Stethoscope,
   HeartPulse,
   User,
   ChevronDown,
   Eye,
   RotateCcw,
-  Sparkles,
   Check,
 } from "lucide-react";
 import type { UserRole } from "@/types";
@@ -37,6 +37,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   UserCheck,
   Users,
   Dumbbell,
+  Stethoscope,
   HeartPulse,
   User,
 };
@@ -68,7 +69,7 @@ export function RoleViewSelector({ currentRole, actualRole }: RoleViewSelectorPr
       document.cookie = `cl_role_override=${role}; path=/; max-age=2592000; SameSite=Lax`;
       if (role === "player") {
         window.location.href = "/player";
-      } else if (role === "physio") {
+      } else if (role === "physio" || role === "medical_director") {
         window.location.href = "/injuries";
       } else {
         window.location.href = "/dashboard";
@@ -84,43 +85,30 @@ export function RoleViewSelector({ currentRole, actualRole }: RoleViewSelectorPr
         type="button"
         onClick={() => setOpen(!open)}
         className={cn(
-          "flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-medium transition-all duration-200 cursor-pointer outline-none select-none shadow-md",
+          "flex items-center gap-1.5 rounded-lg px-2 py-1.5 sm:px-2.5 text-xs font-medium transition-colors cursor-pointer outline-none select-none border",
           isSimulating
-            ? "border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 shadow-amber-950/20"
-            : "border border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 hover:border-violet-400/50 shadow-violet-950/20"
+            ? "border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+            : "border-white/10 bg-slate-900 text-slate-200 hover:bg-slate-800"
         )}
-        title="Cambiar modo de vista (Impersonación Super Admin)"
+        title="Cambiar vista de rol (Super Admin)"
       >
-        <div
+        <Eye
           className={cn(
-            "flex h-5 w-5 shrink-0 items-center justify-center rounded-lg text-white shadow-sm",
-            isSimulating ? "bg-amber-500" : "bg-gradient-to-tr from-violet-600 to-indigo-500"
+            "h-3.5 w-3.5 shrink-0",
+            isSimulating ? "text-amber-300" : "text-emerald-400"
           )}
-        >
-          {isSimulating ? (
-            <Eye className="h-3 w-3 text-slate-950 animate-pulse" />
-          ) : (
-            <Sparkles className="h-3 w-3 text-white" />
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 hidden lg:inline">
-            Modo:
+        />
+        <span className="font-medium truncate max-w-[78px] sm:max-w-[130px] hidden sm:inline">
+          {activeOption.label}
+        </span>
+        {isSimulating && (
+          <span className="hidden md:inline text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">
+            Sim.
           </span>
-          <span className="font-semibold text-white truncate max-w-[110px] sm:max-w-[140px]">
-            {activeOption.label}
-          </span>
-          {isSimulating && (
-            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">
-              SIMULADO
-            </span>
-          )}
-        </div>
-
+        )}
         <ChevronDown
           className={cn(
-            "h-3.5 w-3.5 text-slate-400 transition-transform duration-200 shrink-0",
+            "h-3 w-3 text-slate-400 transition-transform duration-200 shrink-0",
             open && "rotate-180"
           )}
         />
@@ -128,22 +116,20 @@ export function RoleViewSelector({ currentRole, actualRole }: RoleViewSelectorPr
 
       {/* Dropdown Menu */}
       {open && (
-        <div className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-80 sm:w-96 rounded-2xl border border-white/10 bg-slate-950/95 backdrop-blur-xl p-2.5 shadow-2xl shadow-black/90 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+        <div className="absolute right-0 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-white/10 bg-slate-900 p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-top-1 duration-150">
           {/* Header */}
-          <div className="px-3 pt-2 pb-2.5 border-b border-white/[0.08] mb-1.5 flex items-center justify-between">
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider">
-                <Eye className="h-3.5 w-3.5 text-violet-400" />
-                <span>Simulador de Roles (Super Admin)</span>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Comprueba los flujos de trabajo y permisos de cada rol en el portal.
-              </p>
+          <div className="px-2.5 pt-1.5 pb-2 border-b border-white/10 mb-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-mono font-semibold text-white uppercase tracking-wider">
+              <Eye className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Vista de rol (Super Admin)</span>
             </div>
+            <p className="text-xxs text-slate-400 mt-0.5">
+              Comprueba permisos y navegación de cada perfil.
+            </p>
           </div>
 
           {/* Role Options */}
-          <div className="max-h-[380px] overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+          <div className="max-h-[360px] overflow-y-auto space-y-1 pr-1">
             {ROLE_MODE_OPTIONS.map((opt: RoleOption) => {
               const IconComp = ICON_MAP[opt.iconName] || Eye;
               const isSelected = currentRole === opt.value;
@@ -154,41 +140,39 @@ export function RoleViewSelector({ currentRole, actualRole }: RoleViewSelectorPr
                   type="button"
                   onClick={() => handleRoleSelect(opt.value)}
                   className={cn(
-                    "w-full text-left p-2.5 rounded-xl text-xs transition-all duration-150 cursor-pointer flex items-start gap-3 group border",
+                    "w-full text-left p-2 rounded-lg text-xs transition-colors cursor-pointer flex items-start gap-2.5 border",
                     isSelected
-                      ? "bg-violet-600/15 border-violet-500/40 text-white"
-                      : "bg-transparent border-transparent hover:bg-white/[0.05] text-slate-300 hover:text-white"
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-white"
+                      : "bg-transparent border-transparent hover:bg-white/[0.04] text-slate-300 hover:text-white"
                   )}
                 >
                   <div
                     className={cn(
-                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg mt-0.5 transition-colors",
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg mt-0.5",
                       isSelected
-                        ? "bg-violet-600 text-white shadow-md shadow-violet-600/30"
-                        : "bg-slate-900 border border-white/10 text-slate-400 group-hover:text-violet-300 group-hover:border-violet-500/30"
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-slate-950 border border-white/10 text-slate-400"
                     )}
                   >
-                    <IconComp className="h-4 w-4" />
+                    <IconComp className="h-3.5 w-3.5" />
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-white truncate text-xs">
+                      <span className="font-semibold text-white truncate text-xs">
                         {opt.label}
                       </span>
-                      <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-950 border border-white/5 text-slate-400 shrink-0">
                         {opt.badge}
                       </span>
                     </div>
-                    <p className="text-[10px] text-slate-400 leading-tight mt-0.5 line-clamp-1">
+                    <p className="text-xxs text-slate-400 leading-tight mt-0.5 line-clamp-1">
                       {opt.description}
                     </p>
                   </div>
 
                   {isSelected && (
-                    <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-500/20 text-violet-400 mt-1">
-                      <Check className="h-3 w-3" />
-                    </div>
+                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-1.5" />
                   )}
                 </button>
               );
@@ -197,14 +181,14 @@ export function RoleViewSelector({ currentRole, actualRole }: RoleViewSelectorPr
 
           {/* Reset button if simulating */}
           {isSimulating && (
-            <div className="pt-2 mt-1.5 border-t border-white/[0.08]">
+            <div className="pt-2 mt-1.5 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => handleRoleSelect("super_admin")}
-                className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-200 border border-violet-500/30 text-xs font-semibold transition-all cursor-pointer"
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium transition-colors cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>Restablecer a Modo Super Admin</span>
+                <span>Volver a Super Admin</span>
               </button>
             </div>
           )}

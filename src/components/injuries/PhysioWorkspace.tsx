@@ -42,10 +42,16 @@ import {
   type MedicalReport
 } from "@/services/injuries";
 
+import {
+  hasMedicalCapability,
+  type MedicalCapabilitiesConfig,
+} from "@/lib/permissions/medicalCapabilities";
+
 interface PhysioWorkspaceProps {
   squadPlayers: any[];
   userRole?: string;
   currentUserId?: string;
+  medicalCapabilities?: MedicalCapabilitiesConfig;
 }
 
 export interface PhysioSuggestion {
@@ -68,7 +74,20 @@ export function PhysioWorkspace({
   squadPlayers = [],
   userRole = "physio",
   currentUserId = "",
+  medicalCapabilities,
 }: PhysioWorkspaceProps) {
+  const capSettings = medicalCapabilities ? { medical_capabilities: medicalCapabilities } : null;
+  const canManageSlots = hasMedicalCapability(userRole, "manage_physio_slots", capSettings);
+  const canManageInjuries = hasMedicalCapability(userRole, "manage_injuries", capSettings);
+  const canValidateRtp = hasMedicalCapability(userRole, "validate_return_to_play", capSettings);
+  const canSendSuggestions = hasMedicalCapability(userRole, "send_staff_suggestions", capSettings);
+  const roleHeaderLabel =
+    userRole === "medical_director"
+      ? "Dirección Médica"
+      : userRole === "physio"
+      ? "Fisioterapia"
+      : "Área Médica";
+
   const [activeTab, setActiveTab] = useState<"appointments" | "rtp_board">("appointments");
   
   // Core state
@@ -807,26 +826,32 @@ export function PhysioWorkspace({
     <div className="space-y-6 max-w-6xl mx-auto pb-12 animate-fade-in">
       {/* ── PAGE HEADER ── */}
       <PageHeader
-        title="Enfermería"
-        description="Panel del fisioterapeuta: consultas de fisio, asignación de dictámenes y sincronización de fases RTP con el Preparador Físico"
+        title="Área Médica y Enfermería"
+        description={`${roleHeaderLabel}: agenda de camilla, seguimiento de lesiones y coordinación de fases RTP.`}
       >
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setIsNewInjuryModalOpen(true)}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            <HeartPulse className="size-4 mr-1.5 text-rose-400" />
-            + Registrar Lesión Activa
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsOpeningConsultation(true)}
-            className={buttonVariants({ size: "sm" })}
-          >
-            <Clock className="size-4 mr-1.5" />
-            Abrir Consulta Fisio
-          </button>
+          {canManageInjuries && (
+            <button
+              type="button"
+              onClick={() => setIsNewInjuryModalOpen(true)}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <HeartPulse className="size-4 mr-1.5 text-rose-400" />
+              <span className="sm:hidden">Nueva lesión</span>
+              <span className="hidden sm:inline">+ Registrar Lesión Activa</span>
+            </button>
+          )}
+          {canManageSlots && (
+            <button
+              type="button"
+              onClick={() => setIsOpeningConsultation(true)}
+              className={buttonVariants({ size: "sm" })}
+            >
+              <Clock className="size-4 mr-1.5" />
+              <span className="sm:hidden">Abrir consulta</span>
+              <span className="hidden sm:inline">Abrir Consulta Fisio</span>
+            </button>
+          )}
         </div>
       </PageHeader>
 
@@ -894,34 +919,36 @@ export function PhysioWorkspace({
         )}
       </div>
 
-      {/* ── PHYSIO NAVIGATION TABS (MINIMALIST OBSIDIAN SWITCHER) ── */}
-      <div className="flex bg-slate-950 border border-white/[0.08] rounded-2xl p-1 gap-1">
+      {/* ── PHYSIO NAVIGATION TABS ── */}
+      <div className="flex bg-slate-950 border border-white/10 rounded-xl p-1 gap-1">
         <button
           type="button"
           onClick={() => setActiveTab("appointments")}
           className={cn(
-            "flex-1 rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2",
+            "flex-1 rounded-lg px-2.5 sm:px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5",
             activeTab === "appointments"
-              ? "bg-slate-800 text-white shadow-md border border-white/10"
-              : "text-slate-400 hover:text-slate-200"
+              ? "bg-slate-800 text-white border border-white/10"
+              : "text-slate-400 hover:text-slate-200 border border-transparent"
           )}
         >
-          <Clock className="size-3.5" />
-          <span>Consulta y Citas del Día ({appointments.length})</span>
+          <Clock className="size-3.5 shrink-0" />
+          <span className="sm:hidden">Citas ({appointments.length})</span>
+          <span className="hidden sm:inline">Consulta y Citas del Día ({appointments.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("rtp_board")}
           className={cn(
-            "flex-1 rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2",
+            "flex-1 rounded-lg px-2.5 sm:px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5",
             activeTab === "rtp_board"
-              ? "bg-slate-800 text-white shadow-md border border-white/10"
-              : "text-slate-400 hover:text-slate-200"
+              ? "bg-slate-800 text-white border border-white/10"
+              : "text-slate-400 hover:text-slate-200 border border-transparent"
           )}
         >
-          <HeartPulse className="size-3.5 text-slate-400" />
-          <span>Pipeline Lesiones (RTP 4 Fases) ({injuries.length})</span>
+          <HeartPulse className="size-3.5 shrink-0" />
+          <span className="sm:hidden">Lesiones RTP ({injuries.length})</span>
+          <span className="hidden sm:inline">Pipeline Lesiones (RTP 4 Fases) ({injuries.length})</span>
         </button>
       </div>
 
@@ -930,69 +957,73 @@ export function PhysioWorkspace({
         <div className="space-y-6">
           {/* Active Consultation Banner */}
           {consultation ? (
-            <div className="bg-slate-900 rounded-lg border border-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white">
+            <div className="bg-slate-900 rounded-xl border border-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-xs font-bold">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <span className="text-xs font-semibold">
                     Consulta Abierta Hoy ({consultation.date})
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Disponibilidad total: <strong className="text-emerald-400 font-mono font-bold">{consultation.start_time} hs a {consultation.end_time || "20:30"} hs</strong> • Duración por defecto por jugador: <strong className="text-white">{consultation.slot_duration_min || 10} min</strong>
+                  Horario: <strong className="text-emerald-400 font-mono">{consultation.start_time} a {consultation.end_time || "20:30"}</strong> · Turno estándar: <strong className="text-white font-mono">{consultation.slot_duration_min || 10} min</strong>
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleAutoAssign}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <Calendar className="size-3.5 mr-1 text-sky-400" />
-                  Auto-Asignar Horas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsBookingModalOpen(true)}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <UserPlus className="size-3.5 mr-1" />
-                  + Añadir Cita
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenEditConsultation}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <Pencil className="size-3.5 mr-1 text-emerald-400" />
-                  Editar Consulta
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeleteConsultation}
-                  className="px-3 py-1.5 rounded-lg border border-rose-500/20 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-xs transition-all cursor-pointer"
-                >
-                  Cancelar Consulta
-                </button>
-              </div>
+              {canManageSlots && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleAutoAssign}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <Calendar className="size-3.5 mr-1 text-sky-400" />
+                    Auto-Asignar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsBookingModalOpen(true)}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <UserPlus className="size-3.5 mr-1" />
+                    Añadir Cita
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenEditConsultation}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <Pencil className="size-3.5 mr-1 text-emerald-400" />
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteConsultation}
+                    className="px-3 py-1.5 rounded-lg border border-rose-500/20 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-xs transition-all cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
-            <div className="bg-slate-900 rounded-lg border border-dashed border-white/20 p-8 text-center space-y-3">
+            <div className="bg-slate-900 rounded-xl border border-dashed border-white/20 p-8 text-center space-y-3">
               <Clock className="size-8 text-slate-500 mx-auto" />
               <div>
-                <h4 className="text-sm font-bold text-white">No hay consulta médica abierta hoy</h4>
+                <h4 className="text-sm font-semibold text-white">No hay consulta médica abierta hoy</h4>
                 <p className="text-xs text-slate-400 max-w-md mx-auto mt-1">
                   Abre la consulta de fisioterapia definiendo la hora de inicio, hora de fin y la duración por franja para que los jugadores puedan solicitar asistencia.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsOpeningConsultation(true)}
-                className={buttonVariants({ size: "sm" })}
-              >
-                + Abrir Consulta de Fisioterapia
-              </button>
+              {canManageSlots && (
+                <button
+                  type="button"
+                  onClick={() => setIsOpeningConsultation(true)}
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  + Abrir Consulta de Fisioterapia
+                </button>
+              )}
             </div>
           )}
 
@@ -1121,19 +1152,21 @@ export function PhysioWorkspace({
                           </select>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleOpenTreatmentModal(app)}
-                          className={cn(
-                            "px-4 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 shadow",
-                            isTreated
-                              ? "bg-white/10 text-slate-300 hover:text-white border border-white/10"
-                              : "bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95"
-                          )}
-                        >
-                          <CheckCircle2 className="size-4" />
-                          <span>{isTreated ? "Revisar Dictamen" : "TRATADO"}</span>
-                        </button>
+                        {canManageSlots && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenTreatmentModal(app)}
+                            className={cn(
+                              "px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5",
+                              isTreated
+                                ? "bg-white/10 text-slate-300 hover:text-white border border-white/10"
+                                : "bg-emerald-600 text-white hover:bg-emerald-500"
+                            )}
+                          >
+                            <CheckCircle2 className="size-4" />
+                            <span>{isTreated ? "Revisar Dictamen" : "TRATADO"}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1821,48 +1854,57 @@ export function PhysioWorkspace({
               )}
             </div>
 
-            <form onSubmit={handleSendSuggestion} className="space-y-3 pt-4 border-t border-white/10 text-xs">
-              <h4 className="font-bold text-white flex items-center gap-2">
-                <Dumbbell className="size-4 text-indigo-400" />
-                Enviar Sugerencia de Ejercicios / Carga al Cuerpo Técnico
-              </h4>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Envía sugerencias de trabajo preventivo o adaptación de carga directamente al preparador físico o al entrenador.
-              </p>
+            {canSendSuggestions ? (
+              <form onSubmit={handleSendSuggestion} className="space-y-3 pt-4 border-t border-white/10 text-xs">
+                <h4 className="font-semibold text-white flex items-center gap-2">
+                  <Dumbbell className="size-4 text-emerald-400" />
+                  Enviar Sugerencia de Ejercicios / Carga al Cuerpo Técnico
+                </h4>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Envía sugerencias de trabajo preventivo o adaptación de carga directamente al preparador físico o al entrenador.
+                </p>
 
-              <div>
-                <label className="font-semibold text-white block mb-1">Destinatario:</label>
-                <select
-                  value={targetStaffRole}
-                  onChange={(e) => setTargetStaffRole(e.target.value as any)}
-                  className="w-full rounded-md bg-slate-950 border border-white/10 px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                >
-                  <option value="fitness_coach">Preparador Físico (Recomendado)</option>
-                  <option value="head_coach">Entrenador Principal</option>
-                </select>
-              </div>
+                <div>
+                  <label className="font-semibold text-white block mb-1">Destinatario:</label>
+                  <select
+                    value={targetStaffRole}
+                    onChange={(e) => setTargetStaffRole(e.target.value as any)}
+                    className="w-full rounded-md bg-slate-950 border border-white/10 px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                  >
+                    <option value="fitness_coach">Preparador Físico (Recomendado)</option>
+                    <option value="head_coach">Entrenador Principal</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="font-semibold text-white block mb-1">Sugerencia de Ejercicio / Adaptación:</label>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="Ej. Realizar 3x10 rep. de excéntricos de isquiotibiales en gimnasio antes de salir al césped..."
-                  value={suggestionText}
-                  onChange={(e) => setSuggestionText(e.target.value)}
-                  className="w-full rounded-md bg-slate-950 border border-white/10 p-2.5 text-white focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
+                <div>
+                  <label className="font-semibold text-white block mb-1">Sugerencia de Ejercicio / Adaptación:</label>
+                  <textarea
+                    required
+                    rows={3}
+                    placeholder="Ej. Realizar 3x10 rep. de excéntricos de isquiotibiales en gimnasio antes de salir al césped..."
+                    value={suggestionText}
+                    onChange={(e) => setSuggestionText(e.target.value)}
+                    className="w-full rounded-md bg-slate-950 border border-white/10 p-2.5 text-white focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setHistoryPlayer(null)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Cerrar
+                  </button>
+                  <button type="submit" className={buttonVariants({ size: "sm" })}>
+                    <Send className="size-3.5 mr-1" /> Enviar Sugerencia
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="pt-4 border-t border-white/10 flex items-center justify-between gap-2 text-xs text-slate-400">
+                <span>El envío de recomendaciones al cuerpo técnico no está habilitado para tu rol.</span>
                 <button type="button" onClick={() => setHistoryPlayer(null)} className={buttonVariants({ variant: "outline", size: "sm" })}>
                   Cerrar
                 </button>
-                <button type="submit" className={buttonVariants({ size: "sm" })}>
-                  <Send className="size-3.5 mr-1" /> Enviar Sugerencia
-                </button>
               </div>
-            </form>
+            )}
           </div>
         </div>
       )}

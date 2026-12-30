@@ -11,6 +11,7 @@ const STAFF_ROLES = new Set([
   "head_coach",
   "coach",
   "physical_coach",
+  "medical_director",
   "physio",
   "sporting_director",
   "academy_director",
@@ -674,7 +675,7 @@ export async function POST(request: Request) {
           .from("user_organization_roles")
           .select("user_id")
           .eq("organization_id", orgId)
-          .in("role", ["physio", "doctor", "club_admin", "super_admin"]);
+          .in("role", ["physio", "medical_director", "doctor", "club_admin", "super_admin"]);
 
         if (physioStaff && physioStaff.length > 0) {
           const notifTitle = `🩺 Solicitud de cita: ${resolvedName}`;

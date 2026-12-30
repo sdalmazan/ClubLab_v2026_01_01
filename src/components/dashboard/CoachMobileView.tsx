@@ -99,6 +99,8 @@ export function CoachMobileView({
       ? "Segundo Entrenador"
       : userRole === "physical_coach"
       ? "Preparador Físico"
+      : userRole === "medical_director"
+      ? "Director Médico"
       : userRole === "physio"
       ? "Fisioterapeuta"
       : "Cuerpo Técnico";

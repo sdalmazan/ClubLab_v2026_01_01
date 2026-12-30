@@ -330,7 +330,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
 
   physio: [
     "view_player_health",
-    "view_injury_medical_notes", // ONLY physio has this
+    "view_injury_medical_notes", // medical staff
     "view_injuries",
     "create_injury",
     "edit_injury",
@@ -339,6 +339,26 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "view_session_library", // physio can see training schedule
     "view_alerts",
     "view_physical_tests",
+  ],
+
+  medical_director: [
+    "view_player_list",
+    "view_player_data",
+    "view_player_health",
+    "view_injury_medical_notes",
+    "view_injuries",
+    "create_injury",
+    "edit_injury",
+    "validate_injury",
+    "view_matches",
+    "view_session_library",
+    "view_team_loads",
+    "view_player_loads",
+    "view_alerts",
+    "manage_alerts",
+    "view_physical_tests",
+    "access_performance_center",
+    "view_performance_dashboard",
   ],
 
   sporting_director: [
@@ -424,6 +444,7 @@ export function hasOrgWideAccess(role: UserRole): boolean {
     role === "super_admin" ||
     role === "club_admin" ||
     role === "academy_director" ||
-    role === "sporting_director"
+    role === "sporting_director" ||
+    role === "medical_director"
   );
 }

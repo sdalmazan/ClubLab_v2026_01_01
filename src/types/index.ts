@@ -15,6 +15,7 @@ export type UserRole =
   | "head_coach"
   | "coach"
   | "physical_coach"
+  | "medical_director"
   | "physio"
   | "sporting_director"
   | "player";
@@ -27,6 +28,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   head_coach: "Primer Entrenador",
   coach: "Entrenador",
   physical_coach: "Preparador Físico",
+  medical_director: "Director Médico",
   physio: "Fisioterapeuta",
   sporting_director: "Director Deportivo",
   player: "Jugador",
@@ -508,6 +510,7 @@ export interface AuthUser {
   club_logo_url?: string;
   club_primary_color?: string;
   club_secondary_color?: string;
+  medical_capabilities?: import("@/lib/permissions/medicalCapabilities").MedicalCapabilitiesConfig;
 }
 
 // ============================================================

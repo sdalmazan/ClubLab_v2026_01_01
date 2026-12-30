@@ -151,7 +151,7 @@ export async function acceptAssignedOrgAction(): Promise<{ redirectUrl: string; 
     revalidatePath("/", "layout");
 
     if (orgRole?.role === "player") return { redirectUrl: "/player" };
-    if (orgRole?.role === "physio") return { redirectUrl: "/injuries" };
+    if (orgRole?.role === "physio" || orgRole?.role === "medical_director") return { redirectUrl: "/injuries" };
     if (orgRole?.role === "physical_coach") return { redirectUrl: "/performance/dashboard" };
     return { redirectUrl: "/dashboard" };
   } catch (err: any) {

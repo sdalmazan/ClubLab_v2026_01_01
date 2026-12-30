@@ -24,6 +24,7 @@ import type { AuthUser } from "@/types";
 import { can } from "@/lib/permissions/can";
 import { checkFeature } from "@/lib/licensing/checkFeature";
 import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
+import { hasMedicalCapability } from "@/lib/permissions/medicalCapabilities";
 import {
   Sidebar,
   SidebarContent,
@@ -161,9 +162,19 @@ export function AppSidebar({ user }: AppSidebarProps) {
         }
         return false;
       }
-      if (userRoleStr === "physio") {
-        const allowedPhysioHrefs = ["/injuries", "/training", "/matches", "/settings"];
-        return allowedPhysioHrefs.includes(item.href);
+      if (userRoleStr === "physio" || userRoleStr === "medical_director") {
+        const canLoads = hasMedicalCapability(userRoleStr, "view_team_loads", {
+          medical_capabilities: user.medical_capabilities,
+        });
+        const allowedMedicalHrefs = [
+          "/injuries",
+          "/training",
+          "/matches",
+          "/settings",
+          ...(userRoleStr === "medical_director" ? ["/players"] : []),
+          ...(canLoads ? ["/performance"] : []),
+        ];
+        return allowedMedicalHrefs.includes(item.href);
       }
       if (item.requiredPermission && !can(user, item.requiredPermission))
         return false;
@@ -187,11 +198,17 @@ export function AppSidebar({ user }: AppSidebarProps) {
     head_coach: "Primer Entrenador",
     coach: "Cuerpo Técnico",
     physical_coach: "Preparador Físico",
+    medical_director: "Director Médico",
     physio: "Servicios Médicos",
     player: "Jugador",
   };
 
-  const homeHref = user.role === "player" ? "/player" : user.role === "physio" ? "/injuries" : "/dashboard";
+  const homeHref =
+    user.role === "player"
+      ? "/player"
+      : user.role === "physio" || user.role === "medical_director"
+      ? "/injuries"
+      : "/dashboard";
 
   return (
     <Sidebar variant="sidebar" collapsible="icon" className="hidden md:flex border-r border-[var(--sidebar-border)] bg-[var(--sidebar-background)]">
@@ -235,6 +252,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
                       render={
                         <Link 
                           href={item.href} 
+                          data-tour={`nav-${item.href.replace(/^\//, "").replace(/\//g, "-")}`}
                           className={cn(
                             "flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md transition-colors",
                             active 
@@ -276,6 +294,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
                       render={
                         <Link 
                           href={item.href} 
+                          data-tour={`nav-${item.href.replace(/^\//, "").replace(/\//g, "-")}`}
                           className={cn(
                             "flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-md transition-colors",
                             active 

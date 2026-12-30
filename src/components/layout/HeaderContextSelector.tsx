@@ -74,14 +74,14 @@ export function HeaderContextSelector({
     "Primera Plantilla";
 
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-1 sm:gap-2.5" data-tour="header-context">
       {/* Team Context Selector (Academy mode only) */}
       {showTeamSelector && normalizedTeams.length > 0 && (
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex items-center gap-1.5 sm:gap-2.5 rounded-md px-2.5 py-1.5 sm:px-3.5 sm:py-2 transition-all text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer focus:outline-none">
+          <DropdownMenuTrigger className="flex items-center gap-1 sm:gap-2 rounded-md px-2 py-1.5 sm:px-3 sm:py-2 transition-all text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer focus:outline-none">
             <Users className="h-3.5 w-3.5 text-primary shrink-0" />
             <span className="hidden sm:inline text-muted-foreground font-bold uppercase text-[9px] tracking-wider leading-none mr-0.5">Equipo:</span>
-            <span className="text-foreground font-bold leading-none truncate max-w-[80px] sm:max-w-none">
+            <span className="text-foreground font-semibold leading-none truncate max-w-[78px] sm:max-w-none">
               {activeTeamName}
             </span>
             <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0 opacity-50" />
@@ -108,12 +108,14 @@ export function HeaderContextSelector({
       {/* Season Context Selector (All modes) */}
       {seasons.length > 0 && (
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex items-center gap-1.5 sm:gap-2.5 rounded-md px-2.5 py-1.5 sm:px-3.5 sm:py-2 transition-all text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer focus:outline-none">
+          <DropdownMenuTrigger className="flex items-center gap-1 sm:gap-2 rounded-md px-2 py-1.5 sm:px-3 sm:py-2 transition-all text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer focus:outline-none">
             <CalendarDays className="h-3.5 w-3.5 text-primary shrink-0" />
             <span className="hidden sm:inline text-muted-foreground font-bold uppercase text-[9px] tracking-wider leading-none mr-0.5">Temp:</span>
-            <span className="text-foreground font-bold leading-none truncate max-w-[80px] sm:max-w-none">
-              {seasons.find((s) => s.id === activeSeasonId)?.name || "Seleccionar"}
-              {seasons.find((s) => s.id === activeSeasonId)?.is_active ? " (Activa)" : ""}
+            <span className="text-foreground font-semibold font-mono leading-none truncate max-w-[76px] sm:max-w-none">
+              {seasons.find((s) => s.id === activeSeasonId)?.name || "Temp."}
+              {seasons.find((s) => s.id === activeSeasonId)?.is_active ? (
+                <span className="hidden sm:inline font-sans"> (Activa)</span>
+              ) : null}
             </span>
             <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0 opacity-50" />
           </DropdownMenuTrigger>

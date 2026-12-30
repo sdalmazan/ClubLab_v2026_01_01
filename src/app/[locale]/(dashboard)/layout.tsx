@@ -12,8 +12,10 @@ import { unstable_cache } from "next/cache";
 import type { AuthUser, UserRole } from "@/types";
 import { findClosestValidatedColor } from "@/lib/colors";
 import { PageTracker } from "@/components/layout/PageTracker";
+import { OnboardingTour, TourTriggerButton } from "@/components/layout/OnboardingTour";
 import { CACHE_TAGS } from "@/features/analysis/cache/layer";
 import { isSuperAdminUser, ROLE_MODE_OPTIONS } from "@/lib/permissions/roleOverride";
+import { resolveMedicalCapabilities } from "@/lib/permissions/medicalCapabilities";
 
 /**
  * Module-scope cached layout context loader — avoids recreating unstable_cache on every render.
@@ -267,14 +269,22 @@ export default async function DashboardLayout({
     club_logo_url: clubLogoUrl,
     club_primary_color: clubPrimaryColor,
     club_secondary_color: clubSecondaryColor,
+    medical_capabilities: resolveMedicalCapabilities(orgSettings),
   };
 
-
-
+  const isSimulatedRole = isRealSuperAdmin && activeRole !== orgRole.role;
+  const tourCompleted = Boolean(user.user_metadata?.clublab_tour_completed_v1);
 
   return (
     <SidebarProvider>
       <PageTracker />
+      <OnboardingTour
+        userId={user.id}
+        role={authUser.role}
+        clubName={clubName}
+        initialCompleted={tourCompleted}
+        isSimulated={isSimulatedRole}
+      />
       {brandingCss && (
         <style dangerouslySetInnerHTML={{ __html: brandingCss }} />
       )}
@@ -296,29 +306,46 @@ export default async function DashboardLayout({
       <AppSidebar user={authUser} />
       <SidebarInset>
         {/* Top header */}
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 backdrop-blur-sm px-4 sticky top-0 z-40">
-          {/* Sidebar trigger — hidden on mobile (BottomNavBar handles mobile nav) */}
+        <header className="flex h-14 shrink-0 items-center gap-2 sm:gap-3 border-b border-border bg-background/95 backdrop-blur-sm px-3 sm:px-4 sticky top-0 z-40">
+          {/* Sidebar trigger — desktop */}
           <SidebarTrigger className="hidden md:flex text-muted-foreground hover:text-foreground transition-colors" />
           <div className="hidden md:block h-4 w-px bg-border" />
 
-          <HeaderContextSelector
-            teams={teamList}
-            seasons={seasonList}
-            activeTeamId={activeTeamId}
-            activeSeasonId={activeSeasonId}
-            orgType={orgType}
-            userRole={authUser.role}
-          />
+          {/* Compact club mark — mobile */}
+          <div className="flex md:hidden items-center gap-2 min-w-0">
+            {clubLogoUrl ? (
+              <div className="h-7 w-7 rounded-md bg-card border border-border p-0.5 shrink-0 overflow-hidden">
+                <img src={clubLogoUrl} alt={clubName} className="h-full w-full object-contain" />
+              </div>
+            ) : null}
+            {authUser.role === "player" && (
+              <span className="text-xs font-semibold text-white truncate max-w-[140px]">
+                {clubName}
+              </span>
+            )}
+          </div>
+
+          {authUser.role !== "player" && (
+            <HeaderContextSelector
+              teams={teamList}
+              seasons={seasonList}
+              activeTeamId={activeTeamId}
+              activeSeasonId={activeSeasonId}
+              orgType={orgType}
+              userRole={authUser.role}
+            />
+          )}
 
           <div className="flex-1" />
+          <TourTriggerButton />
           {isRealSuperAdmin && (
             <RoleViewSelector currentRole={activeRole} actualRole={orgRole.role} />
           )}
           <LanguageSelector />
         </header>
 
-        {/* Page content — responsive padding + bottom space for mobile nav */}
-        <main className="flex flex-1 flex-col gap-0 p-4 sm:p-6 pb-24 sm:pb-6 min-h-[calc(100vh-3.5rem)]">
+        {/* Page content — responsive padding + safe bottom space for mobile nav */}
+        <main className="flex flex-1 flex-col gap-0 p-3 sm:p-5 md:p-6 pb-24 md:pb-6 min-h-[calc(100vh-3.5rem)]">
           {children}
         </main>
       </SidebarInset>

@@ -81,8 +81,10 @@ function InviteFormContent() {
       ? "Jugador"
       : role === "head_coach"
         ? "Primer Entrenador"
-        : role === "physio"
-          ? "Servicios Médicos"
+        : role === "medical_director"
+          ? "Director Médico"
+          : role === "physio"
+            ? "Servicios Médicos"
           : role === "club_admin"
             ? "Administrador"
             : "Staff Técnico";

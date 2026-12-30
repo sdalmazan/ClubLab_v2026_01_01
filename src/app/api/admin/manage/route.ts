@@ -134,6 +134,7 @@ export async function POST(req: NextRequest) {
           if (role === "head_coach") return "Primer Entrenador";
           if (role === "assistant_coach") return "Segundo Entrenador";
           if (role === "physical_coach") return "Preparador Físico";
+          if (role === "medical_director") return "Director Médico";
           if (role === "physio") return "Fisioterapeuta";
           if (role === "club_admin") return "Administrador del Club";
           return role;

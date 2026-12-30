@@ -11,6 +11,7 @@ export const STAFF_ROLES = new Set([
   "head_coach",
   "coach",
   "physical_coach",
+  "medical_director",
   "physio",
 ]);
 

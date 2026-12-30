@@ -5,6 +5,14 @@ import { DEFAULT_PERFORMANCE_THRESHOLDS, DEFAULT_PERFORMANCE_RULES } from "@/lib
 import type { PerformanceThresholds, PerformanceRule } from "@/types/performance";
 import type { PerformanceSettingsMode } from "@/lib/settings/access";
 import {
+  DEFAULT_MEDICAL_CAPABILITIES,
+  MEDICAL_CAPABILITY_META,
+  resolveMedicalCapabilities,
+  type MedicalCapabilitiesConfig,
+  type MedicalCapability,
+  type MedicalRoleKey,
+} from "@/lib/permissions/medicalCapabilities";
+import {
   Sliders,
   ShieldCheck,
   Save,
@@ -35,6 +43,7 @@ interface PhysicalTestItem {
 
 interface PerformanceSettingsTabProps {
   mode?: PerformanceSettingsMode;
+  userRole?: string;
   initialSettings?: Record<string, any>;
 }
 
@@ -53,9 +62,17 @@ function mergeRules(saved: any): PerformanceRule[] {
 
 export function PerformanceSettingsTab({
   mode = "full",
+  userRole = "",
   initialSettings,
 }: PerformanceSettingsTabProps) {
   const isPhysioOnly = mode === "physio_only";
+  const isMedicalDirectorMode = mode === "medical_director";
+  const canManageMedicalCapabilities =
+    isMedicalDirectorMode || userRole === "club_admin" || userRole === "super_admin";
+
+  const [medicalCapabilities, setMedicalCapabilities] = useState<MedicalCapabilitiesConfig>(() =>
+    resolveMedicalCapabilities(initialSettings)
+  );
 
   const [thresholds, setThresholds] = useState<PerformanceThresholds>(() => ({
     ...DEFAULT_PERFORMANCE_THRESHOLDS,
@@ -127,7 +144,7 @@ export function PerformanceSettingsTab({
 
   // Physical Tests State
   const [physicalTests, setPhysicalTests] = useState<PhysicalTestItem[]>([]);
-  const [loadingTests, setLoadingTests] = useState(!isPhysioOnly);
+  const [loadingTests, setLoadingTests] = useState(mode === "full");
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // New Test Modal State
@@ -152,11 +169,13 @@ export function PerformanceSettingsTab({
 
   useEffect(() => {
     hydrateOrganizationSettings();
-    if (!isPhysioOnly) {
+    if (mode === "full") {
       loadPhysicalTests();
       loadBodyFatSettings();
+    } else if (isMedicalDirectorMode && medicalCapabilities.medical_director.manage_body_composition) {
+      loadBodyFatSettings();
     }
-  }, [isPhysioOnly]);
+  }, [mode, isMedicalDirectorMode]);
 
   async function hydrateOrganizationSettings() {
     try {
@@ -176,7 +195,11 @@ export function PerformanceSettingsTab({
         }
       }
 
-      if (!isPhysioOnly) {
+      if (s.medical_capabilities) {
+        setMedicalCapabilities(resolveMedicalCapabilities(s));
+      }
+
+      if (mode === "full") {
         if (data.is_gps_enabled !== undefined) {
           const isGpsOn = Boolean(data.is_gps_enabled);
           setGpsEnabled(isGpsOn);
@@ -376,6 +399,16 @@ export function PerformanceSettingsTab({
     );
   };
 
+  const handleToggleMedicalCap = (roleKey: MedicalRoleKey, cap: MedicalCapability) => {
+    setMedicalCapabilities((prev) => ({
+      ...prev,
+      [roleKey]: {
+        ...prev[roleKey],
+        [cap]: !prev[roleKey][cap],
+      },
+    }));
+  };
+
   const handleSave = async () => {
     setSaving(true);
     setErrorMsg(null);
@@ -386,8 +419,13 @@ export function PerformanceSettingsTab({
         localStorage.setItem("cl_default_physio_slot_min", String(defaultPhysioSlotMin));
       }
 
-      const settingsPayload = isPhysioOnly
+      const settingsPayload: Record<string, any> = isPhysioOnly
         ? { default_physio_slot_min: Number(defaultPhysioSlotMin) }
+        : isMedicalDirectorMode
+        ? {
+            default_physio_slot_min: Number(defaultPhysioSlotMin),
+            medical_capabilities: medicalCapabilities,
+          }
         : {
             default_physio_slot_min: Number(defaultPhysioSlotMin),
             is_gps_enabled: gpsEnabled,
@@ -400,6 +438,7 @@ export function PerformanceSettingsTab({
               p2_lat: pitchP2Lat.trim(),
               p2_lon: pitchP2Lon.trim(),
             },
+            ...(canManageMedicalCapabilities ? { medical_capabilities: medicalCapabilities } : {}),
           };
 
       const res = await fetch("/api/organization/settings", {
@@ -413,7 +452,7 @@ export function PerformanceSettingsTab({
         throw new Error(data.error || "No se pudieron guardar los ajustes.");
       }
 
-      if (!isPhysioOnly) {
+      if (mode === "full") {
         if (typeof window !== "undefined") {
           localStorage.setItem("cl_is_gps_enabled", gpsEnabled ? "true" : "false");
           localStorage.setItem("cl_gps_provider", gpsProvider);
@@ -444,6 +483,147 @@ export function PerformanceSettingsTab({
   };
 
   if (mode === "none") return null;
+
+  const medicalCapabilitiesCard = canManageMedicalCapabilities ? (
+    <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div>
+          <h3 className="text-xs font-mono uppercase tracking-wider text-slate-200 flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            Capacidades del Área Médica
+          </h3>
+          <p className="text-xs text-slate-400 mt-1">
+            Asigna qué acciones pueden ejecutar el Director Médico y el Fisioterapeuta dentro del club.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMedicalCapabilities(DEFAULT_MEDICAL_CAPABILITIES)}
+          className="text-xxs font-mono text-slate-400 hover:text-white border border-white/10 rounded-lg px-2.5 py-1 cursor-pointer self-start sm:self-auto"
+        >
+          Restablecer
+        </button>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs text-left">
+          <thead>
+            <tr className="border-b border-white/10 text-xxs font-mono uppercase text-slate-500">
+              <th className="py-2 pr-3">Capacidad</th>
+              <th className="py-2 px-3 text-center whitespace-nowrap">Director Médico</th>
+              <th className="py-2 pl-3 text-center whitespace-nowrap">Fisioterapeuta</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/5">
+            {MEDICAL_CAPABILITY_META.map((cap) => {
+              const dirEnabled = medicalCapabilities.medical_director[cap.key];
+              const physioEnabled = medicalCapabilities.physio[cap.key];
+              return (
+                <tr key={cap.key} className="hover:bg-white/[0.02]">
+                  <td className="py-3 pr-3">
+                    <span className="font-medium text-white block">{cap.label}</span>
+                    <span className="text-xxs text-slate-400">{cap.description}</span>
+                  </td>
+                  <td className="py-3 px-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleMedicalCap("medical_director", cap.key)}
+                      className="inline-flex items-center justify-center cursor-pointer"
+                      aria-label={`${cap.label} para Director Médico`}
+                    >
+                      {dirEnabled ? (
+                        <ToggleRight className="h-6 w-6 text-emerald-400" />
+                      ) : (
+                        <ToggleLeft className="h-6 w-6 text-slate-600" />
+                      )}
+                    </button>
+                  </td>
+                  <td className="py-3 pl-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleMedicalCap("physio", cap.key)}
+                      className="inline-flex items-center justify-center cursor-pointer"
+                      aria-label={`${cap.label} para Fisioterapeuta`}
+                    >
+                      {physioEnabled ? (
+                        <ToggleRight className="h-6 w-6 text-emerald-400" />
+                      ) : (
+                        <ToggleLeft className="h-6 w-6 text-slate-600" />
+                      )}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  ) : null;
+
+  // Dedicated view for medical_director (slot duration + assignable capabilities matrix)
+  if (isMedicalDirectorMode) {
+    return (
+      <div className="space-y-5 max-w-4xl">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-4">
+          <div>
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <HeartPulse className="h-4 w-4 text-emerald-400" />
+              Área Médica y Capacidades
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Configura la agenda de consultas y define los permisos de Dirección Médica y Fisioterapia.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? "Guardando..." : saved ? "Guardado" : "Guardar ajustes"}
+          </button>
+        </div>
+
+        {saved && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            Configuración del área médica guardada correctamente.
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="flex items-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {errorMsg}
+          </div>
+        )}
+
+        <div className="rounded-xl border border-white/10 bg-slate-900 p-5 space-y-3">
+          <div className="space-y-1">
+            <h3 className="text-sm font-medium text-white">Duración predeterminada por franja</h3>
+            <p className="text-xs text-slate-400">
+              Se aplicará automáticamente al abrir nuevos turnos de camilla o consulta médica.
+            </p>
+          </div>
+          <select
+            value={defaultPhysioSlotMin}
+            onChange={(e) => setDefaultPhysioSlotMin(Number(e.target.value))}
+            className="w-full max-w-xs rounded-xl bg-slate-950 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500/40 cursor-pointer"
+          >
+            <option value={5}>5 minutos</option>
+            <option value={10}>10 minutos (recomendado)</option>
+            <option value={15}>15 minutos</option>
+            <option value={20}>20 minutos</option>
+            <option value={30}>30 minutos</option>
+          </select>
+        </div>
+
+        {medicalCapabilitiesCard}
+      </div>
+    );
+  }
 
   // Compact dedicated view for physio role — zero exposure to GPS, thresholds, or rule engine
   if (isPhysioOnly) {
@@ -980,6 +1160,8 @@ export function PerformanceSettingsTab({
           </div>
         </div>
       </div>
+
+      {medicalCapabilitiesCard}
 
       {/* MODAL: ADD NEW TEST */}
       {showAddTestModal && (

@@ -66,9 +66,16 @@ export const ROLE_MODE_OPTIONS: RoleOption[] = [
     iconName: "Dumbbell",
   },
   {
+    value: "medical_director",
+    label: "Director Médico",
+    badge: "Dirección Médica",
+    description: "Coordinación médica, partes, altas RTP y permisos del área médica",
+    iconName: "Stethoscope",
+  },
+  {
     value: "physio",
     label: "Fisioterapeuta",
-    badge: "🩹 Médica & Lesiones",
+    badge: "Médica & Lesiones",
     description: "Historial lesional, notas médicas confidenciales y readaptación",
     iconName: "HeartPulse",
   },

@@ -15,7 +15,7 @@ export default async function PerformanceSettingsPage() {
   return (
     <div className="min-h-screen bg-slate-950 p-4 sm:p-6 md:p-8 text-slate-100 space-y-6 animate-fade-in">
       {mode === "full" && <PerformanceSubNav />}
-      <PerformanceSettingsTab mode={mode} />
+      <PerformanceSettingsTab mode={mode} userRole={ctx.role} />
     </div>
   );
 }

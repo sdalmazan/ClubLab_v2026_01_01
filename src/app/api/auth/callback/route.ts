@@ -134,7 +134,7 @@ export async function GET(request: Request) {
               if (!explicitNext) {
                 next = existingRole.role === "player"
                   ? "/player"
-                  : existingRole.role === "physio"
+                  : existingRole.role === "physio" || existingRole.role === "medical_director"
                     ? "/injuries"
                     : "/dashboard";
               }

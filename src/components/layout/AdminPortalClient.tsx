@@ -1158,6 +1158,7 @@ export function AdminPortalClient({ initialData }: AdminPortalClientProps) {
                                 <option value="coach">Entrenador</option>
                                 <option value="assistant_coach">Segundo Entrenador</option>
                                 <option value="physical_coach">Prep. Físico</option>
+                                <option value="medical_director">Director Médico</option>
                                 <option value="physio">Fisioterapeuta</option>
                                 <option value="sporting_director">Director Dep.</option>
                                 <option value="youth_director">Director Cantera</option>

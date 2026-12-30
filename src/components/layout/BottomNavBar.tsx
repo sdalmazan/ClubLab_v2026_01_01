@@ -1,514 +1,309 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { usePathname } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
-  User,
   CalendarDays,
   HeartPulse,
   Activity,
   Trophy,
+  Binoculars,
   GraduationCap,
   Settings,
   ShieldCheck,
   MoreHorizontal,
-  ChevronDown,
   X,
+  HelpCircle,
+  LogOut,
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
 import type { AuthUser } from "@/types";
 import { can } from "@/lib/permissions/can";
 import { isSuperAdminUser } from "@/lib/permissions/roleOverride";
-
-// ─────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────
+import { hasMedicalCapability } from "@/lib/permissions/medicalCapabilities";
 
 interface BottomNavBarProps {
   user: AuthUser;
 }
 
-interface SubItem {
-  href: string;
-  labelKey: string;
-  icon: React.ElementType;
-  requiredPermission?: Parameters<typeof can>[1];
-}
-
-interface NavTab {
+interface NavItem {
   id: string;
-  labelKey: string;
+  label: string;
+  href: string;
   icon: React.ElementType;
-  href?: string;
-  subItems?: SubItem[];
-  requiredPermission?: Parameters<typeof can>[1];
-  /** Only show to specific roles */
-  requiredRoles?: string[];
+  tourId?: string;
 }
 
-// ─────────────────────────────────────────────────────────
-// Navigation structure
-// ─────────────────────────────────────────────────────────
+function getMobileNavConfig(user: AuthUser): { primary: NavItem[]; more: NavItem[] } {
+  const role = user.role as string;
+  const isSuper = isSuperAdminUser(user.role, user.email);
+  const canSeeAcademy =
+    isSuper ||
+    (["academy_coordinator", "academy_director", "club_admin", "sporting_director"].includes(role) &&
+      (user as any).org_type === "academy");
 
-const NAV_TABS: NavTab[] = [
-  {
-    id: "home",
-    labelKey: "overview",
-    icon: LayoutDashboard,
-    href: "/dashboard",
-  },
-  {
-    id: "player_portal",
-    labelKey: "player_portal",
-    icon: User,
-    href: "/player",
-  },
-  {
-    id: "squad",
-    labelKey: "players",
-    icon: Users,
-    subItems: [
-      { href: "/players", labelKey: "players", icon: Users, requiredPermission: "view_player_list" },
-      { href: "/training", labelKey: "training", icon: CalendarDays, requiredPermission: "view_session_library" },
-      { href: "/injuries", labelKey: "injuries", icon: HeartPulse, requiredPermission: "view_injuries" },
-    ],
-  },
-  {
-    id: "analysis",
-    labelKey: "performance",
-    icon: Activity,
-    subItems: [
-      { href: "/performance", labelKey: "performance", icon: Activity, requiredPermission: "view_team_loads" },
-      { href: "/matches", labelKey: "matches", icon: Trophy, requiredPermission: "view_matches" },
-    ],
-  },
-  {
-    id: "academy",
-    labelKey: "academy",
-    icon: GraduationCap,
-    href: "/academy",
-    requiredRoles: [
-      "academy_coordinator",
-      "academy_director",
-      "club_admin",
-      "sporting_director",
-      "super_admin",
-    ],
-  },
-];
+  const byId = {
+    dashboard: { id: "dashboard", label: "Inicio", href: "/dashboard", icon: LayoutDashboard, tourId: "mobile-nav-dashboard" },
+    players: { id: "players", label: "Plantilla", href: "/players", icon: Users, tourId: "mobile-nav-players" },
+    training: { id: "training", label: "Sesiones", href: "/training", icon: CalendarDays, tourId: "mobile-nav-training" },
+    performance: { id: "performance", label: "Cargas", href: "/performance", icon: Activity, tourId: "mobile-nav-performance" },
+    injuries: { id: "injuries", label: "Enfermería", href: "/injuries", icon: HeartPulse, tourId: "mobile-nav-injuries" },
+    matches: { id: "matches", label: "Partidos", href: "/matches", icon: Trophy, tourId: "mobile-nav-matches" },
+    scouting: { id: "scouting", label: "Scouting", href: "/scouting", icon: Binoculars, tourId: "mobile-nav-scouting" },
+    academy: { id: "academy", label: "Academia", href: "/academy", icon: GraduationCap, tourId: "mobile-nav-academy" },
+    settings: { id: "settings", label: "Ajustes", href: "/settings", icon: Settings, tourId: "mobile-nav-settings" },
+    admin: { id: "admin", label: "Super Admin", href: "/admin", icon: ShieldCheck, tourId: "mobile-nav-admin" },
+  };
 
-/** Secondary items shown in a "More" sheet */
-const MORE_ITEMS: SubItem[] = [
-  { href: "/settings", labelKey: "settings", icon: Settings },
-  { href: "/admin", labelKey: "admin", icon: ShieldCheck, requiredPermission: "access_admin_panel" },
-];
+  if (role === "physio" || role === "medical_director") {
+    const canLoads = hasMedicalCapability(role, "view_team_loads", {
+      medical_capabilities: user.medical_capabilities,
+    });
+    const fourth: NavItem =
+      role === "medical_director"
+        ? byId.players
+        : canLoads
+        ? byId.performance
+        : byId.settings;
 
-// ─────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────
-
-function canShowTab(tab: NavTab | SubItem, user: AuthUser): boolean {
-  const userRoleStr = user.role as string;
-  if (userRoleStr === "player") {
-    const allowedPlayerHrefs = ["/player", "/performance/routines", "/settings"];
-    if (tab.href && allowedPlayerHrefs.includes(tab.href)) return true;
-    return false;
+    const primary = [byId.injuries, byId.training, byId.matches, fourth];
+    const more: NavItem[] = [
+      ...(role === "medical_director" && canLoads ? [byId.performance] : []),
+      ...(fourth.id !== "settings" ? [byId.settings] : []),
+    ];
+    return { primary, more };
   }
-  if (tab.href === "/player" && userRoleStr !== "player") return false;
-  if ("requiredRoles" in tab && tab.requiredRoles) {
-    // Special admin bypass
-    if (
-      (tab as NavTab).id === "academy" &&
-      isSuperAdminUser(user.role, user.email)
-    ) return true;
-    if (!tab.requiredRoles.includes(user.role)) return false;
+
+  if (role === "sporting_director") {
+    return {
+      primary: [byId.dashboard, byId.players, byId.matches, byId.scouting],
+      more: [
+        byId.performance,
+        ...(canSeeAcademy ? [byId.academy] : []),
+        byId.settings,
+      ],
+    };
   }
-  if (tab.requiredPermission && !can(user, tab.requiredPermission)) return false;
-  return true;
-}
 
-// ─────────────────────────────────────────────────────────
-// Sub-menu Sheet (slide-up panel)
-// ─────────────────────────────────────────────────────────
-
-interface SubMenuSheetProps {
-  tab: NavTab;
-  user: AuthUser;
-  isOpen: boolean;
-  onClose: () => void;
-  t: ReturnType<typeof useTranslations<"nav">>;
-  isActive: (href: string) => boolean;
-}
-
-function SubMenuSheet({ tab, user, isOpen, onClose, t, isActive }: SubMenuSheetProps) {
-  const sheetRef = useRef<HTMLDivElement>(null);
-
-  // Close on outside click
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+  if (role === "physical_coach") {
+    return {
+      primary: [byId.dashboard, byId.performance, byId.training, byId.players],
+      more: [byId.injuries, byId.settings],
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [isOpen, onClose]);
+  }
 
-  // Close on route change
-  const pathname = usePathname();
-  useEffect(() => { onClose(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Head coach, coach, club_admin, super_admin, academy_*
+  const more: NavItem[] = [];
+  if (can(user, "view_team_loads")) more.push(byId.performance);
+  if (can(user, "view_scouting")) more.push(byId.scouting);
+  if (can(user, "view_injuries")) more.push(byId.injuries);
+  if (canSeeAcademy) more.push(byId.academy);
+  more.push(byId.settings);
+  if (isSuper || can(user, "access_admin_panel")) more.push(byId.admin);
 
-  const visibleSubItems = tab.subItems?.filter((item) => canShowTab(item, user)) ?? [];
-
-  if (!isOpen) return null;
-
-  return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      {/* Sheet */}
-      <div
-        ref={sheetRef}
-        className={cn(
-          "fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-2 right-2 z-50",
-          "rounded-xl border border-border bg-card/98 backdrop-blur-md",
-          "shadow-lg shadow-black/50 p-3 md:hidden",
-          "animate-in fade-in slide-in-from-bottom-2 duration-200"
-        )}
-        role="dialog"
-        aria-label={`Menú ${t(tab.labelKey as any)}`}
-      >
-        {/* Sheet header */}
-        <div className="flex items-center justify-between px-1 pb-2 mb-1 border-b border-border">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            {t(tab.labelKey as any)}
-          </span>
-          <button
-            onClick={onClose}
-            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-white/[0.04] transition-colors"
-            aria-label="Cerrar menú"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        {/* Sub-items */}
-        <div className="flex flex-col gap-0.5">
-          {visibleSubItems.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
-                  active
-                    ? "bg-white/[0.05] text-foreground border border-primary/30"
-                    : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{t(item.labelKey as any)}</span>
-                {active && (
-                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-    </>
-  );
+  return {
+    primary: [byId.dashboard, byId.players, byId.training, byId.matches],
+    more,
+  };
 }
-
-// ─────────────────────────────────────────────────────────
-// More Sheet
-// ─────────────────────────────────────────────────────────
-
-interface MoreSheetProps {
-  user: AuthUser;
-  isOpen: boolean;
-  onClose: () => void;
-  t: ReturnType<typeof useTranslations<"nav">>;
-  isActive: (href: string) => boolean;
-}
-
-function MoreSheet({ user, isOpen, onClose, t, isActive }: MoreSheetProps) {
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const pathname = usePathname();
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [isOpen, onClose]);
-
-  useEffect(() => { onClose(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const visibleItems = MORE_ITEMS.filter((item) => {
-    if (item.href === "/admin" && isSuperAdminUser(user.role, user.email)) {
-      return true;
-    }
-    return canShowTab(item, user);
-  });
-
-  if (!isOpen) return null;
-
-  return (
-    <>
-      <div
-        className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        ref={sheetRef}
-        className={cn(
-          "fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-2 right-2 z-50",
-          "rounded-xl border border-border bg-card/98 backdrop-blur-md",
-          "shadow-lg shadow-black/50 p-3 md:hidden",
-          "animate-in fade-in slide-in-from-bottom-2 duration-200"
-        )}
-        role="dialog"
-        aria-label="Más opciones"
-      >
-        <div className="flex items-center justify-between px-1 pb-2 mb-1 border-b border-border">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Más opciones
-          </span>
-          <button
-            onClick={onClose}
-            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-white/[0.04] transition-colors"
-            aria-label="Cerrar menú"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
-                  active
-                    ? "bg-white/[0.05] text-foreground border border-primary/30"
-                    : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{t(item.labelKey as any)}</span>
-                {active && (
-                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-    </>
-  );
-}
-
-// ─────────────────────────────────────────────────────────
-// Main BottomNavBar component
-// ─────────────────────────────────────────────────────────
 
 export function BottomNavBar({ user }: BottomNavBarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
 
-  // Do not render staff BottomNavBar when on player portal routes
-  if (pathname?.includes("/player")) {
+  // Close drawer on route change
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [pathname]);
+
+  // Close drawer on outside click
+  useEffect(() => {
+    if (!moreOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [moreOpen]);
+
+  // Player portal uses PlayerBottomNav
+  if (user.role === "player" || pathname?.includes("/player")) {
     return null;
   }
-  const t = useTranslations("nav");
-  const [openTabId, setOpenTabId] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
 
   const isActive = (href: string) =>
     pathname === href || (href !== "/dashboard" && pathname.includes(href));
 
-  /** Returns true if any sub-item of a tab is currently active */
-  const isTabGroupActive = (tab: NavTab): boolean => {
-    if (tab.href) return isActive(tab.href);
-    return tab.subItems?.some((item) => isActive(item.href)) ?? false;
-  };
+  const { primary, more } = getMobileNavConfig(user);
+  const isMoreGroupActive = more.some((item) => isActive(item.href));
 
-  const handleTabPress = (tab: NavTab) => {
-    if (tab.href) {
-      setOpenTabId(null);
-      setMoreOpen(false);
-      return;
-    }
-    // Toggle sub-menu
+  const handleSignOut = async () => {
     setMoreOpen(false);
-    setOpenTabId(openTabId === tab.id ? null : tab.id);
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/login");
+    router.refresh();
   };
-
-  const handleMorePress = () => {
-    setOpenTabId(null);
-    setMoreOpen(!moreOpen);
-  };
-
-  const visibleTabs = NAV_TABS.filter((tab) => canShowTab(tab, user));
 
   return (
     <>
-      {/* Sub-menu sheets for tabs with sub-items */}
-      {visibleTabs.map((tab) =>
-        tab.subItems ? (
-          <SubMenuSheet
-            key={tab.id}
-            tab={tab}
-            user={user}
-            isOpen={openTabId === tab.id}
-            onClose={() => setOpenTabId(null)}
-            t={t}
-            isActive={isActive}
+      {/* 2-Column "Más" Drawer */}
+      {moreOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/65 backdrop-blur-[2px] md:hidden"
+            onClick={() => setMoreOpen(false)}
+            aria-hidden="true"
           />
-        ) : null
+          <div
+            ref={sheetRef}
+            className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 right-3 z-50 rounded-xl border border-white/10 bg-slate-900 p-3.5 shadow-2xl md:hidden animate-in fade-in slide-in-from-bottom-2 duration-150 space-y-3"
+            role="dialog"
+            aria-label="Más secciones"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-2">
+              <span className="text-xxs font-mono uppercase tracking-widest text-slate-400">
+                Más opciones
+              </span>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer"
+                aria-label="Cerrar menú"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {more.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.href);
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-2.5 px-3 py-3 rounded-xl border text-xs font-medium transition-colors min-h-[48px]",
+                      active
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-white"
+                        : "bg-slate-950 border-white/5 text-slate-300 hover:border-white/15 hover:text-white"
+                    )}
+                  >
+                    <Icon className={cn("h-4 w-4 shrink-0", active ? "text-emerald-400" : "text-slate-400")} />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  window.dispatchEvent(new CustomEvent("clublab:open-tour"));
+                }}
+                className="flex items-center gap-2.5 px-3 py-3 rounded-xl border bg-slate-950 border-white/5 text-slate-300 hover:border-emerald-500/30 hover:text-white text-xs font-medium transition-colors min-h-[48px] cursor-pointer"
+              >
+                <HelpCircle className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span className="truncate">Guía rápida</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="flex items-center gap-2.5 px-3 py-3 rounded-xl border bg-rose-500/5 border-rose-500/20 text-rose-300 hover:bg-rose-500/15 text-xs font-medium transition-colors min-h-[48px] cursor-pointer"
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span className="truncate">Cerrar sesión</span>
+              </button>
+            </div>
+          </div>
+        </>
       )}
 
-      {/* More sheet */}
-      <MoreSheet
-        user={user}
-        isOpen={moreOpen}
-        onClose={() => setMoreOpen(false)}
-        t={t}
-        isActive={isActive}
-      />
-
-      {/* Bottom bar — mobile only */}
+      {/* Fixed 1-Tap Bottom Navigation */}
       <nav
-        className={cn(
-          "fixed bottom-0 left-0 right-0 z-50 md:hidden",
-          "h-16 border-t border-border",
-          "bg-background/95 backdrop-blur-md",
-          "pb-[env(safe-area-inset-bottom)]",
-          "flex items-center"
-        )}
+        className="fixed bottom-0 left-0 right-0 z-50 md:hidden border-t border-white/10 bg-background/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
         aria-label="Navegación principal"
       >
-        <div className="flex w-full items-center justify-around px-1">
-          {/* Main tabs */}
-          {visibleTabs.map((tab) => {
-            const Icon = tab.icon;
-            const groupActive = isTabGroupActive(tab);
-            const isOpen = openTabId === tab.id;
-
-            const content = (
-              <div className="flex flex-col items-center gap-0.5 min-w-0">
+        <div className="grid grid-cols-5 h-16 px-1">
+          {primary.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.href);
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                data-tour={item.tourId}
+                onClick={() => setMoreOpen(false)}
+                className="flex flex-col items-center justify-center gap-1 min-h-[48px] active:opacity-75 transition-opacity"
+              >
                 <div
                   className={cn(
-                    "relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
-                    groupActive
-                      ? "bg-white/[0.06]"
-                      : isOpen
-                      ? "bg-white/[0.06]"
-                      : "hover:bg-white/[0.04]"
+                    "relative flex h-7 w-10 items-center justify-center rounded-lg transition-colors",
+                    active ? "bg-primary/15" : "bg-transparent"
                   )}
                 >
                   <Icon
                     className={cn(
-                      "h-4.5 w-4.5 transition-colors duration-200",
-                      groupActive ? "text-primary" : "text-slate-400"
+                      "h-4.5 w-4.5",
+                      active ? "text-primary" : "text-slate-400"
                     )}
                   />
-                  {/* Active dot */}
-                  {groupActive && (
-                    <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-primary" />
-                  )}
-                  {/* Expand chevron for sub-menus */}
-                  {tab.subItems && (
-                    <ChevronDown
-                      className={cn(
-                        "absolute -bottom-1.5 -right-1 h-2.5 w-2.5 text-slate-600 transition-transform duration-200",
-                        isOpen && "rotate-180"
-                      )}
-                    />
-                  )}
                 </div>
                 <span
                   className={cn(
-                    "text-[9px] font-semibold tracking-wide truncate max-w-[52px] leading-none",
-                    groupActive ? "text-primary" : "text-slate-500"
+                    "text-[10px] font-medium leading-none truncate max-w-[68px]",
+                    active ? "text-primary" : "text-slate-400"
                   )}
                 >
-                  {t(tab.labelKey as any)}
+                  {item.label}
                 </span>
-              </div>
-            );
-
-            if (tab.href) {
-              return (
-                <Link
-                  key={tab.id}
-                  href={tab.href}
-                  className="flex flex-1 items-center justify-center py-1.5 transition-opacity active:opacity-70"
-                  onClick={() => { setOpenTabId(null); setMoreOpen(false); }}
-                >
-                  {content}
-                </Link>
-              );
-            }
-
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => handleTabPress(tab)}
-                className="flex flex-1 items-center justify-center py-1.5 transition-opacity active:opacity-70"
-                aria-expanded={isOpen}
-                aria-haspopup="dialog"
-              >
-                {content}
-              </button>
+              </Link>
             );
           })}
 
-          {/* "More" button — always visible */}
           <button
             type="button"
-            onClick={handleMorePress}
-            className="flex flex-1 items-center justify-center py-1.5 transition-opacity active:opacity-70"
+            data-tour="mobile-nav-more"
+            onClick={() => setMoreOpen((o) => !o)}
+            className="flex flex-col items-center justify-center gap-1 min-h-[48px] active:opacity-75 transition-opacity cursor-pointer"
             aria-expanded={moreOpen}
             aria-haspopup="dialog"
           >
-            <div className="flex flex-col items-center gap-0.5">
-              <div
-                className={cn(
-                  "flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
-                  moreOpen ? "bg-white/[0.06]" : "hover:bg-white/[0.04]"
-                )}
-              >
-                {moreOpen ? (
-                  <X className="h-4.5 w-4.5 text-slate-400" />
-                ) : (
-                  <MoreHorizontal className="h-4.5 w-4.5 text-slate-400" />
-                )}
-              </div>
-              <span className="text-[9px] font-semibold tracking-wide text-slate-500 leading-none">
-                Más
-              </span>
+            <div
+              className={cn(
+                "flex h-7 w-10 items-center justify-center rounded-lg transition-colors",
+                moreOpen || isMoreGroupActive ? "bg-primary/15" : "bg-transparent"
+              )}
+            >
+              {moreOpen ? (
+                <X className="h-4.5 w-4.5 text-primary" />
+              ) : (
+                <MoreHorizontal
+                  className={cn(
+                    "h-4.5 w-4.5",
+                    isMoreGroupActive ? "text-primary" : "text-slate-400"
+                  )}
+                />
+              )}
             </div>
+            <span
+              className={cn(
+                "text-[10px] font-medium leading-none",
+                moreOpen || isMoreGroupActive ? "text-primary" : "text-slate-400"
+              )}
+            >
+              Más
+            </span>
           </button>
         </div>
       </nav>

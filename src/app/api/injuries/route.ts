@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { hasMedicalCapability, isMedicalRole } from "@/lib/permissions/medicalCapabilities";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -201,6 +202,16 @@ export async function POST(request: Request) {
       .eq("id", orgId)
       .single();
 
+    if (
+      isMedicalRole(orgRole.role) &&
+      !hasMedicalCapability(orgRole.role, "manage_injuries", org?.settings)
+    ) {
+      return NextResponse.json(
+        { error: "Tu rol médico no tiene habilitada la creación de bajas médicas." },
+        { status: 403 }
+      );
+    }
+
     const existingSettings = org?.settings || {};
     let activeInjuries: any[] = Array.isArray(existingSettings.active_injuries) ? [...existingSettings.active_injuries] : [];
     activeInjuries = [newInjRecord, ...activeInjuries.filter((i: any) => i.id !== newInjRecord.id)];
@@ -275,6 +286,24 @@ export async function PATCH(request: Request) {
       const phase = recoveryPhase ?? 1;
       const injStatus = status || (phase >= 2 ? "readaptation" : "active");
 
+      // Check assignable medical capability before modifying RTP/injury status
+      const { data: org } = await supabase
+        .from("organizations")
+        .select("settings")
+        .eq("id", orgId)
+        .single();
+
+      if (
+        isMedicalRole(userRole.role) &&
+        (recoveryPhase !== undefined || status !== undefined) &&
+        !hasMedicalCapability(userRole.role, "validate_return_to_play", org?.settings)
+      ) {
+        return NextResponse.json(
+          { error: "Tu rol médico no tiene habilitado el cambio de fases RTP ni altas médicas." },
+          { status: 403 }
+        );
+      }
+
       // 1. Update DB injuries table
       try {
         await supabase
@@ -289,11 +318,6 @@ export async function PATCH(request: Request) {
       } catch (e) {}
 
       // 2. Update organizations.settings JSONB column
-      const { data: org } = await supabase
-        .from("organizations")
-        .select("settings")
-        .eq("id", orgId)
-        .single();
 
       const existingSettings = org?.settings || {};
       let activeInjuries: any[] = Array.isArray(existingSettings.active_injuries) ? [...existingSettings.active_injuries] : [];

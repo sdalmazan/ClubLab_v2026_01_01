@@ -25,6 +25,7 @@ const ROLE_OPTIONS = [
   { value: "head_coach", label: "Primer Entrenador (Head Coach)" },
   { value: "coach", label: "Entrenador / Ayudante" },
   { value: "physical_coach", label: "Preparador Físico" },
+  { value: "medical_director", label: "Director Médico" },
   { value: "physio", label: "Fisioterapeuta / Servicios Médicos" },
   { value: "sporting_director", label: "Director Deportivo / Scouting" },
   { value: "academy_director", label: "Director de Cantera / Academia" },

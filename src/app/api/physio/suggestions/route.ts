@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedPlayerContext } from "@/lib/auth/playerContext";
+import { hasMedicalCapability, isMedicalRole } from "@/lib/permissions/medicalCapabilities";
 
 export async function GET() {
   try {
@@ -59,6 +60,20 @@ export async function POST(request: Request) {
     const ctx = await getAuthenticatedPlayerContext(supabase, user);
     if (!ctx?.isStaff || !ctx.organizationId) {
       return NextResponse.json({ error: "Permisos insuficientes" }, { status: 403 });
+    }
+
+    if (isMedicalRole(ctx.role)) {
+      const { data: org } = await supabase
+        .from("organizations")
+        .select("settings")
+        .eq("id", ctx.organizationId)
+        .maybeSingle();
+      if (!hasMedicalCapability(ctx.role, "send_staff_suggestions", org?.settings)) {
+        return NextResponse.json(
+          { error: "Tu rol médico no tiene habilitado el envío de recomendaciones al cuerpo técnico." },
+          { status: 403 }
+        );
+      }
     }
 
     const body = await request.json();

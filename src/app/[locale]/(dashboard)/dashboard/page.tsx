@@ -99,7 +99,7 @@ export default async function DashboardPage({
   if (userRole === "player") {
     redirect("/player");
   }
-  if (userRole === "physio") {
+  if (userRole === "physio" || userRole === "medical_director") {
     redirect("/injuries");
   }
 

@@ -141,6 +141,8 @@ function getRoleDisplayLabel(role: string): string {
       return "Cuerpo Técnico";
     case "physical_coach":
       return "Preparador Físico";
+    case "medical_director":
+      return "Director Médico";
     case "physio":
       return "Servicios Médicos";
     case "club_admin":
@@ -450,7 +452,7 @@ export async function acceptInvitationForUser(
 
   const redirectUrl = isPlayerRole
     ? "/player"
-    : role === "physio"
+    : role === "physio" || role === "medical_director"
       ? "/injuries"
       : "/dashboard";
 

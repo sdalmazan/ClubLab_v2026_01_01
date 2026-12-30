@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles, Activity, Trophy, ShieldCheck, User } from "lucide-react";
+import { Home, Activity, Trophy, Bell, User } from "lucide-react";
 
 export function PlayerBottomNav() {
   const pathname = usePathname();
@@ -12,38 +12,46 @@ export function PlayerBottomNav() {
     {
       label: "Inicio",
       href: "/player",
-      icon: Sparkles,
+      icon: Home,
+      tourId: "player-nav-home",
       isActive: pathname === "/player" || pathname?.endsWith("/player"),
     },
     {
-      label: "Mi Estado",
+      label: "Estado",
       href: "/player/status",
       icon: Activity,
+      tourId: "player-nav-status",
       isActive: pathname?.includes("/player/status"),
     },
     {
       label: "Partidos",
       href: "/player/matches",
       icon: Trophy,
+      tourId: "player-nav-matches",
       isActive: pathname?.includes("/player/matches"),
     },
     {
-      label: "Recomendaciones",
+      label: "Avisos",
       href: "/player/recommendations",
-      icon: ShieldCheck,
+      icon: Bell,
+      tourId: "player-nav-recs",
       isActive: pathname?.includes("/player/recommendations"),
     },
     {
       label: "Perfil",
       href: "/player/profile",
       icon: User,
+      tourId: "player-nav-profile",
       isActive: pathname?.includes("/player/profile"),
     },
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-xl border-t border-border/40 px-2 py-2 sm:hidden shadow-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <div className="flex items-center justify-around max-w-md mx-auto">
+    <nav
+      className="fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-md border-t border-white/10 px-1 md:hidden pb-[env(safe-area-inset-bottom)]"
+      aria-label="Navegación del jugador"
+    >
+      <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = item.isActive;
@@ -51,23 +59,21 @@ export function PlayerBottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-                active
-                  ? "text-blue-500 font-bold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+              data-tour={item.tourId}
+              className="flex flex-col items-center justify-center gap-1 min-h-[48px] active:opacity-75 transition-opacity"
             >
-              <div className="relative">
-                <Icon
-                  className={`w-5 h-5 transition-transform duration-200 ${
-                    active ? "scale-110 text-blue-500" : ""
-                  }`}
-                />
-                {active && (
-                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" />
-                )}
+              <div
+                className={`flex h-7 w-10 items-center justify-center rounded-lg transition-colors ${
+                  active ? "bg-primary/15" : "bg-transparent"
+                }`}
+              >
+                <Icon className={`h-4.5 w-4.5 ${active ? "text-primary" : "text-slate-400"}`} />
               </div>
-              <span className="text-[10px] mt-1 tracking-tight leading-none truncate max-w-[64px]">
+              <span
+                className={`text-[10px] font-medium leading-none truncate max-w-[64px] ${
+                  active ? "text-primary" : "text-slate-400"
+                }`}
+              >
                 {item.label}
               </span>
             </Link>

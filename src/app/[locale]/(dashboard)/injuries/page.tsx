@@ -3,10 +3,18 @@
 import { useState, useEffect } from "react";
 import { PhysioWorkspace } from "@/components/injuries/PhysioWorkspace";
 import { createClient } from "@/lib/supabase/client";
+import {
+  DEFAULT_MEDICAL_CAPABILITIES,
+  resolveMedicalCapabilities,
+  type MedicalCapabilitiesConfig,
+} from "@/lib/permissions/medicalCapabilities";
 
 export default function InjuriesPage() {
   const [players, setPlayers] = useState<any[]>([]);
   const [userRole, setUserRole] = useState<string>("physio");
+  const [medicalCapabilities, setMedicalCapabilities] = useState<MedicalCapabilitiesConfig>(
+    DEFAULT_MEDICAL_CAPABILITIES
+  );
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -15,10 +23,11 @@ export default function InjuriesPage() {
         setLoading(true);
         const supabase = createClient();
 
-        // Fetch auth user and players in parallel to eliminate page transition lag
-        const [userRes, playersRes] = await Promise.all([
+        // Fetch auth user, players, and org settings in parallel
+        const [userRes, playersRes, settingsRes] = await Promise.all([
           supabase.auth.getUser(),
-          fetch("/api/players")
+          fetch("/api/players"),
+          fetch("/api/organization/settings"),
         ]);
 
         if (userRes.data?.user) {
@@ -44,14 +53,28 @@ export default function InjuriesPage() {
             return;
           }
 
-          if (resolvedRole) {
-            setUserRole(resolvedRole);
+          // Respect superadmin simulated role cookie if present
+          let activeRole = resolvedRole;
+          if (resolvedRole === "super_admin" && typeof document !== "undefined") {
+            const match = document.cookie.match(/(?:^|;\s*)cl_role_override=([^;]+)/);
+            if (match?.[1]) {
+              activeRole = decodeURIComponent(match[1]);
+            }
+          }
+
+          if (activeRole) {
+            setUserRole(activeRole);
           }
         }
 
         if (playersRes.ok) {
           const data = await playersRes.json();
           setPlayers(data.players || []);
+        }
+
+        if (settingsRes.ok) {
+          const sData = await settingsRes.json();
+          setMedicalCapabilities(resolveMedicalCapabilities(sData?.settings));
         }
       } catch (err) {
         console.error("Error loading injuries page:", err);
@@ -65,8 +88,8 @@ export default function InjuriesPage() {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-xs text-muted-foreground animate-pulse">
-        Cargando espacio de enfermería y readaptación...
+      <div className="p-8 text-center text-xs text-muted-foreground">
+        Cargando área médica y readaptación...
       </div>
     );
   }
@@ -75,6 +98,7 @@ export default function InjuriesPage() {
     <PhysioWorkspace
       squadPlayers={players}
       userRole={userRole}
+      medicalCapabilities={medicalCapabilities}
     />
   );
 }
